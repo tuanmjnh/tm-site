@@ -1,0 +1,28 @@
+import crypto from 'node:crypto';
+import { NextRequest, NextResponse } from 'next/server';
+import { toSafeErrorPayload } from '@/lib/api/errors';
+import { loadBootstrap } from '@/server/loaders/storefront';
+
+export async function GET(req: NextRequest) {
+  const requestId = req.headers.get('x-request-id') ?? crypto.randomUUID();
+  const localeParam = req.nextUrl.searchParams.get('locale');
+  const locale = localeParam === 'en' ? 'en' : 'vi';
+
+  try {
+    const result = await loadBootstrap(locale);
+    return NextResponse.json(result.data, {
+      status: 200,
+      headers: {
+        'X-Request-Id': requestId,
+        'X-TM-Data-Source': result.source,
+        'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=60',
+      },
+    });
+  } catch (err) {
+    const mapped = toSafeErrorPayload(err, requestId);
+    return NextResponse.json(mapped.body, {
+      status: mapped.status,
+      headers: { 'X-Request-Id': requestId },
+    });
+  }
+}

@@ -1,0 +1,354 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * TM-Site Semantic Design Tokens — Linear Flat Glassmorphism + Bento UI
+ * Supports Light/Dark/System modes + 6 Accent Palettes + Surface/Radius/Density presets.
+ */
+:root {
+  /* Background */
+  --bg-page: #fafafb;
+  --bg-elevated: #ffffff;
+  --bg-subtle: #f3f4f6;
+
+  /* Surface */
+  --surface-card: #ffffff;
+  --surface-glass: rgba(255, 255, 255, 0.8);
+  --surface-popover: #ffffff;
+  --surface-modal: #ffffff;
+
+  /* Text */
+  --text-primary: #0f1115;
+  --text-secondary: #434956;
+  --text-muted: #6b7280;
+  --text-inverse: #fafafa;
+
+  /* Border */
+  --border-hairline: rgba(15, 17, 21, 0.09);
+  --border-strong: rgba(15, 17, 21, 0.18);
+  --border-focus: #2563eb;
+
+  /* Accent (Cobalt default — 10% budget) */
+  --accent-primary: #1d4ed8;
+  --accent-hover: #1e40af;
+  --accent-selected: rgba(29, 78, 216, 0.08);
+  --accent-foreground: #ffffff;
+
+  /* Status */
+  --status-success: #047857;
+  --status-success-surface: rgba(4, 120, 87, 0.08);
+  --status-warning: #b45309;
+  --status-warning-surface: rgba(180, 83, 9, 0.08);
+  --status-danger: #b91c1c;
+  --status-danger-surface: rgba(185, 28, 28, 0.08);
+  --status-info: #1d4ed8;
+  --status-info-surface: rgba(29, 78, 216, 0.08);
+
+  /* Product */
+  --product-price: #0f1115;
+  --product-old-price: #6b7280;
+  --product-promo: #b91c1c;
+  --product-available: #047857;
+
+  /* Overlay */
+  --overlay-scrim: rgba(15, 17, 21, 0.45);
+  --overlay-glass: rgba(255, 255, 255, 0.72);
+  --overlay-floating: rgba(255, 255, 255, 0.92);
+
+  /* Focus */
+  --focus-ring: rgba(37, 99, 235, 0.35);
+
+  /* Customizable radii & glass blur */
+  --radius-card: 0.75rem;
+  --radius-control: 0.5rem;
+  --glass-blur: 14px;
+
+  /* shadcn/ui semantic bridge */
+  --background: var(--bg-page);
+  --foreground: var(--text-primary);
+  --card: var(--surface-card);
+  --card-foreground: var(--text-primary);
+  --popover: var(--surface-popover);
+  --popover-foreground: var(--text-primary);
+  --primary: var(--accent-primary);
+  --primary-foreground: var(--accent-foreground);
+  --secondary: var(--bg-subtle);
+  --secondary-foreground: var(--text-primary);
+  --muted: var(--bg-subtle);
+  --muted-foreground: var(--text-muted);
+  --accent: var(--accent-selected);
+  --accent-text: var(--accent-primary);
+  --destructive: var(--status-danger);
+  --destructive-foreground: #ffffff;
+  --border: var(--border-hairline);
+  --input: var(--border-strong);
+  --ring: var(--border-focus);
+}
+
+.dark {
+  /* Background */
+  --bg-page: #090a0d;
+  --bg-elevated: #111318;
+  --bg-subtle: #161920;
+
+  /* Surface */
+  --surface-card: #111318;
+  --surface-glass: rgba(17, 19, 24, 0.8);
+  --surface-popover: #14171e;
+  --surface-modal: #14171e;
+
+  /* Text (optical compensation for dark surfaces) */
+  --text-primary: #f4f5f7;
+  --text-secondary: #b4bac6;
+  --text-muted: #8b92a1;
+  --text-inverse: #090a0d;
+
+  /* Border */
+  --border-hairline: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.18);
+  --border-focus: #60a5fa;
+
+  /* Accent */
+  --accent-primary: #3b82f6;
+  --accent-hover: #60a5fa;
+  --accent-selected: rgba(59, 130, 246, 0.16);
+  --accent-foreground: #ffffff;
+
+  /* Status */
+  --status-success: #34d399;
+  --status-success-surface: rgba(52, 211, 153, 0.12);
+  --status-warning: #fbbf24;
+  --status-warning-surface: rgba(251, 191, 36, 0.12);
+  --status-danger: #f87171;
+  --status-danger-surface: rgba(248, 113, 113, 0.12);
+  --status-info: #60a5fa;
+  --status-info-surface: rgba(96, 165, 250, 0.12);
+
+  /* Product */
+  --product-price: #f4f5f7;
+  --product-old-price: #8b92a1;
+  --product-promo: #f87171;
+  --product-available: #34d399;
+
+  /* Overlay */
+  --overlay-scrim: rgba(0, 0, 0, 0.68);
+  --overlay-glass: rgba(17, 19, 24, 0.74);
+  --overlay-floating: rgba(20, 23, 30, 0.92);
+
+  /* Focus */
+  --focus-ring: rgba(96, 165, 250, 0.4);
+}
+
+/* Accent Color Presets — Light & Dark WCAG AA pairs */
+:root[data-accent="emerald"] {
+  --accent-primary: #047857;
+  --accent-hover: #065f46;
+  --accent-selected: rgba(4, 120, 87, 0.1);
+  --border-focus: #059669;
+  --focus-ring: rgba(5, 150, 105, 0.35);
+}
+.dark[data-accent="emerald"] {
+  --accent-primary: #10b981;
+  --accent-hover: #34d399;
+  --accent-selected: rgba(16, 185, 129, 0.16);
+  --accent-foreground: #052e16;
+  --border-focus: #34d399;
+  --focus-ring: rgba(52, 211, 153, 0.4);
+}
+
+:root[data-accent="amber"] {
+  --accent-primary: #b45309;
+  --accent-hover: #92400e;
+  --accent-selected: rgba(180, 83, 9, 0.1);
+  --border-focus: #d97706;
+  --focus-ring: rgba(217, 119, 6, 0.35);
+}
+.dark[data-accent="amber"] {
+  --accent-primary: #f59e0b;
+  --accent-hover: #fbbf24;
+  --accent-selected: rgba(245, 158, 11, 0.16);
+  --accent-foreground: #1c1104;
+  --border-focus: #fbbf24;
+  --focus-ring: rgba(251, 191, 36, 0.4);
+}
+
+:root[data-accent="rose"] {
+  --accent-primary: #be123c;
+  --accent-hover: #9f1239;
+  --accent-selected: rgba(190, 18, 60, 0.09);
+  --border-focus: #e11d48;
+  --focus-ring: rgba(225, 29, 72, 0.35);
+}
+.dark[data-accent="rose"] {
+  --accent-primary: #f43f5e;
+  --accent-hover: #fb7185;
+  --accent-selected: rgba(244, 63, 94, 0.16);
+  --accent-foreground: #ffffff;
+  --border-focus: #fb7185;
+  --focus-ring: rgba(251, 113, 133, 0.4);
+}
+
+:root[data-accent="violet"] {
+  --accent-primary: #6d28d9;
+  --accent-hover: #5b21b6;
+  --accent-selected: rgba(109, 40, 217, 0.09);
+  --border-focus: #7c3aed;
+  --focus-ring: rgba(124, 58, 237, 0.35);
+}
+.dark[data-accent="violet"] {
+  --accent-primary: #8b5cf6;
+  --accent-hover: #a78bfa;
+  --accent-selected: rgba(139, 92, 246, 0.18);
+  --accent-foreground: #ffffff;
+  --border-focus: #a78bfa;
+  --focus-ring: rgba(167, 139, 250, 0.4);
+}
+
+:root[data-accent="monochrome"] {
+  --accent-primary: #18181b;
+  --accent-hover: #27272a;
+  --accent-selected: rgba(24, 24, 27, 0.08);
+  --accent-foreground: #fafafa;
+  --border-focus: #18181b;
+  --focus-ring: rgba(24, 24, 27, 0.25);
+}
+.dark[data-accent="monochrome"] {
+  --accent-primary: #f4f4f5;
+  --accent-hover: #e4e4e7;
+  --accent-selected: rgba(244, 244, 245, 0.14);
+  --accent-foreground: #090a0d;
+  --border-focus: #e4e4e7;
+  --focus-ring: rgba(244, 244, 245, 0.32);
+}
+
+/* Surface finish presets */
+:root[data-surface="solid"] {
+  --surface-glass: var(--bg-elevated);
+  --glass-blur: 0px;
+}
+
+/* Corner radius scale presets */
+:root[data-radius="sharp"] {
+  --radius-card: 0.375rem;
+  --radius-control: 0.25rem;
+}
+:root[data-radius="balanced"] {
+  --radius-card: 0.75rem;
+  --radius-control: 0.5rem;
+}
+:root[data-radius="rounded"] {
+  --radius-card: 1.15rem;
+  --radius-control: 0.75rem;
+}
+
+/* Density adjustments */
+:root[data-density="compact"] {
+  font-size: 15px;
+}
+:root[data-density="comfortable"] {
+  font-size: 16px;
+}
+
+@theme inline {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-text);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-page: var(--bg-page);
+  --color-elevated: var(--bg-elevated);
+  --color-subtle: var(--bg-subtle);
+  --color-text-primary: var(--text-primary);
+  --color-text-secondary: var(--text-secondary);
+  --color-text-muted: var(--text-muted);
+  --color-border-strong: var(--border-strong);
+  --color-status-success: var(--status-success);
+  --color-status-warning: var(--status-warning);
+  --color-status-danger: var(--status-danger);
+  --color-status-info: var(--status-info);
+  --color-product-price: var(--product-price);
+  --color-product-old-price: var(--product-old-price);
+  --color-product-promo: var(--product-promo);
+  --color-product-available: var(--product-available);
+}
+
+@layer base {
+  * {
+    border-color: var(--border-hairline);
+  }
+
+  html {
+    background-color: var(--bg-page);
+    color: var(--text-primary);
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--bg-page);
+    color: var(--text-primary);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: clip;
+  }
+
+  .dark body {
+    letter-spacing: 0.005em;
+  }
+
+  h1, h2, h3 {
+    text-wrap: balance;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--border-focus);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+.tm-glass {
+  background-color: var(--surface-glass);
+  backdrop-filter: blur(var(--glass-blur));
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  border-color: var(--border-hairline);
+}
+
+.tm-bento-surface {
+  background-color: var(--surface-card);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-card);
+}
+
+.tm-tabular {
+  font-variant-numeric: tabular-nums;
+}

@@ -1,0 +1,6 @@
+{
+  "name": "TM-Site",
+  "description": "TM Studio storefront & BFF for TM-Admin with Google Auth, shopping cart, multi-format articles, QR scanner, VI/EN i18n, theme studio, and PWA support.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
