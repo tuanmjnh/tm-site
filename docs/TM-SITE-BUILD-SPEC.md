@@ -1,10 +1,10 @@
 # TM-Site — Product, Architecture & UI Build Specification
 
-> **Status:** Target specification for a separate TM-Site application. This document does not claim that TM-Site or the proposed APIs already exist.
-> **Date:** 2026-12-06
-> **Stack:** Next.js App Router + React 19 + TypeScript + Tailwind CSS v4 + shadcn/ui
+> **Status:** Active build specification synced against `tm-admin` (2026-12-07). Public catalog/content contracts (`A3` / `@tuanmjnh/tm-admin-contracts@0.2.0`) are live; full e-commerce storefront features & parallel mobile/tablet QA rules are detailed in [`STOREFRONT_FEATURES_AND_QA.md`](./STOREFRONT_FEATURES_AND_QA.md), and Google Customer Auth (`D3`) + Storefront Checkout (`D5`) target architectures are defined in [`GOOGLE_AUTH_AND_ADMIN_GOVERNANCE.md`](./GOOGLE_AUTH_AND_ADMIN_GOVERNANCE.md).
+> **Date:** 2026-12-07
+> **Stack:** Next.js 15 App Router + React 19 + TypeScript + Tailwind CSS v4 + shadcn/ui
 > **Visual direction:** Linear Flat Glassmorphism + Bento UI, with Light / Dark / System themes
-> **System boundary:** TM-Admin owns business data and rules; TM-Site owns the customer experience and its BFF.
+> **System boundary:** TM-Admin owns business data, customer CRM/accounts, and rules; TM-Site owns the customer experience and its BFF.
 
 ---
 
@@ -86,12 +86,10 @@ Rules:
 ### 2.3 TM-Platform and TM-Hub boundaries
 
 - TM-Site must run independently from TM-Hub.
-- Do not require tm-hub-client for ordinary public catalog rendering.
-- tm-hub-client is the SDK for TM-Hub control-plane features. It is not the TM-Admin public API client.
-- tm-platform packages may be used only when they are provider-neutral, React/Next-compatible and do not force a TM-Hub dependency.
-- Do not import Vue/Nuxt components or the Vue-based tm-platform UI package into this React application.
-- Do not assume an @tuanmjnh/tm-admin-client package already exists. Until an API SDK is approved and published, keep the Site API adapter inside TM-Site.
-- A future shared contract package may contain DTO schemas, types and client contracts, but never TM-Admin server models or secrets.
+- Do not require `@tuanmjnh/tm-hub-client` for storefront catalog or customer auth flows.
+- `@tuanmjnh/tm-admin-contracts@0.2.0` (`public/v1` and server-only `service/v1`) and `@tuanmjnh/tm-core@0.6.0` are the **canonical installed shared packages** from `tm-platform/packages`.
+- `@tuanmjnh/tm-auth@0.1.0` (`createAuthSessionManager`, `createHmacJwtVerifier`, `AuthSession`, `AuthUser`) is the **recommended shared session package** for Phase 4 Google-backed customer auth, with optional `@tuanmjnh/tm-types@0.2.0` and `@tuanmjnh/tm-validators@0.3.0`.
+- **Forbidden packages in TM-Site:** never import `@tuanmjnh/tm-ui` / `@tuanmjnh/tm-nuxt` (Vue 3 / Nuxt 4 only) or `@tuanmjnh/tm-mongo` (direct MongoDB access is forbidden). See [`SHARED_PACKAGES_GUIDE.md`](./SHARED_PACKAGES_GUIDE.md) for all 14 packages.
 
 ---
 
@@ -387,11 +385,12 @@ The routes below are a recommended baseline. Reconcile them with first-release b
 | /search | Search results and filters | Server-rendered initial state |
 | /content/[slug] | Public page/article | Server-rendered |
 | /about | Company information | Server-rendered |
-| /contact | Public contact information/form | Server-rendered shell |
-| /account/* | Customer account | Blocked by D3 |
-| /cart | Cart review | Requires D5-compatible validation |
-| /checkout | Checkout/order creation | Blocked by D3 and D5 |
-| /orders/* | Customer orders | Blocked by D3 and Admin ownership APIs |
+| /contact | Public contact information/form | Server-rendered shell (`POST /api/v1/public/inquiries`) |
+| /orders/lookup | Guest order lookup by code + phone (`GET /api/v1/public/orders/lookup`) | Server/BFF-proxied |
+| /account/* | Customer account (Google OAuth + TM-Admin governance) | Gated until TM-Admin `oauth-exchange` & `portal/profile` ship |
+| /cart | Cart review | Non-authoritative browser state until D5 checkout preview ships |
+| /checkout | Authoritative checkout & order creation | Gated until TM-Admin `service/checkout/*` ships (`D5`) |
+| /account/orders | Customer orders (`GET /api/v1/portal/my-orders`) | Gated until Google-linked customer session ships (`D3`) |
 
 Do not create many empty routes. Implement only the agreed release scope.
 
@@ -449,40 +448,30 @@ Never fabricate a price or label a product in stock when the public DTO does not
 
 ---
 
-## 7. TM-Admin public API integration
+## 7. TM-Admin public & service API integration
 
 ### 7.1 Current implementation status
 
-The TM-Admin roadmap baseline reviewed for this specification records A3 — public DTO contract for TM-Site — as **Not started**, and A4 — TM-Site BFF and commerce journeys — as **Not started**. This document defines a target contract surface, not verified live endpoints.
+`TM-Admin` public v1 (`@tuanmjnh/tm-admin-contracts@0.2.0`), service v1 (`X-Service-Key`), and customer/supplier portal endpoints are **live in `TM-Admin`** and documented in [`API_INTEGRATION.md`](./API_INTEGRATION.md) and `GET /api/v1/openapi` on `TM-Admin`.
 
-The company/brand contract describes public bootstrap consumption through:
+Public storefront consumers in `TM-Site` (`lib/api/client.ts` and `server/loaders/storefront.ts`) already bind `@tuanmjnh/tm-admin-contracts/public/v1` (`createPublicAdminClient`) with strict `server-only` boundaries and `assertNoPrivatePublicFields`.
 
-~~~http
-GET /api/v1/public/bootstrap?locale=vi
-~~~
+### 7.2 Verified capabilities vs target additions
 
-Verify this endpoint and its response schema against the current TM-Admin source before depending on it. Proposed route names elsewhere in architecture documents are not proof that handlers are implemented.
+Exact live routes and planned additions are maintained in [`API_INTEGRATION.md`](./API_INTEGRATION.md) and [`BASELINE_AND_GAP_REPORT.md`](./BASELINE_AND_GAP_REPORT.md):
 
-The Site agent must inspect the current API inventory and the latest A3 contract before connecting a page to an endpoint.
-
-### 7.2 Proposed public read capability groups
-
-Exact routes and DTO fields must be confirmed in A3. Expected capabilities:
-
-| Capability | Proposed route shape | Behavior |
+| Capability | Route on `TM-Admin` | Status |
 |---|---|---|
-| Site bootstrap | GET /api/v1/public/bootstrap | Public brand, locale, currency and safe flags |
-| Navigation | GET /api/v1/public/navigation | Published public navigation only |
-| Home | GET /api/v1/public/home | Published content and product references |
-| Product listing | GET /api/v1/public/products | Query, category, filters, sort and pagination |
-| Product detail | GET /api/v1/public/products/:slug | Published product DTO, variants and public media |
-| Categories | GET /api/v1/public/categories | Published category hierarchy and SEO |
-| Search | GET /api/v1/public/search | Normalized query, supported facets and pagination |
-| Content resolver | GET /api/v1/public/resolve/:slug | Published public routes only |
-| Related products | GET /api/v1/public/products/:id/related | Public related-product cards |
-| Sitemap feed | GET /api/v1/public/seo/sitemap | Canonical public URLs and last-modified metadata |
+| Site bootstrap, branding, push-config | `GET /api/v1/public/{bootstrap,branding,push-config}` | **Live (`contracts@0.2.0`)** |
+| Products, posts, pages, redirects | `GET /api/v1/public/{products,posts,pages,redirects}` | **Live (`contracts@0.2.0`)** |
+| Guest order lookup | `GET /api/v1/public/orders/lookup?code=&phone=` | **Live** |
+| Public inquiries | `POST /api/v1/public/inquiries` | **Live (`contracts@0.2.0`)** |
+| Customer portal orders & quotations | `GET /api/v1/portal/my-orders`, `GET/POST /api/v1/portal/my-quotations` | **Live (Bearer/Session `S-14`)** |
+| Service feeds (SSR / sync) | `GET /api/v1/service/{summary,catalog,orders}` | **Live (`X-Service-Key`)** |
+| Google OAuth config & customer exchange | `GET /api/v1/public/auth-config`, `POST /api/v1/service/customers/oauth-exchange` | **Planned (`GOOGLE_AUTH_AND_ADMIN_GOVERNANCE.md`)** |
+| Customer profile & authoritative checkout | `GET/PATCH /api/v1/portal/profile`, `POST /api/v1/service/checkout/{preview,orders}` | **Planned (`GOOGLE_AUTH_AND_ADMIN_GOVERNANCE.md`)** |
 
-Do not create duplicate Admin endpoints where an equivalent safe endpoint exists. Do not rely on undocumented legacy endpoints.
+Do not create duplicate Admin endpoints or fallback Firestore shadow databases where TM-Admin MongoDB is authoritative.
 
 ### 7.3 Public DTO allowlist
 
@@ -543,35 +532,29 @@ Prefer authenticated, idempotent Admin webhook/event invalidation when available
 
 ---
 
-## 8. Customer authentication, cart and checkout — explicit gates
+## 8. Customer authentication (Google Sign-In + TM-Admin Governance), cart and checkout
 
-Two owner decisions remain open in TM-Admin. An AI agent must not decide them.
+### 8.1 D3 — Google Sign-In with central TM-Admin governance
 
-### 8.1 D3 — customer authentication
+Customers sign in using their **Google account** (`infra:google` credentials configured in `TM-Admin` Settings -> Infra Providers), while **TM-Admin MongoDB remains the sole authority** over customer accounts, suspension (`active = false`), VIP/wholesale segments, loyalty points, and order history (`GOOGLE_AUTH_AND_ADMIN_GOVERNANCE.md`).
 
-The owner has not yet chosen between delegated customer authentication through TM-Admin and a shared identity service. Either choice requires one credential authority, distinct token audience/application context, secure HttpOnly cookies on the Site origin, expiry/revocation behavior, customer ownership checks, CSRF protection and rate limiting.
+Required implementation rules:
 
-Until D3 and A3/A4 auth contracts are approved:
+- Public browsing and guest order lookup (`/api/v1/public/orders/lookup`) work without login.
+- Do **not** build an independent local password store or isolated Firestore customer/order shadow database (`components/firebase/*` / `firestore.rules` must not act as an un-governed source of truth).
+- Verify Google OAuth 2.0 PKCE / ID tokens strictly **server-side** in `TM-Site` BFF, exchange via `POST /api/v1/service/customers/oauth-exchange` (`X-Service-Key`), reject `403` when `Account.active === false` or `Customer.active === false`, and persist `tm_site_session` in an HttpOnly `SameSite=Lax` cookie managed via `@tuanmjnh/tm-auth`.
+- Auto-provisioning via Google OAuth must be restricted strictly to `role: 'customer'` (never auto-link or elevate `root`, `admin`, or `staff`).
+- Until the 3 remaining `TM-Admin` Phase 4 endpoints (`auth-config`, `oauth-exchange`, `portal/profile`) are implemented in `tm-admin` and `tm-admin-contracts`, `/account/*` stays gated.
 
-- Public browsing may proceed without login.
-- Account routes may be designed but must remain gated.
-- Do not create a password collection or local password login.
-- Do not guess token format, cookie name, refresh flow or auth endpoints.
-- Do not implement registration/login against guessed APIs.
+### 8.2 D5 — Authoritative storefront cart and checkout
 
-### 8.2 D5 — commerce authority
+TM-Admin validates authoritative unit price, segment discounts (`retail | vip | wholesale`), inventory stock, promotions, shipping fees, order creation (`channel: 'website'`), and status updates.
 
-D5 has not yet formally confirmed the commerce authority contract. The intended architecture is for TM-Admin to validate authoritative price, inventory, eligibility, shipping, checkout, order creation and order status.
+Until the `TM-Admin` checkout endpoints (`POST /api/v1/service/checkout/preview` and `POST /api/v1/service/checkout/orders` with `X-Idempotency-Key`) are implemented:
 
-Until D5 and A3/A4 commerce contracts are approved:
-
-- Do not implement authoritative checkout or create orders directly from TM-Site.
-- Do not trust browser cart totals as order totals.
-- An anonymous cart may exist only as non-authoritative presentation state and must be revalidated later by the Admin commerce API.
-- Do not promise stock reservation, final shipping fee or final payable amount from unverified client state.
-- Hide or disable commerce actions when the required API capability is absent.
-
-When checkout is approved, TM-Admin must revalidate price, stock, variants, customer status, shipping and promotions at the authoritative boundary.
+- Do not create orders solely in browser state or Firestore `/orders`.
+- An anonymous cart may exist in browser storage only as non-authoritative presentation state; every checkout calculation and submission must pass through `TM-Admin`.
+- Quote/consultation requests from product detail or cart pages route safely to live `POST /api/v1/public/inquiries`.
 
 ---
 
@@ -741,21 +724,29 @@ Exit: Site reads only documented DTOs; missing endpoints are recorded as blocker
 
 Exit: core public pages render SSR using real API data; empty/unavailable states are intentional; SEO is tested for published content.
 
-### Phase 4 — customer identity
+### Phase 4 — Google Sign-In & governed customer identity
 
-Blocked by D3 and approved A3/A4 auth contract.
+Requires `GOOGLE_AUTH_AND_ADMIN_GOVERNANCE.md` Admin additions (`GET /api/v1/public/auth-config`, `POST /api/v1/service/customers/oauth-exchange`, `GET/PATCH /api/v1/portal/profile`) plus `@tuanmjnh/tm-auth@0.1.0`.
 
-After approval: implement customer auth, Site-origin session, profile, address and order history flows.
+Deliverables:
 
-Exit: one credential authority; no independent Site password store; customer ownership is enforced.
+- Wire Google OAuth PKCE in `TM-Site` BFF + HttpOnly `tm_site_session` via `@tuanmjnh/tm-auth` (`createAuthSessionManager` / `createHmacJwtVerifier`).
+- Connect `/account` profile (`GET/PATCH /api/v1/portal/profile`), live order history (`GET /api/v1/portal/my-orders`), and quotations (`GET/POST /api/v1/portal/my-quotations`).
+- Replace or remove orphaned Firestore shadow customer/order storage so `TM-Admin` suspension (`active = false`), segment changes, and loyalty points take immediate effect.
 
-### Phase 5 — cart and commerce
+Exit: one credential authority (`TM-Admin` + verified Google identity); no local password store or Firestore shadow database; `active = false` blocks access cleanly.
 
-Blocked by D5 and approved commerce contract.
+### Phase 5 — authoritative cart & checkout
 
-After approval: implement cart validation, variants/quantity, shipping/promotion calculation through Admin, checkout, order creation and order confirmation.
+Requires `TM-Admin` `POST /api/v1/service/checkout/preview` and `POST /api/v1/service/checkout/orders` (`D5`).
 
-Exit: Admin remains authoritative; client totals are never trusted; idempotency and failure recovery are tested.
+Deliverables:
+
+- Server-validated cart preview (authoritative prices, stock, VIP/wholesale segment discounts, shipping fees).
+- Idempotent order submission (`X-Idempotency-Key`) creating real `TM-Admin` MongoDB `Order` records (`channel: 'website'`) visible in `TM-Admin` `OrdersView`.
+- Guest order tracking page wired to live `GET /api/v1/public/orders/lookup`.
+
+Exit: `TM-Admin` remains authoritative; client totals are never trusted; idempotency and failure recovery are tested.
 
 ### Phase 6 — hardening and release
 
@@ -810,32 +801,31 @@ Report phase/status, files changed, architecture decisions followed, APIs consum
 
 ---
 
-## 15. Source references and open items
+## 15. Source references and current integration status
 
-Reference documents in TM-Admin:
+TM-Site documentation:
 
-- [Documentation index](README.md)
-- [Owner decisions](audit/OWNER_DECISIONS.md)
-- [Architecture decisions](audit/ARCHITECTURE_DECISIONS.md)
-- [Upgrade roadmap](audit/UPGRADE_ROADMAP.md)
-- [API inventory](audit/API_INVENTORY.md)
-- [Auth and RBAC](architecture/AUTH_AND_RBAC.md)
-- [Company and brand contract](data/company-brand-contract.md)
-- [Content and multi-language contract](data/content-contract.md)
-- [UI architecture guide](architecture/UI_ARCHITECTURE_GUIDE.md)
-- [Nuxt reference architecture consolidation](reference/nuxt4-cms/ARCHITECTURE_CONSOLIDATION_TM_ADMIN_SITE.md)
+- [`STOREFRONT_FEATURES_AND_QA.md`](./STOREFRONT_FEATURES_AND_QA.md) — Complete 11-feature storefront blueprint (multi-format posts, QR, PWA, i18n, customizer slideover, header/footer/bottom menus from TM-Admin) & parallel Mobile/Tablet/Desktop QA matrix
+- [`API_INTEGRATION.md`](./API_INTEGRATION.md) — Live TM-Admin v1 Public, Portal, Service & Site BFF endpoints
+- [`GOOGLE_AUTH_AND_ADMIN_GOVERNANCE.md`](./GOOGLE_AUTH_AND_ADMIN_GOVERNANCE.md) — Google OAuth + centralized TM-Admin CRM/account/order governance
+- [`SHARED_PACKAGES_GUIDE.md`](./SHARED_PACKAGES_GUIDE.md) — Audit of all 14 `@tuanmjnh/*` packages in `tm-platform/packages`
+- [`BASELINE_AND_GAP_REPORT.md`](./BASELINE_AND_GAP_REPORT.md) — Verified repository discovery, route cleanup items, and open contract gaps
+- [`DESIGN_SYSTEM.md`](./DESIGN_SYSTEM.md) — Semantic tokens, typography, 3-layer UI rules, and Light/Dark visual discipline
+- [`security_spec.md`](./security_spec.md) — Historical Phase 0 Firestore rules reference (superseded for authoritative CRM/Orders)
 
-Open status recorded in the 2026-12-06 TM-Admin documentation baseline:
+Sibling TM-Admin references (`d:\Applications\tm-admin`):
 
-| Item | Recorded status | Site consequence |
+- `docs/audit/API_INVENTORY.md`, `docs/audit/OWNER_DECISIONS.md`, `docs/architecture/AUTH_AND_RBAC.md`, `GET /api/v1/openapi`
+
+Synced status (2026-12-07):
+
+| Item | Current status | Site consequence |
 |---|---|---|
-| D3 — customer auth deployment | Open | Account/auth flows remain gated |
-| D5 — commerce authority | Open | Checkout/order creation remains gated |
-| A3 — public DTO contract | Not started | Verify endpoints/schemas before integration |
-| A4 — Site BFF and commerce journeys | Not started | Implement after A3 contract |
-| D4 — module enablement scope | Open | Do not assume per-tenant/per-site enablement |
-
-Re-read the current repository before implementation because later commits may have changed these statuses.
+| `A3` — `@tuanmjnh/tm-admin-contracts` Public v1 & Service v1 | **Implemented (`0.2.0`)** | Public storefront & BFF active in `lib/api/client.ts` and `server/loaders/storefront.ts` |
+| `tm-platform/packages` shared reuse | **Audited (`SHARED_PACKAGES_GUIDE.md`)** | Use `tm-admin-contracts`, `tm-core`, and adopt `tm-auth`; exclude `tm-ui`/`tm-nuxt`/`tm-mongo`/`tm-hub-client` |
+| `D3` — Customer Google Sign-In + Admin Governance | **Spec Ready (`GOOGLE_AUTH_AND_ADMIN_GOVERNANCE.md`)** | Implement `auth-config`, `oauth-exchange`, and `portal/profile` on `TM-Admin` before unlocking `/account` |
+| `D5` — Authoritative Storefront Checkout | **Open (`GOOGLE_AUTH_AND_ADMIN_GOVERNANCE.md`)** | Implement `service/checkout/{preview,orders}` on `TM-Admin` before unlocking `/checkout` |
+| `GET /api/v1/public/orders/lookup` | **Live in `TM-Admin`** | Available immediately for guest order lookup BFF |
 
 ---
 

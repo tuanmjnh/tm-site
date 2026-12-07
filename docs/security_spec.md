@@ -1,5 +1,7 @@
 # TM Studio — Firestore Security Specification (Phase 0 TDD)
 
+> **Architecture Superseded Notice (2026-12-07):** For `TM-Admin`-governed Google Sign-In, Customer CRM, and Order Management, `TM-Admin` MongoDB is the **single authoritative backend** (see [`GOOGLE_AUTH_AND_ADMIN_GOVERNANCE.md`](./GOOGLE_AUTH_AND_ADMIN_GOVERNANCE.md)). Do **not** treat Firestore `/users/{uid}` or `/orders/{orderId}` as an authoritative customer/order database disconnected from `TM-Admin`; keep these Firestore rules only if retaining optional client-side wishlist/UI preference caching.
+
 ## 1. Relationship Mapping & Master Source of Truth
 
 | Collection Path | Owner / Master Source of Truth | Access Model |
