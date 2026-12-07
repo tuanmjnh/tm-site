@@ -107,7 +107,7 @@ export function SiteFooter({
             © {year} {bootstrap.brand.legalName ?? bootstrap.brand.name}.{' '}
             {locale === 'en'
               ? 'All rights reserved.'
-              : 'Bản quyền thuộc về TM Studio.'}
+              : `Bản quyền thuộc về ${bootstrap.brand.name || 'TM-Site'}.`}
           </p>
           <div className="flex flex-wrap items-center gap-4">
             {navigation.legalLinks.map((link) => (

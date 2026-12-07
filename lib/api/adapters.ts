@@ -60,9 +60,14 @@ function toSafeMedia(
   alt: string,
   hint: string
 ): PublicMediaDTO {
-  const safeUrl = url ? sanitizePublicHref(url) : '';
+  const trimmed = typeof url === 'string' ? url.trim() : '';
+  const safeUrl =
+    trimmed && !trimmed.startsWith('<') ? sanitizePublicHref(trimmed) : '';
   const validUrl =
-    safeUrl && (safeUrl.startsWith('/') || /^https?:\/\//i.test(safeUrl))
+    safeUrl &&
+    safeUrl !== '/' &&
+    safeUrl !== '#' &&
+    (safeUrl.startsWith('/') || /^https?:\/\//i.test(safeUrl))
       ? safeUrl
       : undefined;
   return {
@@ -109,21 +114,24 @@ function normalizeArticleFormat(raw: string | undefined): ArticleFormat {
   const lowered = (raw ?? 'standard').toLowerCase();
   if (lowered === 'gallery') return 'gallery';
   if (lowered === 'video') return 'video';
+  if (lowered === 'audio') return 'audio';
   if (lowered === 'guide' || lowered === 'dynamic') return 'guide';
   if (lowered === 'quote') return 'quote';
+  if (lowered === 'link') return 'link';
   return 'standard';
 }
 
 export function adaptBootstrapResponse(
   raw: PublicBootstrapResponse,
-  branding?: PublicBrandingResponse | null
+  branding?: PublicBrandingResponse | null,
+  options?: { openingHours?: string }
 ): PublicBootstrapDTO {
   const isEn = raw.locale === 'en';
   const brandName =
     branding?.brand.name ||
     raw.company?.brandName ||
     raw.seo.siteShortName ||
-    'TM Studio';
+    'TM-Site';
 
   const legalName = raw.company?.companyName || brandName;
   const tagline =
@@ -141,7 +149,10 @@ export function adaptBootstrapResponse(
       : 'Cửa hàng trực tuyến chính hãng đồng bộ dữ liệu công khai TM-Admin.');
 
   const rawLogo = branding?.assets.logo || raw.company?.logo;
-  const safeLogo = rawLogo ? sanitizePublicHref(rawLogo) : '';
+  const safeLogo =
+    rawLogo && !rawLogo.trim().startsWith('<')
+      ? sanitizePublicHref(rawLogo)
+      : '';
 
   return {
     brand: {
@@ -150,7 +161,10 @@ export function adaptBootstrapResponse(
       description,
       legalName,
       logoUrl:
-        safeLogo && (safeLogo.startsWith('/') || /^https?:\/\//i.test(safeLogo))
+        safeLogo &&
+        safeLogo !== '/' &&
+        safeLogo !== '#' &&
+        (safeLogo.startsWith('/') || /^https?:\/\//i.test(safeLogo))
           ? safeLogo
           : undefined,
       ogImageUrl: '/images/hero-studio-lighting.jpg',
@@ -159,10 +173,10 @@ export function adaptBootstrapResponse(
     supportedLocales: ['vi', 'en'],
     currency: raw.currency.baseCurrency || 'VND',
     announcement: {
-      id: 'tm-studio-free-shipping-promo',
+      id: 'tm-site-free-shipping-promo',
       message: isEn
-        ? 'Complimentary nationwide shipping over 3,000,000 ₫ · Use code TMSTUDIO10 for 10% off.'
-        : 'Miễn phí vận chuyển toàn quốc cho đơn từ 3.000.000 ₫ · Nhập mã TMSTUDIO10 giảm ngay 10%.',
+        ? 'Complimentary nationwide shipping over 3,000,000 ₫ · Use code TMSITE10 for 10% off.'
+        : 'Miễn phí vận chuyển toàn quốc cho đơn từ 3.000.000 ₫ · Nhập mã TMSITE10 giảm ngay 10%.',
       href: '/products',
       actionLabel: isEn ? 'Shop now' : 'Mua sắm ngay',
     },
@@ -174,9 +188,11 @@ export function adaptBootstrapResponse(
         (isEn
           ? 'District 1, Ho Chi Minh City, Vietnam'
           : 'Quận 1, TP. Hồ Chí Minh, Việt Nam'),
-      hours: isEn
-        ? 'Mon – Sat · 08:30 – 18:30 (GMT+7)'
-        : 'Thứ 2 – Thứ 7 · 08:30 – 18:30',
+      hours:
+        options?.openingHours?.trim() ||
+        (isEn
+          ? 'Mon – Sat · 08:30 – 18:30 (GMT+7)'
+          : 'Thứ 2 – Thứ 7 · 08:30 – 18:30'),
     },
     features: {
       accountEnabled: true,
@@ -238,40 +254,95 @@ export function adaptNavigationFromBootstrap(
     });
   }
 
+  const defaultBottomQuick: NavLinkDTO[] = [
+    { label: isEn ? 'Home' : 'Trang chủ', href: '/' },
+    { label: isEn ? 'Products' : 'Sản phẩm', href: '/products' },
+    { label: isEn ? 'Scan QR' : 'Quét QR', href: '/scan' },
+    { label: isEn ? 'Account' : 'Tài khoản', href: '/account' },
+  ];
+
+  const mappedQuick = quickTree
+    .map((item) => ({
+      label: item.label,
+      href: toSafeNavHref(item.href),
+    }))
+    .filter((item) => item.href !== '/cart')
+    .slice(0, 4);
+
+  const bottomQuick: NavLinkDTO[] =
+    mappedQuick.length >= 2 ? mappedQuick : defaultBottomQuick;
+
   footerColumns.push({
     title: isEn ? 'Customer Care' : 'Hỗ trợ & Mua sắm',
     links:
       quickTree.length > 0
-        ? quickTree.slice(0, 5).map((item) => ({
-            label: item.label,
-            href: toSafeNavHref(item.href),
-          }))
+        ? [
+            ...quickTree.slice(0, 4).map((item) => ({
+              label: item.label,
+              href: toSafeNavHref(item.href),
+            })),
+            {
+              label: isEn ? 'Track Order' : 'Tra cứu đơn hàng',
+              href: '/orders/lookup',
+            },
+          ]
         : [
             { label: isEn ? 'Shopping Cart' : 'Giỏ hàng', href: '/cart' },
+            {
+              label: isEn ? 'Track Order' : 'Tra cứu đơn hàng',
+              href: '/orders/lookup',
+            },
             { label: isEn ? 'Account' : 'Tài khoản', href: '/account' },
             { label: isEn ? 'Scan QR' : 'Quét mã QR', href: '/scan' },
             { label: isEn ? 'Contact' : 'Liên hệ', href: '/contact' },
           ],
   });
 
+  // Collect dynamic policy/content links from TM-Admin footer menu instead of hardcoding slugs that may 404
+  const seenLegalHrefs = new Set<string>();
+  const dynamicLegalLinks: NavLinkDTO[] = [];
+  for (const item of footerTree) {
+    const href = toSafeNavHref(item.href);
+    if (
+      href.startsWith('/content/') &&
+      !seenLegalHrefs.has(href) &&
+      dynamicLegalLinks.length < 3
+    ) {
+      seenLegalHrefs.add(href);
+      dynamicLegalLinks.push({ label: item.label, href });
+    }
+  }
+
+  const fallbackLegalLinks: NavLinkDTO[] = [
+    {
+      label: isEn ? 'Track Order' : 'Tra cứu đơn hàng',
+      href: '/orders/lookup',
+    },
+    { label: isEn ? 'About' : 'Giới thiệu', href: '/about' },
+    { label: isEn ? 'Contact' : 'Liên hệ', href: '/contact' },
+  ];
+
+  const legalLinks: NavLinkDTO[] = [...dynamicLegalLinks];
+  for (const item of fallbackLegalLinks) {
+    if (!seenLegalHrefs.has(item.href) && legalLinks.length < 5) {
+      seenLegalHrefs.add(item.href);
+      legalLinks.push(item);
+    }
+  }
+
   return {
     primary,
     footerColumns,
-    legalLinks: [
-      {
-        label: isEn ? 'Warranty Policy' : 'Chính sách bảo hành',
-        href: '/content/chinh-sach-bao-hanh',
-      },
-      { label: isEn ? 'About' : 'Giới thiệu', href: '/about' },
-      { label: isEn ? 'Contact' : 'Liên hệ', href: '/contact' },
-    ],
+    legalLinks,
+    bottomQuick,
   };
 }
 
 export function adaptCategoriesFromBootstrap(
   rawCategories: readonly ContractPublicCategory[],
   products: readonly PublicProduct[] = [],
-  locale: 'vi' | 'en' = 'vi'
+  locale: 'vi' | 'en' = 'vi',
+  productCountByCategoryId?: ReadonlyMap<string, number>
 ): PublicCategoryDTO[] {
   const isEn = locale === 'en';
   const tree = buildPublicCategoryTree(rawCategories, 'product');
@@ -288,21 +359,25 @@ export function adaptCategoriesFromBootstrap(
     }
   }
 
-  return tree.map((cat) => ({
-    id: cat.id,
-    slug: cat.slug,
-    name: cat.name,
-    description: isEn
-      ? `Explore architectural products in ${cat.name}.`
-      : `Khám phá các thiết bị chuyên dụng thuộc nhóm ${cat.name.toLowerCase()}.`,
-    productCount: countByCatId.get(cat.id),
-    featured: true,
-    image: toSafeMedia(
-      thumbByCatId.get(cat.id),
-      cat.name,
-      cat.slug || cat.name
-    ),
-  }));
+  return tree.map((cat) => {
+    const resolvedCount =
+      productCountByCategoryId?.get(cat.id) ?? countByCatId.get(cat.id);
+    return {
+      id: cat.id,
+      slug: cat.slug,
+      name: cat.name,
+      description: isEn
+        ? `Explore curated products in ${cat.name}.`
+        : `Khám phá các sản phẩm nổi bật thuộc nhóm ${cat.name.toLowerCase()}.`,
+      productCount: resolvedCount,
+      featured: true,
+      image: toSafeMedia(
+        thumbByCatId.get(cat.id),
+        cat.name,
+        cat.slug || cat.name
+      ),
+    };
+  });
 }
 
 export function adaptProductToCard(

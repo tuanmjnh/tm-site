@@ -1,19 +1,22 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getServerEnv } from '@/lib/config/env';
+import { getServerLocale } from '@/lib/i18n/server-locale';
+import { getDictionary } from '@/lib/i18n/dictionaries';
 import {
   buildArticleJsonLd,
   buildBreadcrumbJsonLd,
   buildPageMetadata,
 } from '@/lib/seo/metadata';
-import { formatDate } from '@/lib/i18n/formatters';
-import { loadBootstrap, loadContentBySlug } from '@/server/loaders/storefront';
+import {
+  loadArticles,
+  loadBootstrap,
+  loadContentBySlug,
+} from '@/server/loaders/storefront';
 import { SiteContainer } from '@/components/site/site-container';
 import { Breadcrumbs } from '@/components/site/breadcrumbs';
 import { JsonLd } from '@/components/site/json-ld';
-import { ResponsiveImage } from '@/components/site/responsive-image';
-import { RichContentRenderer } from '@/components/content/rich-content-renderer';
-import { SectionRegistry } from '@/components/content/section-registry';
+import { MultiFormatArticleView } from '@/components/content/multi-format-article-view';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,13 +27,14 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { slug } = await params;
   const { appUrl } = getServerEnv();
+  const locale = await getServerLocale();
   try {
     const [bootRes, contentRes] = await Promise.all([
-      loadBootstrap(),
-      loadContentBySlug(slug),
+      loadBootstrap(locale),
+      loadContentBySlug(slug, locale),
     ]);
     if (!contentRes.data) {
-      return { title: 'Không tìm thấy nội dung', robots: { index: false } };
+      return { title: 'Not Found', robots: { index: false } };
     }
     const page = contentRes.data;
     return buildPageMetadata({
@@ -43,7 +47,7 @@ export async function generateMetadata({
       ogImage: page.cover?.url,
     });
   } catch {
-    return { title: 'Nội dung' };
+    return { title: 'Journal' };
   }
 }
 
@@ -54,10 +58,13 @@ export default async function ContentPage({
 }) {
   const { slug } = await params;
   const { appUrl } = getServerEnv();
+  const locale = await getServerLocale();
+  const dict = getDictionary(locale);
 
-  const [bootRes, contentRes] = await Promise.all([
-    loadBootstrap(),
-    loadContentBySlug(slug),
+  const [bootRes, contentRes, allArticlesRes] = await Promise.all([
+    loadBootstrap(locale),
+    loadContentBySlug(slug, locale),
+    loadArticles({}, locale),
   ]);
 
   const article = contentRes.data;
@@ -65,76 +72,25 @@ export default async function ContentPage({
     notFound();
   }
 
-  const published = formatDate(article.publishedAt);
+  const related = allArticlesRes.data.filter((a) => a.slug !== article.slug);
   const breadcrumbs = [
-    { label: 'Trang chủ', href: '/' },
-    { label: article.category, href: '/products' },
+    { label: dict.common.home, href: '/' },
+    { label: dict.common.articles, href: '/articles' },
     { label: article.title, href: article.canonicalPath },
   ];
 
   return (
-    <SiteContainer className="py-10 sm:py-12">
+    <SiteContainer className="py-8 sm:py-12">
       <JsonLd
         data={buildArticleJsonLd(appUrl, article, bootRes.data.brand.name)}
       />
       <JsonLd data={buildBreadcrumbJsonLd(appUrl, breadcrumbs)} />
 
-      <article className="mx-auto max-w-3xl space-y-8">
-        <div>
-          <Breadcrumbs items={breadcrumbs} />
+      <div className="mx-auto max-w-4xl">
+        <Breadcrumbs items={breadcrumbs} />
+      </div>
 
-          <header className="space-y-4 border-b border-border pb-8">
-            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-text-muted">
-              <span>{article.category}</span>
-              {published && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span>{published}</span>
-                </>
-              )}
-              {article.readingTimeMinutes && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span>{article.readingTimeMinutes} phút đọc</span>
-                </>
-              )}
-              {article.author && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span>{article.author}</span>
-                </>
-              )}
-            </p>
-
-            <h1 className="text-2xl font-semibold leading-tight tracking-tight text-foreground sm:text-4xl">
-              {article.title}
-            </h1>
-
-            <p className="text-base leading-relaxed text-text-secondary">
-              {article.excerpt}
-            </p>
-          </header>
-        </div>
-
-        {article.cover && (
-          <div className="tm-bento-surface rounded-xl p-3 sm:p-4">
-            <ResponsiveImage
-              media={article.cover}
-              aspectClass="aspect-[16/9]"
-              priority
-              sizes="(max-width: 768px) 100vw, 768px"
-            />
-          </div>
-        )}
-
-        <RichContentRenderer html={article.bodyHtml} />
-
-        {article.blocks.length > 0 && (
-          <div className="pt-4">
-            <SectionRegistry blocks={article.blocks} />
-          </div>
-        )}
-      </article>
+      <MultiFormatArticleView article={article} relatedArticles={related} />
     </SiteContainer>
   );
 }

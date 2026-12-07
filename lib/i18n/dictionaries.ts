@@ -137,15 +137,37 @@ export interface Dictionary {
     formatStandard: string;
     formatGallery: string;
     formatVideo: string;
+    formatAudio: string;
     formatGuide: string;
     formatQuote: string;
+    formatLink: string;
     tableOfContents: string;
     photoGallery: string;
     videoChapters: string;
+    audioBriefing: string;
+    externalResource: string;
+    openResource: string;
     stepGuide: string;
     relatedArticles: string;
     shareArticle: string;
     linkCopied: string;
+  };
+  orderLookup: {
+    title: string;
+    subtitle: string;
+    codeLabel: string;
+    codePlaceholder: string;
+    phoneLabel: string;
+    phonePlaceholder: string;
+    submitBtn: string;
+    searching: string;
+    notFound: string;
+    sampleHint: string;
+    paymentStatus: string;
+    orderDate: string;
+    shippingTo: string;
+    itemsTitle: string;
+    trackAnother: string;
   };
   qr: {
     title: string;
@@ -296,11 +318,11 @@ const VI: Dictionary = {
     total: 'Tổng cộng',
     freeShipRemaining: 'Mua thêm {amount} để được miễn phí vận chuyển toàn quốc.',
     freeShipUnlocked: 'Đơn hàng đủ điều kiện miễn phí vận chuyển tiêu chuẩn.',
-    promoPlaceholder: 'Nhập mã ưu đãi (vd: TMSTUDIO10)',
+    promoPlaceholder: 'Nhập mã ưu đãi (vd: TMSITE10)',
     applyPromo: 'Áp dụng',
     removePromo: 'Gỡ mã',
-    promoApplied: 'Đã áp dụng mã giảm 10% (TMSTUDIO10)',
-    promoInvalid: 'Mã ưu đãi không hợp lệ. Thử TMSTUDIO10 để giảm 10%.',
+    promoApplied: 'Đã áp dụng mã giảm 10% (TMSITE10)',
+    promoInvalid: 'Mã ưu đãi không hợp lệ. Thử TMSITE10 để giảm 10%.',
     proceedCheckout: 'Tiến hành thanh toán',
     viewFullCart: 'Xem chi tiết giỏ hàng',
     clearCart: 'Xóa giỏ hàng',
@@ -358,20 +380,42 @@ const VI: Dictionary = {
   },
   articles: {
     title: 'Tạp chí kỹ thuật & Kiến trúc',
-    subtitle: 'Bài viết đa định dạng: phân tích quang học, bộ ảnh thực tế, video đánh giá và hướng dẫn lắp đặt từng bước.',
+    subtitle: 'Bài viết hỗ trợ đầy đủ 7 định dạng TM-Admin: phân tích, bộ ảnh, video, podcast âm thanh, trích dẫn, liên kết tham chiếu và hướng dẫn từng bước.',
     allFormats: 'Tất cả định dạng',
     formatStandard: 'Phân tích chuyên sâu',
     formatGallery: 'Bộ sưu tập ảnh',
     formatVideo: 'Video kỹ thuật',
+    formatAudio: 'Âm thanh / Podcast',
     formatGuide: 'Hướng dẫn từng bước',
     formatQuote: 'Góc nhìn thiết kế',
+    formatLink: 'Tài liệu liên kết',
     tableOfContents: 'Mục lục bài viết',
     photoGallery: 'Thư viện hình ảnh',
     videoChapters: 'Phân đoạn video',
+    audioBriefing: 'Bản thu trao đổi kỹ thuật',
+    externalResource: 'Tài liệu tham chiếu ngoài',
+    openResource: 'Mở tài liệu gốc',
     stepGuide: 'Quy trình thực hiện',
     relatedArticles: 'Bài viết cùng chuyên mục',
     shareArticle: 'Sao chép liên kết',
     linkCopied: 'Đã sao chép đường dẫn bài viết',
+  },
+  orderLookup: {
+    title: 'Tra cứu đơn hàng không cần đăng nhập',
+    subtitle: 'Nhập mã đơn hàng và số điện thoại nhận hàng để kiểm tra trạng thái xử lý đồng bộ với TM-Admin.',
+    codeLabel: 'Mã đơn hàng',
+    codePlaceholder: 'Ví dụ: TM-2612-DEMO1',
+    phoneLabel: 'Số điện thoại đặt hàng',
+    phonePlaceholder: 'Ví dụ: 0901234567',
+    submitBtn: 'Tra cứu đơn hàng',
+    searching: 'Đang kiểm tra đơn hàng...',
+    notFound: 'Không tìm thấy đơn hàng khớp với mã đơn và số điện thoại vừa nhập.',
+    sampleHint: 'Dùng thử mã mẫu TM-2612-DEMO1 với số 0901234567 hoặc mã đơn bạn vừa đặt.',
+    paymentStatus: 'Thanh toán',
+    orderDate: 'Ngày đặt',
+    shippingTo: 'Địa chỉ giao nhận',
+    itemsTitle: 'Sản phẩm trong đơn',
+    trackAnother: 'Tra cứu đơn khác',
   },
   qr: {
     title: 'Quét mã QR & Tra cứu sản phẩm',
@@ -424,12 +468,12 @@ const VI: Dictionary = {
     densityComfortable: 'Thoáng rộng',
     pwaLabel: 'Ứng dụng web (PWA)',
     pwaInstalled: 'Đang chạy ở chế độ ứng dụng độc lập',
-    pwaInstallDesc: 'Cài đặt TM Studio lên màn hình chính để truy cập nhanh và duyệt ngoại tuyến.',
+    pwaInstallDesc: 'Cài đặt TM-Site lên màn hình chính để truy cập nhanh và duyệt ngoại tuyến.',
     resetDefaults: 'Khôi phục mặc định',
     syncedCloud: 'Tự động đồng bộ vào tài khoản Google của bạn',
   },
   pwa: {
-    installTitle: 'Cài đặt ứng dụng TM Studio',
+    installTitle: 'Cài đặt ứng dụng TM-Site',
     installShort: 'Cài app',
     iosGuideTitle: 'Cài đặt trên iPhone / iPad',
     iosStep1: '1. Nhấn nút Chia sẻ (Share) trên thanh công cụ Safari.',
@@ -522,11 +566,11 @@ const EN: Dictionary = {
     total: 'Total',
     freeShipRemaining: 'Add {amount} more to unlock free nationwide shipping.',
     freeShipUnlocked: 'Your order qualifies for complimentary standard shipping.',
-    promoPlaceholder: 'Promo code (e.g. TMSTUDIO10)',
+    promoPlaceholder: 'Promo code (e.g. TMSITE10)',
     applyPromo: 'Apply',
     removePromo: 'Remove',
-    promoApplied: '10% discount applied (TMSTUDIO10)',
-    promoInvalid: 'Invalid code. Try TMSTUDIO10 for 10% off.',
+    promoApplied: '10% discount applied (TMSITE10)',
+    promoInvalid: 'Invalid code. Try TMSITE10 for 10% off.',
     proceedCheckout: 'Proceed to checkout',
     viewFullCart: 'View full cart',
     clearCart: 'Clear cart',
@@ -584,20 +628,42 @@ const EN: Dictionary = {
   },
   articles: {
     title: 'Engineering & Architecture Journal',
-    subtitle: 'Multi-format stories: optical deep dives, photo lookbooks, technical video reviews, and step-by-step installation guides.',
+    subtitle: 'All 7 TM-Admin editorial formats: essays, photo lookbooks, technical videos, studio audio briefings, quotes, external references, and step-by-step guides.',
     allFormats: 'All formats',
     formatStandard: 'Editorial Essay',
     formatGallery: 'Photo Lookbook',
     formatVideo: 'Technical Video',
+    formatAudio: 'Audio Briefing',
     formatGuide: 'Step-by-Step Guide',
     formatQuote: 'Design Perspective',
+    formatLink: 'External Reference',
     tableOfContents: 'On this page',
     photoGallery: 'Photo gallery',
     videoChapters: 'Video chapters',
+    audioBriefing: 'Studio audio briefing',
+    externalResource: 'Curated reference link',
+    openResource: 'Open reference',
     stepGuide: 'Installation steps',
     relatedArticles: 'Related articles',
     shareArticle: 'Copy link',
     linkCopied: 'Article link copied',
+  },
+  orderLookup: {
+    title: 'Guest Order Lookup',
+    subtitle: 'Enter your order reference code and recipient phone number to check live fulfillment status.',
+    codeLabel: 'Order code',
+    codePlaceholder: 'e.g. TM-2612-DEMO1',
+    phoneLabel: 'Recipient phone number',
+    phonePlaceholder: 'e.g. 0901234567',
+    submitBtn: 'Check order status',
+    searching: 'Looking up order...',
+    notFound: 'No matching order was found for that order code and phone number.',
+    sampleHint: 'Try sample order TM-2612-DEMO1 with phone 0901234567, or any order you just placed.',
+    paymentStatus: 'Payment',
+    orderDate: 'Order date',
+    shippingTo: 'Shipping destination',
+    itemsTitle: 'Order items',
+    trackAnother: 'Look up another order',
   },
   qr: {
     title: 'QR Scanner & Product Lookup',
@@ -650,12 +716,12 @@ const EN: Dictionary = {
     densityComfortable: 'Comfortable',
     pwaLabel: 'Web App (PWA)',
     pwaInstalled: 'Running as an installed standalone app',
-    pwaInstallDesc: 'Install TM Studio on your home screen for quick access and offline browsing.',
+    pwaInstallDesc: 'Install TM-Site on your home screen for quick access and offline browsing.',
     resetDefaults: 'Reset defaults',
     syncedCloud: 'Automatically synced to your Google account',
   },
   pwa: {
-    installTitle: 'Install TM Studio App',
+    installTitle: 'Install TM-Site App',
     installShort: 'Install',
     iosGuideTitle: 'Install on iPhone / iPad',
     iosStep1: '1. Tap the Share button in the Safari toolbar.',

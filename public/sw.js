@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tm-studio-v1';
+const CACHE_NAME = 'tm-site-v3';
 const STATIC_ASSETS = [
   '/',
   '/products',
@@ -12,9 +12,26 @@ const STATIC_ASSETS = [
   '/apple-touch-icon.png',
 ];
 
+const NEVER_CACHE_PREFIXES = [
+  '/api/',
+  '/account',
+  '/cart',
+  '/checkout',
+  '/orders',
+];
+
+function shouldBypassCache(pathname) {
+  return NEVER_CACHE_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(prefix)
+  );
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(STATIC_ASSETS)).catch(() => undefined)
+    caches
+      .open(CACHE_NAME)
+      .then((cache) => cache.addAll(STATIC_ASSETS))
+      .catch(() => undefined)
   );
   self.skipWaiting();
 });
@@ -25,7 +42,9 @@ self.addEventListener('activate', (event) => {
       .keys()
       .then((keys) =>
         Promise.all(
-          keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))
+          keys
+            .filter((key) => key !== CACHE_NAME)
+            .map((key) => caches.delete(key))
         )
       )
       .then(() => self.clients.claim())
@@ -38,9 +57,11 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith('/api/')) return;
 
-  // Network-first for HTML navigations so SSR/i18n stays fresh, fallback to cache offline
+  // Never cache API responses, auth/account views, cart, checkout, or order lookups
+  if (shouldBypassCache(url.pathname)) return;
+
+  // Network-first for public HTML navigations so SSR/i18n stays fresh, fallback to cache offline
   if (request.mode === 'navigate') {
     event.respondWith(
       fetch(request)
@@ -58,7 +79,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Stale-while-revalidate for static images and assets
+  // Stale-while-revalidate for static images and immutable bundles
   if (
     url.pathname.startsWith('/images/') ||
     url.pathname.startsWith('/_next/static/') ||

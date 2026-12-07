@@ -137,25 +137,31 @@ export function AccountDashboardClient() {
           </p>
         </div>
 
-        <Button
-          type="button"
-          size="lg"
-          disabled={signingIn}
-          onClick={() => void signInWithGoogle()}
-          className="w-full"
-        >
-          {signingIn ? (
-            <>
-              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-              <span>{dict.account.signingIn}</span>
-            </>
-          ) : (
-            <>
-              <LogIn className="size-4" aria-hidden="true" />
-              <span>{dict.account.signInGoogleBtn}</span>
-            </>
-          )}
-        </Button>
+        <div className="space-y-3">
+          <Button
+            type="button"
+            size="lg"
+            disabled={signingIn}
+            onClick={() => void signInWithGoogle()}
+            className="w-full"
+          >
+            {signingIn ? (
+              <>
+                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                <span>{dict.account.signingIn}</span>
+              </>
+            ) : (
+              <>
+                <LogIn className="size-4" aria-hidden="true" />
+                <span>{dict.account.signInGoogleBtn}</span>
+              </>
+            )}
+          </Button>
+
+          <Button asChild variant="outline" size="lg" className="w-full">
+            <Link href="/orders/lookup">{dict.orderLookup.title}</Link>
+          </Button>
+        </div>
 
         {orders.length > 0 && (
           <>

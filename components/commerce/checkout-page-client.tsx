@@ -64,7 +64,7 @@ export function CheckoutPageClient() {
   // Generate scannable VietQR preview when bank_transfer is selected
   React.useEffect(() => {
     if (paymentMethod !== 'bank_transfer') return;
-    const payload = `TMSTUDIO|BANK|AMOUNT:${total}|REF:${confirmedOrder?.orderCode ?? 'PENDING'}`;
+    const payload = `TMSITE|BANK|AMOUNT:${total}|REF:${confirmedOrder?.orderCode ?? 'PENDING'}`;
     QRCode.toDataURL(payload, { width: 200, margin: 1 })
       .then((url) => setVietQrDataUrl(url))
       .catch(() => setVietQrDataUrl(''));
@@ -183,9 +183,16 @@ export function CheckoutPageClient() {
 
         <div className="flex flex-wrap gap-3 pt-2">
           <Button asChild>
-            <Link href="/account">{dict.checkout.viewOrders}</Link>
+            <Link
+              href={`/orders/lookup?code=${encodeURIComponent(confirmedOrder.orderCode)}`}
+            >
+              {dict.orderLookup.title}
+            </Link>
           </Button>
           <Button asChild variant="outline">
+            <Link href="/account">{dict.checkout.viewOrders}</Link>
+          </Button>
+          <Button asChild variant="ghost">
             <Link href="/products">{dict.checkout.continueShopping}</Link>
           </Button>
         </div>

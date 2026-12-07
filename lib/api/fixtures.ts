@@ -31,8 +31,8 @@ function buildBootstrapFixture(locale: 'vi' | 'en'): PublicBootstrapResponse {
       { code: 'en', name: 'English', nativeName: 'English', isDefault: false },
     ],
     company: {
-      companyName: 'TM Studio Architecture & Hardware Co., Ltd.',
-      brandName: 'TM Studio',
+      companyName: 'TM-Site Architecture & Hardware Co., Ltd.',
+      brandName: 'TM-Site',
       email: 'hello@tm-site.example',
       phone: '+84 28 3890 1200',
       hotline: '+84 28 3890 1200',
@@ -45,8 +45,8 @@ function buildBootstrapFixture(locale: 'vi' | 'en'): PublicBootstrapResponse {
       website: 'https://tm-site.example',
     },
     seo: {
-      titleTemplate: '%s — TM Studio',
-      siteShortName: 'TM Studio',
+      titleTemplate: '%s — TM-Site',
+      siteShortName: 'TM-Site',
     },
     localization: {
       fallbackLocale: 'vi',
@@ -183,7 +183,7 @@ function buildBootstrapFixture(locale: 'vi' | 'en'): PublicBootstrapResponse {
           id: 'menu-f-4',
           menuId: 'footer',
           location: 'footer',
-          label: isEn ? 'About TM Studio' : 'Giới thiệu công ty',
+          label: isEn ? 'About TM-Site' : 'Giới thiệu công ty',
           href: '/about',
           linkType: 'internal',
           parentId: null,
@@ -196,8 +196,8 @@ function buildBootstrapFixture(locale: 'vi' | 'en'): PublicBootstrapResponse {
           id: 'menu-q-1',
           menuId: 'quick',
           location: 'quick',
-          label: isEn ? 'Shopping Cart' : 'Giỏ hàng của bạn',
-          href: '/cart',
+          label: isEn ? 'Home' : 'Trang chủ',
+          href: '/',
           linkType: 'internal',
           parentId: null,
           openInNewTab: false,
@@ -207,8 +207,8 @@ function buildBootstrapFixture(locale: 'vi' | 'en'): PublicBootstrapResponse {
           id: 'menu-q-2',
           menuId: 'quick',
           location: 'quick',
-          label: isEn ? 'Customer Account' : 'Tài khoản Google',
-          href: '/account',
+          label: isEn ? 'Products' : 'Sản phẩm',
+          href: '/products',
           linkType: 'internal',
           parentId: null,
           openInNewTab: false,
@@ -218,7 +218,7 @@ function buildBootstrapFixture(locale: 'vi' | 'en'): PublicBootstrapResponse {
           id: 'menu-q-3',
           menuId: 'quick',
           location: 'quick',
-          label: isEn ? 'QR Product Scanner' : 'Quét mã QR sản phẩm',
+          label: isEn ? 'Scan QR' : 'Quét QR',
           href: '/scan',
           linkType: 'internal',
           parentId: null,
@@ -229,8 +229,8 @@ function buildBootstrapFixture(locale: 'vi' | 'en'): PublicBootstrapResponse {
           id: 'menu-q-4',
           menuId: 'quick',
           location: 'quick',
-          label: isEn ? 'Warranty & Support' : 'Bảo hành & Liên hệ',
-          href: '/contact',
+          label: isEn ? 'Account' : 'Tài khoản',
+          href: '/account',
           linkType: 'internal',
           parentId: null,
           openInNewTab: false,
@@ -284,9 +284,9 @@ function buildBrandingFixture(locale: 'vi' | 'en'): PublicBrandingResponse {
   const isEn = locale === 'en';
   return parsePublicContract(PublicBrandingResponseSchema, {
     version: 'v1',
-    tenantCode: 'tm-studio',
+    tenantCode: 'tm-site',
     brand: {
-      name: 'TM Studio',
+      name: 'TM-Site',
       shortName: 'TM',
       tagline: isEn
         ? 'Architectural lighting & precision workspace hardware'
@@ -865,7 +865,7 @@ function buildPostsFixture(locale: 'vi' | 'en'): PublicPostsResponse {
     locale,
     page: 1,
     limit: 20,
-    total: 5,
+    total: 7,
     items: [
       {
         id: 'art-01',
@@ -877,8 +877,8 @@ function buildPostsFixture(locale: 'vi' | 'en'): PublicPostsResponse {
           ? 'Why Ra 97+ color fidelity and UGR < 16 glare control govern visual stamina far more than raw wattage.'
           : 'Vì sao chỉ số hoàn màu Ra 97+ và độ chói UGR dưới 16 quyết định khả năng tập trung dài hạn hơn là công suất đèn.',
         body: isEn
-          ? '<p>In architectural studio lighting, illuminance in lux tells only half the story. Spectral continuity and beam geometry determine how relaxed your eyes feel after eight hours of focused work.</p><h2 id="asymmetric-optics">1. Asymmetric 45° Beam Control</h2><p>Asymmetric PMMA lenses direct light onto paper drafts and keyboards while keeping zero specular reflection on matte or glossy displays.</p><h2 id="spectral-metrics">2. Recommended Studio Optical Benchmarks</h2><table><thead><tr><th>Metric</th><th>Standard Office</th><th>TM Studio Benchmark</th></tr></thead><tbody><tr><td>CRI (Ra)</td><td>80 – 85</td><td>97+ (R9 &gt; 92)</td></tr><tr><td>Glare Index (UGR)</td><td>&lt; 22</td><td>&lt; 16</td></tr><tr><td>Flicker Index</td><td>&lt; 5%</td><td>&lt; 0.2% (Constant Current)</td></tr></tbody></table><h2 id="color-temperature">3. Circadian Color Tuning</h2><p>Warm 3000K lighting eases evening visual transition, whereas crisp 4500K supports material sampling and technical drafting during daylight hours.</p><blockquote>The finest architectural light is the fixture you stop noticing — it simply reveals every surface with quiet honesty.</blockquote>'
-          : '<p>Trong thiết kế không gian làm việc tinh gọn, ánh sáng thường bị đánh giá đơn thuần bằng độ sáng (lux). Tuy nhiên, chất lượng phổ ánh sáng và hướng phân bổ quang thông mới là hai yếu tố quyết định sự thoải mái của thị giác sau 8 giờ làm việc liên tục.</p><h2 id="quang-hoc-bat-doi-xung">1. Phân bổ ánh sáng bất đối xứng 45°</h2><p>Thấu kính PMMA bất đối xứng cắt tia sáng ở góc 45°, tập trung năng lượng xuống bàn phím và tài liệu giấy mà không chiếu trực tiếp vào mặt kính hiển thị.</p><h2 id="bang-thong-so-quang-hoc">2. Bảng đối chiếu chuẩn quang học Studio</h2><table><thead><tr><th>Chỉ số</th><th>Văn phòng tiêu chuẩn</th><th>Chuẩn TM Studio</th></tr></thead><tbody><tr><td>Chỉ số hoàn màu (Ra)</td><td>80 – 85</td><td>97+ (R9 &gt; 92)</td></tr><tr><td>Độ chói (UGR)</td><td>&lt; 22</td><td>&lt; 16</td></tr><tr><td>Độ nhấp nháy (Flicker)</td><td>&lt; 5%</td><td>&lt; 0.2% (Nguồn dòng phẳng)</td></tr></tbody></table><h2 id="nhiet-do-mau">3. Điều chỉnh nhiệt độ màu theo nhịp sinh học</h2><p>Mức 4500K hỗ trợ đối chiếu bản vẽ và mẫu vật liệu ban ngày, trong khi 2700K–3000K giúp giảm căng thẳng thị giác khi làm việc buổi tối.</p><blockquote>Ánh sáng tốt nhất là nguồn sáng bạn không còn phải để ý tới — nó chỉ đơn giản làm rõ vật thể trước mắt.</blockquote>',
+          ? '<p>In architectural studio lighting, illuminance in lux tells only half the story. Spectral continuity and beam geometry determine how relaxed your eyes feel after eight hours of focused work.</p><h2 id="asymmetric-optics">1. Asymmetric 45° Beam Control</h2><p>Asymmetric PMMA lenses direct light onto paper drafts and keyboards while keeping zero specular reflection on matte or glossy displays.</p><h2 id="spectral-metrics">2. Recommended Studio Optical Benchmarks</h2><table><thead><tr><th>Metric</th><th>Standard Office</th><th>TM-Site Benchmark</th></tr></thead><tbody><tr><td>CRI (Ra)</td><td>80 – 85</td><td>97+ (R9 &gt; 92)</td></tr><tr><td>Glare Index (UGR)</td><td>&lt; 22</td><td>&lt; 16</td></tr><tr><td>Flicker Index</td><td>&lt; 5%</td><td>&lt; 0.2% (Constant Current)</td></tr></tbody></table><h2 id="color-temperature">3. Circadian Color Tuning</h2><p>Warm 3000K lighting eases evening visual transition, whereas crisp 4500K supports material sampling and technical drafting during daylight hours.</p><blockquote>The finest architectural light is the fixture you stop noticing — it simply reveals every surface with quiet honesty.</blockquote>'
+          : '<p>Trong thiết kế không gian làm việc tinh gọn, ánh sáng thường bị đánh giá đơn thuần bằng độ sáng (lux). Tuy nhiên, chất lượng phổ ánh sáng và hướng phân bổ quang thông mới là hai yếu tố quyết định sự thoải mái của thị giác sau 8 giờ làm việc liên tục.</p><h2 id="quang-hoc-bat-doi-xung">1. Phân bổ ánh sáng bất đối xứng 45°</h2><p>Thấu kính PMMA bất đối xứng cắt tia sáng ở góc 45°, tập trung năng lượng xuống bàn phím và tài liệu giấy mà không chiếu trực tiếp vào mặt kính hiển thị.</p><h2 id="bang-thong-so-quang-hoc">2. Bảng đối chiếu chuẩn quang học Studio</h2><table><thead><tr><th>Chỉ số</th><th>Văn phòng tiêu chuẩn</th><th>Chuẩn TM-Site</th></tr></thead><tbody><tr><td>Chỉ số hoàn màu (Ra)</td><td>80 – 85</td><td>97+ (R9 &gt; 92)</td></tr><tr><td>Độ chói (UGR)</td><td>&lt; 22</td><td>&lt; 16</td></tr><tr><td>Độ nhấp nháy (Flicker)</td><td>&lt; 5%</td><td>&lt; 0.2% (Nguồn dòng phẳng)</td></tr></tbody></table><h2 id="nhiet-do-mau">3. Điều chỉnh nhiệt độ màu theo nhịp sinh học</h2><p>Mức 4500K hỗ trợ đối chiếu bản vẽ và mẫu vật liệu ban ngày, trong khi 2700K–3000K giúp giảm căng thẳng thị giác khi làm việc buổi tối.</p><blockquote>Ánh sáng tốt nhất là nguồn sáng bạn không còn phải để ý tới — nó chỉ đơn giản làm rõ vật thể trước mắt.</blockquote>',
         thumbnail: '/images/hero-studio-lighting.jpg',
         gallery: [
           '/images/hero-studio-lighting.jpg',
@@ -898,7 +898,7 @@ function buildPostsFixture(locale: 'vi' | 'en'): PublicPostsResponse {
         slug: 'lookbook-showroom-kien-truc-quan-1',
         excerpt: isEn
           ? 'A visual tour through oak plinths, raw concrete walls, CNC aluminum luminaires, and fluted acoustic chambers.'
-          : 'Bộ ảnh thực tế kết hợp gỗ sồi tự nhiên, bê tông trần, hệ đèn nhôm CNC và mảng tường tiêu âm hình học tại showroom TM Studio.',
+          : 'Bộ ảnh thực tế kết hợp gỗ sồi tự nhiên, bê tông trần, hệ đèn nhôm CNC và mảng tường tiêu âm hình học tại showroom TM-Site.',
         body: isEn
           ? '<p>Every product in our catalog can be experienced under calibrated natural and artificial light at our Ho Chi Minh City showroom. Click any frame in the gallery above to inspect finishes at full resolution.</p><p>Material pairings focus on low-sheen mineral stone, brushed 6061 aluminum, and recycled acoustic felt that age gracefully under daily studio use.</p>'
           : '<p>Toàn bộ thiết bị trong danh mục đều được trưng bày trong điều kiện ánh sáng tự nhiên kết hợp quang phổ chuẩn tại showroom TP. Hồ Chí Minh. Nhấn vào từng khung hình trong thư viện ảnh để quan sát chi tiết bề mặt vật liệu.</p><p>Cách phối hợp đá travertine mờ, nhôm phay CNC và nỉ tiêu âm tái chế tạo nên bầu không khí tĩnh tại, tập trung cho công việc sáng tạo.</p>',
@@ -914,7 +914,7 @@ function buildPostsFixture(locale: 'vi' | 'en'): PublicPostsResponse {
         format: 'gallery',
         tags: ['Lookbook', 'Showroom', 'Materials'],
         category: isEn ? 'Photo Lookbook' : 'Bộ sưu tập ảnh',
-        author: isEn ? 'TM Editorial Studio' : 'Ban Biên tập TM Studio',
+        author: isEn ? 'TM-Site Editorial' : 'Ban Biên tập TM-Site',
         updatedAt: '2026-12-04T09:00:00.000Z',
       },
       {
@@ -965,7 +965,7 @@ function buildPostsFixture(locale: 'vi' | 'en'): PublicPostsResponse {
         slug: 'ranh-gioi-kien-truc-tm-admin-va-tm-site',
         excerpt: isEn
           ? 'Why modular aluminum extrusions, serviceable fasteners, and transparent open specifications define our product philosophy.'
-          : 'Vì sao nhôm định hình mô-đun, ốc vít chuẩn công nghiệp dễ bảo trì và minh bạch thông số là nền tảng của mọi sản phẩm TM Studio.',
+          : 'Vì sao nhôm định hình mô-đun, ốc vít chuẩn công nghiệp dễ bảo trì và minh bạch thông số là nền tảng của mọi sản phẩm TM-Site.',
         body: isEn
           ? '<p>Every desk lamp, monitor riser, and hardware joint we ship is assembled with standard metric hex fasteners rather than irreversible adhesives. When a studio grows or relocates, components disassemble cleanly and move with you.</p><p>On the digital storefront side, TM-Site connects directly to <code>@tuanmjnh/tm-admin-contracts@0.2.0</code> and <code>@tuanmjnh/tm-core@0.6.0</code> so published pricing, SKUs, and technical datasheets remain 100% faithful to our master catalog.</p>'
           : '<p>Mọi chiếc đèn bàn, kệ màn hình hay khớp cơ khí rời xưởng đều sử dụng ốc lục giác chuẩn hệ mét thay vì keo dán cố định. Khi không gian làm việc mở rộng hoặc chuyển địa điểm, toàn bộ thiết bị đều tháo lắp gọn gàng và tiếp tục đồng hành nhiều năm.</p><p>Ở nền tảng số, TM-Site kết nối trực tiếp bộ hợp đồng <code>@tuanmjnh/tm-admin-contracts@0.2.0</code> và <code>@tuanmjnh/tm-core@0.6.0</code> giúp thông số kỹ thuật, mã SKU và bài viết xuất bản luôn đồng bộ minh bạch.</p>',
@@ -976,6 +976,46 @@ function buildPostsFixture(locale: 'vi' | 'en'): PublicPostsResponse {
         category: isEn ? 'Design Perspective' : 'Góc nhìn thiết kế',
         author: 'Minh Tuan · Principal Industrial Designer',
         updatedAt: '2026-12-06T08:00:00.000Z',
+      },
+      {
+        id: 'art-06',
+        title: isEn
+          ? 'Audio Briefing: Designing Quiet Studios Below 32 dBA'
+          : 'Podcast kỹ thuật: Thiết kế phòng làm việc yên tĩnh dưới 32 dBA',
+        slug: 'audio-thiet-ke-phong-lam-viec-duoi-32-dba',
+        excerpt: isEn
+          ? 'A 14-minute studio conversation on acoustic absorption, desk isolation, and glare-free circadian lighting.'
+          : 'Cuộc trò chuyện 14 phút cùng kỹ sư âm học về kiểm soát tiếng vang, giảm rung bàn làm việc và ánh sáng bảo vệ mắt.',
+        body: isEn
+          ? '<p>Listen through our chaptered acoustic briefing covering reverberation decay targets (RT60 &lt; 0.45s), recycled PET felt density, and passive luminaire cooling with zero fan noise.</p><h3>Key Episode Notes</h3><ul><li>00:00 — Measuring ambient floor noise in glass-wall studios.</li><li>04:20 — Balancing absorption vs. diffusion with fluted PET geometry.</li><li>09:15 — Eliminating high-frequency LED driver hum.</li></ul>'
+          : '<p>Cùng lắng nghe bản trao đổi chuyên sâu về tiêu chuẩn thời gian vang RT60 dưới 0.45 giây, mật độ sợi PET tái chế và bộ nguồn LED tản nhiệt thụ động không tiếng ồn.</p><h3>Nội dung chính trong tập</h3><ul><li>00:00 — Cách đo độ ồn nền thực tế trong phòng vách kính.</li><li>04:20 — Cân bằng hấp thụ âm và tán âm bằng rãnh dọc.</li><li>09:15 — Loại bỏ tiếng rít tần số cao ở bộ nguồn đèn bàn.</li></ul>',
+        thumbnail: '/images/product-atelier-panel.jpg',
+        gallery: ['/images/product-atelier-panel.jpg'],
+        format: 'audio',
+        tags: ['Audio', 'Acoustics', '32 dBA'],
+        category: isEn ? 'Audio Briefing' : 'Âm thanh / Podcast',
+        author: isEn ? 'TM Acoustic Lab' : 'Phòng Âm học TM',
+        updatedAt: '2026-12-05T09:00:00.000Z',
+      },
+      {
+        id: 'art-07',
+        title: isEn
+          ? 'Reference Library: ISO 354 Acoustics & IES LM-79 Optical Standards'
+          : 'Tài liệu tham chiếu: Tiêu chuẩn tiêu âm ISO 354 & Quang học IES LM-79',
+        slug: 'tai-lieu-tham-chieu-iso-354-ies-lm-79',
+        excerpt: isEn
+          ? 'Direct technical reference guide linking architects to verified laboratory testing standards used across TM-Site fixtures.'
+          : 'Tổng hợp đường dẫn tiêu chuẩn đo kiểm phòng thí nghiệm ISO 354 và IES LM-79 áp dụng cho toàn bộ thiết bị TM-Site.',
+        body: isEn
+          ? '<p>Architects and MEP lighting consultants can verify our laboratory measurement methodologies via the official specification catalog: <a href="/products">Explore TM-Site Technical Catalog</a>.</p><p>All photometric files (IES/LDT) and acoustic absorption charts are available on request through our <a href="/contact">project consultation desk</a>.</p>'
+          : '<p>Kiến trúc sư và đơn vị tư vấn chiếu sáng có thể đối chiếu quy trình đo kiểm quang phổ và tiêu âm trực tiếp tại danh mục kỹ thuật: <a href="/products">Xem Danh mục Kỹ thuật TM-Site</a>.</p><p>Toàn bộ tệp quang trắc IES/LDT và biểu đồ hấp thụ âm theo tần số luôn sẵn sàng qua <a href="/contact">bộ phận tư vấn dự án</a>.</p>',
+        thumbnail: '/images/hero-studio-lighting.jpg',
+        gallery: ['/images/hero-studio-lighting.jpg'],
+        format: 'link',
+        tags: ['ISO 354', 'IES LM-79', 'Reference'],
+        category: isEn ? 'External Reference' : 'Tài liệu liên kết',
+        author: isEn ? 'TM Engineering Standards' : 'Ban Tiêu chuẩn Kỹ thuật TM',
+        updatedAt: '2026-12-06T10:00:00.000Z',
       },
     ],
   });
@@ -1003,8 +1043,8 @@ function buildPagesFixture(locale: 'vi' | 'en'): PublicPagesResponse {
         seo: {
           title: isEn ? 'Warranty Policy' : 'Chính sách bảo hành',
           description: isEn
-            ? 'Official 24-month warranty and technical support policy from TM Studio.'
-            : 'Quy định bảo hành 24 tháng và hỗ trợ kỹ thuật chính hãng từ TM Studio.',
+            ? 'Official 24-month warranty and technical support policy from TM-Site.'
+            : 'Quy định bảo hành 24 tháng và hỗ trợ kỹ thuật chính hãng từ TM-Site.',
         },
         updatedAt: '2026-12-01T08:00:00.000Z',
       },

@@ -25,8 +25,10 @@ const FORMAT_OPTIONS: (ArticleFormat | 'all')[] = [
   'standard',
   'gallery',
   'video',
+  'audio',
   'guide',
   'quote',
+  'link',
 ];
 
 export function ArticlesDirectoryClient({

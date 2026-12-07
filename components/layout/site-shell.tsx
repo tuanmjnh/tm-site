@@ -35,7 +35,7 @@ export function SiteShell({
         <PageTransition>{children}</PageTransition>
       </main>
       <SiteFooter bootstrap={bootstrap} navigation={navigation} />
-      <MobileBottomNav />
+      <MobileBottomNav bottomQuick={navigation.bottomQuick} />
     </div>
   );
 }

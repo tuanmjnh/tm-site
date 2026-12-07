@@ -1,6 +1,15 @@
 import 'server-only';
 
-export type DataSourceMode = 'live' | 'fixture' | 'unconfigured';
+export type DataSourceMode = 'mongo' | 'live' | 'fixture' | 'unconfigured';
+
+export interface MongoEnvConfig {
+  uri: string;
+  dbName: string;
+  authSource: string;
+  maxPoolSize: number;
+  serverSelectionTimeoutMS: number;
+  tenantCode: string;
+}
 
 export interface ServerEnvConfig {
   appUrl: string;
@@ -9,6 +18,7 @@ export interface ServerEnvConfig {
   revalidateSecret: string | null;
   defaultLocale: 'vi' | 'en';
   dataSourceMode: DataSourceMode;
+  mongo: MongoEnvConfig | null;
 }
 
 function normalizeHttpUrl(raw: string | undefined): string | null {
@@ -24,6 +34,41 @@ function normalizeHttpUrl(raw: string | undefined): string | null {
   }
 }
 
+function normalizeMongoUri(raw: string | undefined): string | null {
+  if (!raw || !raw.trim()) return null;
+  const trimmed = raw.trim();
+  if (
+    !trimmed.startsWith('mongodb://') &&
+    !trimmed.startsWith('mongodb+srv://')
+  ) {
+    return null;
+  }
+  return trimmed;
+}
+
+function inferDbNameFromUri(uri: string): string | null {
+  try {
+    const parsed = new URL(uri);
+    const pathname = parsed.pathname.replace(/^\/+/, '').trim();
+    if (!pathname) return null;
+    const firstSegment = pathname.split('/')[0]?.trim();
+    return firstSegment || null;
+  } catch {
+    return null;
+  }
+}
+
+function clampInt(
+  raw: string | undefined,
+  fallback: number,
+  min: number,
+  max: number
+): number {
+  const num = Number(raw);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.min(max, Math.max(min, Math.trunc(num)));
+}
+
 export function getServerEnv(): ServerEnvConfig {
   const adminApiUrl = normalizeHttpUrl(process.env.TM_ADMIN_API_URL);
   const appUrl =
@@ -34,13 +79,43 @@ export function getServerEnv(): ServerEnvConfig {
   const rawLocale = process.env.TM_SITE_DEFAULT_LOCALE?.trim().toLowerCase();
   const defaultLocale: 'vi' | 'en' = rawLocale === 'en' ? 'en' : 'vi';
 
-  let dataSourceMode: DataSourceMode;
-  if (adminApiUrl) {
-    dataSourceMode = 'live';
-  } else if (
+  const mongoUri = normalizeMongoUri(process.env.MONGODB_URI);
+  const mongo: MongoEnvConfig | null = mongoUri
+    ? {
+        uri: mongoUri,
+        dbName:
+          process.env.MONGODB_DB_NAME?.trim() ||
+          inferDbNameFromUri(mongoUri) ||
+          'tm-admin',
+        authSource: process.env.MONGODB_AUTH_SOURCE?.trim() || 'admin',
+        maxPoolSize: clampInt(process.env.MONGODB_MAX_POOL_SIZE, 3, 1, 10),
+        serverSelectionTimeoutMS: clampInt(
+          process.env.MONGODB_SERVER_SELECTION_TIMEOUT_MS,
+          5000,
+          1000,
+          15000
+        ),
+        tenantCode: process.env.TM_ADMIN_TENANT_CODE?.trim() || 'tm-site',
+      }
+    : null;
+
+  const explicitSource = process.env.TM_SITE_DATA_SOURCE?.trim().toLowerCase();
+  const fixturesAllowed =
     process.env.TM_SITE_ENABLE_FIXTURES === 'true' ||
-    process.env.NODE_ENV !== 'production'
-  ) {
+    process.env.NODE_ENV !== 'production';
+
+  let dataSourceMode: DataSourceMode;
+  if (explicitSource === 'mongo' && mongo) {
+    dataSourceMode = 'mongo';
+  } else if ((explicitSource === 'live' || explicitSource === 'api') && adminApiUrl) {
+    dataSourceMode = 'live';
+  } else if (explicitSource === 'fixture' && fixturesAllowed) {
+    dataSourceMode = 'fixture';
+  } else if (mongo) {
+    dataSourceMode = 'mongo';
+  } else if (adminApiUrl) {
+    dataSourceMode = 'live';
+  } else if (fixturesAllowed) {
     dataSourceMode = 'fixture';
   } else {
     dataSourceMode = 'unconfigured';
@@ -53,5 +128,6 @@ export function getServerEnv(): ServerEnvConfig {
     revalidateSecret,
     defaultLocale,
     dataSourceMode,
+    mongo,
   };
 }

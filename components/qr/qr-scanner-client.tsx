@@ -56,8 +56,8 @@ const SAMPLE_QR_ITEMS: SampleQrItem[] = [
   },
   {
     code: VALID_PROMO_CODE,
-    titleVi: 'Mã giảm giá 10% (TMSTUDIO10)',
-    titleEn: '10% Store Voucher (TMSTUDIO10)',
+    titleVi: 'Mã giảm giá 10% (TMSITE10)',
+    titleEn: '10% Store Voucher (TMSITE10)',
     kind: 'voucher',
   },
 ];

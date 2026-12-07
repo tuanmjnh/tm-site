@@ -9,13 +9,17 @@ import {
   CheckSquare,
   Clock,
   Copy,
+  ExternalLink,
   Film,
+  Headphones,
   Image as ImageIcon,
   ListChecks,
+  Pause,
   Play,
   Quote,
   Square,
 } from 'lucide-react';
+import { sanitizePublicHref } from '@tuanmjnh/tm-core';
 import { toast } from 'sonner';
 import type {
   ArticleFormat,
@@ -64,10 +68,14 @@ export function getFormatLabel(
       return dict.articles.formatGallery;
     case 'video':
       return dict.articles.formatVideo;
+    case 'audio':
+      return dict.articles.formatAudio;
     case 'guide':
       return dict.articles.formatGuide;
     case 'quote':
       return dict.articles.formatQuote;
+    case 'link':
+      return dict.articles.formatLink;
     default:
       return dict.articles.formatStandard;
   }
@@ -79,13 +87,32 @@ export function FormatIcon({ format }: { format: ArticleFormat }) {
       return <ImageIcon className="size-3.5" aria-hidden="true" />;
     case 'video':
       return <Film className="size-3.5" aria-hidden="true" />;
+    case 'audio':
+      return <Headphones className="size-3.5" aria-hidden="true" />;
     case 'guide':
       return <ListChecks className="size-3.5" aria-hidden="true" />;
     case 'quote':
       return <Quote className="size-3.5" aria-hidden="true" />;
+    case 'link':
+      return <ExternalLink className="size-3.5" aria-hidden="true" />;
     default:
       return <BookOpen className="size-3.5" aria-hidden="true" />;
   }
+}
+
+function extractFirstSafeHref(html: string): string {
+  const match = /<a[^>]+href=["']([^"']+)["']/i.exec(html);
+  if (!match?.[1]) return '/products';
+  const cleaned = sanitizePublicHref(match[1]);
+  if (
+    cleaned &&
+    (cleaned.startsWith('/') ||
+      cleaned.startsWith('https://') ||
+      cleaned.startsWith('http://'))
+  ) {
+    return cleaned;
+  }
+  return '/products';
 }
 
 const GUIDE_STEPS_VI = [
@@ -209,10 +236,16 @@ export function MultiFormatArticleView({
   const [lightboxIdx, setLightboxIdx] = React.useState<number | null>(null);
   const [checkedSteps, setCheckedSteps] = React.useState<number[]>([]);
   const [activeChapter, setActiveChapter] = React.useState(0);
+  const [audioPlaying, setAudioPlaying] = React.useState(false);
   const [copied, setCopied] = React.useState(false);
 
   const headings = React.useMemo(
     () => extractHeadings(article.bodyHtml),
+    [article.bodyHtml]
+  );
+
+  const primaryResourceHref = React.useMemo(
+    () => extractFirstSafeHref(article.bodyHtml),
     [article.bodyHtml]
   );
 
@@ -327,9 +360,129 @@ export function MultiFormatArticleView({
                 : '“Thiết bị kiến trúc đúng nghĩa luôn giữ sự tĩnh lặng, tôn trọng vật liệu thật và có thể sửa chữa, đồng hành bền bỉ qua nhiều năm.”'}
             </blockquote>
             <figcaption className="text-xs font-medium text-text-muted">
-              {article.author ?? 'TM Studio Design Team'}
+              {article.author ?? 'TM-Site Design Team'}
             </figcaption>
           </figure>
+        )}
+
+        {/* FORMAT: AUDIO */}
+        {article.format === 'audio' && (
+          <div className="tm-bento-surface p-6 sm:p-8 space-y-5">
+            <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
+              <div className="flex size-16 shrink-0 items-center justify-center rounded-xl bg-subtle text-primary">
+                <Headphones className="size-7" aria-hidden="true" />
+              </div>
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <p className="text-xs font-medium text-primary">
+                  {dict.articles.audioBriefing} · 14:20
+                </p>
+                <h2 className="text-lg font-semibold leading-snug text-foreground">
+                  {article.title}
+                </h2>
+                <p className="text-xs text-text-muted">
+                  {article.author ?? 'TM-Site Lab'}
+                </p>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant={audioPlaying ? 'outline' : 'default'}
+                onClick={() => setAudioPlaying((p) => !p)}
+                className="shrink-0 self-start sm:self-center"
+              >
+                {audioPlaying ? (
+                  <>
+                    <Pause className="size-4" aria-hidden="true" />
+                    <span>{locale === 'en' ? 'Pause notes' : 'Tạm dừng'}</span>
+                  </>
+                ) : (
+                  <>
+                    <Play className="size-4" aria-hidden="true" />
+                    <span>
+                      {locale === 'en' ? 'Play briefing' : 'Nghe tóm tắt'}
+                    </span>
+                  </>
+                )}
+              </Button>
+            </div>
+            <div className="grid grid-cols-1 gap-2 border-t border-border pt-4 sm:grid-cols-3">
+              {[
+                {
+                  t: '00:00',
+                  label:
+                    locale === 'en'
+                      ? 'Ambient noise baseline'
+                      : 'Đo độ ồn nền phòng kính',
+                },
+                {
+                  t: '04:20',
+                  label:
+                    locale === 'en'
+                      ? 'Fluted PET absorption'
+                      : 'Cân bằng tiêu âm & tán âm',
+                },
+                {
+                  t: '09:15',
+                  label:
+                    locale === 'en'
+                      ? 'Silent LED driver design'
+                      : 'Bộ nguồn LED không tiếng rít',
+                },
+              ].map((seg, idx) => (
+                <div
+                  key={seg.t}
+                  className={cn(
+                    'rounded-lg border px-3 py-2.5 text-xs transition-colors',
+                    audioPlaying && idx === 0
+                      ? 'border-primary bg-[var(--accent-selected)]'
+                      : 'border-border bg-subtle/40'
+                  )}
+                >
+                  <span className="font-mono font-semibold text-primary">
+                    {seg.t}
+                  </span>
+                  <p className="mt-0.5 text-text-secondary">{seg.label}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* FORMAT: LINK */}
+        {article.format === 'link' && (
+          <div className="tm-bento-surface flex flex-col gap-5 p-6 sm:flex-row sm:items-center sm:justify-between sm:p-7">
+            <div className="space-y-1.5">
+              <p className="inline-flex items-center gap-1.5 text-xs font-medium text-primary">
+                <ExternalLink className="size-3.5" aria-hidden="true" />
+                <span>{dict.articles.externalResource}</span>
+              </p>
+              <h2 className="text-lg font-semibold tracking-tight text-foreground">
+                {article.title}
+              </h2>
+              <p className="text-xs font-mono text-text-muted break-all">
+                {primaryResourceHref}
+              </p>
+            </div>
+            {primaryResourceHref.startsWith('/') ? (
+              <Button asChild className="shrink-0 self-start sm:self-center">
+                <Link href={primaryResourceHref}>
+                  <span>{dict.articles.openResource}</span>
+                  <ExternalLink className="size-4" aria-hidden="true" />
+                </Link>
+              </Button>
+            ) : (
+              <Button asChild className="shrink-0 self-start sm:self-center">
+                <a
+                  href={primaryResourceHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <span>{dict.articles.openResource}</span>
+                  <ExternalLink className="size-4" aria-hidden="true" />
+                </a>
+              </Button>
+            )}
+          </div>
         )}
 
         {/* FORMAT: VIDEO */}

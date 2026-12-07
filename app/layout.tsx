@@ -27,7 +27,7 @@ export const viewport: Viewport = {
 
 const FALLBACK_BOOTSTRAP: PublicBootstrapDTO = {
   brand: {
-    name: 'TM Studio',
+    name: 'TM-Site',
     tagline: 'Thiết bị kiến trúc & không gian làm việc tinh gọn',
     description:
       'Cửa hàng trực tuyến chiếu sáng kiến trúc, hệ bàn làm việc nhôm CNC, tiêu âm và phần cứng chính xác.',
@@ -69,30 +69,49 @@ const FALLBACK_NAVIGATION: PublicNavigationDTO = {
     },
   ],
   legalLinks: [],
+  bottomQuick: [
+    { label: 'Trang chủ', href: '/' },
+    { label: 'Sản phẩm', href: '/products' },
+    { label: 'Quét QR', href: '/scan' },
+    { label: 'Tài khoản', href: '/account' },
+  ],
 };
 
 export async function generateMetadata(): Promise<Metadata> {
   const env = getServerEnv();
   const locale = await getServerLocale();
   const isEn = locale === 'en';
-  const titleDefault = isEn
-    ? 'TM Studio — Architectural Lighting & Workspace Hardware'
-    : 'TM Studio — Thiết bị kiến trúc & không gian làm việc';
-  const description = isEn
-    ? 'Shop CRI 97+ architectural task lighting, CNC aluminum monitor risers, ISO 354 acoustic panels, and precision desk hardware.'
-    : 'Cửa hàng thiết bị chiếu sáng kiến trúc CRI 97+, kệ màn hình nhôm CNC, tấm tiêu âm ISO 354 và phụ kiện bàn làm việc chính hãng.';
+
+  let brandName = 'TM-Site';
+  let tagline = isEn
+    ? 'Architectural Lighting & Workspace Hardware'
+    : 'Thiết bị kiến trúc & không gian làm việc';
+  let description = isEn
+    ? 'Official online storefront synchronized with TM-Admin public catalog.'
+    : 'Cửa hàng trực tuyến chính hãng đồng bộ dữ liệu danh mục từ TM-Admin.';
+
+  try {
+    const { data: bootstrap } = await loadBootstrap(locale);
+    if (bootstrap.brand.name) brandName = bootstrap.brand.name;
+    if (bootstrap.brand.tagline) tagline = bootstrap.brand.tagline;
+    if (bootstrap.brand.description) description = bootstrap.brand.description;
+  } catch {
+    // Keep TM-Site defaults if upstream is temporarily unavailable
+  }
+
+  const titleDefault = `${brandName} — ${tagline}`;
 
   return {
     metadataBase: new URL(env.appUrl),
     title: {
       default: titleDefault,
-      template: '%s — TM Studio',
+      template: `%s — ${brandName}`,
     },
     description,
     appleWebApp: {
       capable: true,
       statusBarStyle: 'default',
-      title: 'TM Studio',
+      title: brandName,
     },
     icons: {
       icon: [
@@ -105,7 +124,7 @@ export async function generateMetadata(): Promise<Metadata> {
       title: titleDefault,
       description,
       type: 'website',
-      siteName: 'TM Studio',
+      siteName: brandName,
       images: [
         {
           url: '/images/hero-studio-lighting.jpg',

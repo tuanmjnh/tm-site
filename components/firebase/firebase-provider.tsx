@@ -1,27 +1,10 @@
 'use client';
 
 import * as React from 'react';
-import {
-  onAuthStateChanged,
-  signInWithPopup,
-  signOut as firebaseSignOut,
-  type User,
-} from 'firebase/auth';
-import {
-  doc,
-  getDoc,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-} from 'firebase/firestore';
 import { toast } from 'sonner';
 import {
-  auth,
-  db,
-  googleProvider,
-  handleFirestoreError,
-  OperationType,
-  testConnection,
+  isGoogleOAuthConfigured,
+  type StorefrontAuthUser,
 } from '@/lib/firebase/client';
 import {
   useAppearance,
@@ -48,10 +31,11 @@ export interface CustomerProfile {
 }
 
 interface AuthContextValue {
-  user: User | null;
+  user: StorefrontAuthUser | null;
   profile: CustomerProfile | null;
   authReady: boolean;
   signingIn: boolean;
+  oauthConfigured: boolean;
   signInWithGoogle: () => Promise<boolean>;
   signOut: () => Promise<void>;
   updateShippingProfile: (data: {
@@ -71,6 +55,8 @@ interface AuthContextValue {
 
 const AuthContext = React.createContext<AuthContextValue | null>(null);
 
+const PROFILE_STORAGE_KEY = 'tm-site-customer-profile-v1';
+
 function sanitizeStr(val: string | null | undefined, max: number): string {
   return (val ?? '').trim().slice(0, max);
 }
@@ -80,12 +66,12 @@ export function FirebaseAuthProvider({
 }: {
   children: React.ReactNode;
 }) {
-  const [user, setUser] = React.useState<User | null>(null);
+  const [user, setUser] = React.useState<StorefrontAuthUser | null>(null);
   const [profile, setProfile] = React.useState<CustomerProfile | null>(null);
-  const [authReady, setAuthReady] = React.useState(false);
+  const [authReady] = React.useState(true);
   const [signingIn, setSigningIn] = React.useState(false);
-  const { settings, hydrateSettings } = useAppearance();
-  const { locale, setLocale } = useLocale();
+  const { settings } = useAppearance();
+  const { locale } = useLocale();
 
   const settingsRef = React.useRef(settings);
   const localeRef = React.useRef(locale);
@@ -94,127 +80,33 @@ export function FirebaseAuthProvider({
     localeRef.current = locale;
   }, [settings, locale]);
 
-  React.useEffect(() => {
-    void testConnection();
-
-    const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
-      setUser(nextUser);
-      if (!nextUser) {
-        setProfile(null);
-        setAuthReady(true);
-        return;
-      }
-
-      const path = `users/${nextUser.uid}`;
-      try {
-        const ref = doc(db, 'users', nextUser.uid);
-        const snap = await getDoc(ref);
-        if (snap.exists()) {
-          const data = snap.data() as Partial<CustomerProfile>;
-          const loaded: CustomerProfile = {
-            uid: nextUser.uid,
-            displayName: sanitizeStr(
-              data.displayName || nextUser.displayName || 'Customer',
-              120
-            ),
-            email: sanitizeStr(data.email || nextUser.email || '', 160),
-            photoUrl: sanitizeStr(data.photoUrl || nextUser.photoURL || '', 500),
-            phone: sanitizeStr(data.phone, 30),
-            address: sanitizeStr(data.address, 240),
-            city: sanitizeStr(data.city, 80),
-            accent: data.accent ?? settingsRef.current.accent,
-            surface: data.surface ?? settingsRef.current.surface,
-            radius: data.radius ?? settingsRef.current.radius,
-            density: data.density ?? settingsRef.current.density,
-            locale: data.locale === 'en' ? 'en' : 'vi',
-          };
-          setProfile(loaded);
-          hydrateSettings({
-            accent: loaded.accent,
-            surface: loaded.surface,
-            radius: loaded.radius,
-            density: loaded.density,
-          });
-          if (loaded.locale !== localeRef.current) {
-            setLocale(loaded.locale);
-          }
-        } else {
-          const initial: CustomerProfile = {
-            uid: nextUser.uid,
-            displayName: sanitizeStr(nextUser.displayName || 'Customer', 120),
-            email: sanitizeStr(nextUser.email || 'user@example.com', 160),
-            photoUrl: sanitizeStr(nextUser.photoURL, 500),
-            phone: '',
-            address: '',
-            city: '',
-            accent: settingsRef.current.accent,
-            surface: settingsRef.current.surface,
-            radius: settingsRef.current.radius,
-            density: settingsRef.current.density,
-            locale: localeRef.current,
-          };
-          await setDoc(ref, {
-            ...initial,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-          setProfile(initial);
-        }
-      } catch (err) {
-        try {
-          handleFirestoreError(err, OperationType.WRITE, path);
-        } catch {
-          // Keep user authenticated in UI even if Firestore rules are still deploying
-          setProfile({
-            uid: nextUser.uid,
-            displayName: sanitizeStr(nextUser.displayName || 'Customer', 120),
-            email: sanitizeStr(nextUser.email || '', 160),
-            photoUrl: sanitizeStr(nextUser.photoURL, 500),
-            phone: '',
-            address: '',
-            city: '',
-            accent: settingsRef.current.accent,
-            surface: settingsRef.current.surface,
-            radius: settingsRef.current.radius,
-            density: settingsRef.current.density,
-            locale: localeRef.current,
-          });
-        }
-      } finally {
-        setAuthReady(true);
-      }
-    });
-
-    return () => unsubscribe();
-  }, [hydrateSettings, setLocale]);
-
   const signInWithGoogle = React.useCallback(async () => {
+    if (!isGoogleOAuthConfigured) {
+      toast.info(
+        localeRef.current === 'en'
+          ? 'Google Sign-In connects to TM-Admin OAuth Exchange (Phase 4). You can still shop, save cart locally, and track orders via Guest Order Lookup.'
+          : 'Đăng nhập Google sẽ đồng bộ trực tiếp với TM-Admin OAuth Exchange (Phase 4). Hiện tại bạn vẫn có thể mua sắm, lưu giỏ hàng và tra cứu đơn hàng không cần đăng nhập.'
+      );
+      return false;
+    }
+
     setSigningIn(true);
     try {
-      await signInWithPopup(auth, googleProvider);
-      toast.success(
-        localeRef.current === 'en'
-          ? 'Signed in with Google successfully.'
-          : 'Đăng nhập Google thành công.'
-      );
+      window.location.href = '/api/auth/signin/google';
       return true;
-    } catch (err) {
-      const code = (err as { code?: string })?.code ?? '';
-      if (code !== 'auth/popup-closed-by-user') {
-        toast.error(
-          localeRef.current === 'en'
-            ? 'Could not sign in with Google. Please allow popups and try again.'
-            : 'Không thể đăng nhập Google. Vui lòng cho phép cửa sổ bật lên và thử lại.'
-        );
-      }
-      return false;
     } finally {
       setSigningIn(false);
     }
   }, []);
 
   const signOut = React.useCallback(async () => {
-    await firebaseSignOut(auth);
+    setUser(null);
+    setProfile(null);
+    try {
+      localStorage.removeItem(PROFILE_STORAGE_KEY);
+    } catch {
+      // ignore storage errors
+    }
     toast.success(
       localeRef.current === 'en' ? 'Signed out.' : 'Đã đăng xuất.'
     );
@@ -229,21 +121,25 @@ export function FirebaseAuthProvider({
     }) => {
       if (!user) return;
       const clean = {
-        displayName: sanitizeStr(data.displayName || user.displayName || 'Customer', 120),
+        displayName: sanitizeStr(
+          data.displayName || user.displayName || 'Customer',
+          120
+        ),
         phone: sanitizeStr(data.phone, 30),
         address: sanitizeStr(data.address, 240),
         city: sanitizeStr(data.city, 80),
       };
-      const path = `users/${user.uid}`;
-      try {
-        await updateDoc(doc(db, 'users', user.uid), {
-          ...clean,
-          updatedAt: serverTimestamp(),
-        });
-        setProfile((prev) => (prev ? { ...prev, ...clean } : prev));
-      } catch (err) {
-        handleFirestoreError(err, OperationType.UPDATE, path);
-      }
+      setProfile((prev) => {
+        const next = prev ? { ...prev, ...clean } : prev;
+        if (next) {
+          try {
+            localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(next));
+          } catch {
+            // ignore storage errors
+          }
+        }
+        return next;
+      });
     },
     [user]
   );
@@ -257,20 +153,7 @@ export function FirebaseAuthProvider({
       locale: 'vi' | 'en';
     }) => {
       if (!user) return;
-      const path = `users/${user.uid}`;
-      try {
-        await updateDoc(doc(db, 'users', user.uid), {
-          accent: prefs.accent,
-          surface: prefs.surface,
-          radius: prefs.radius,
-          density: prefs.density,
-          locale: prefs.locale,
-          updatedAt: serverTimestamp(),
-        });
-        setProfile((prev) => (prev ? { ...prev, ...prefs } : prev));
-      } catch {
-        // Non-blocking background preference sync
-      }
+      setProfile((prev) => (prev ? { ...prev, ...prefs } : prev));
     },
     [user]
   );
@@ -281,6 +164,7 @@ export function FirebaseAuthProvider({
       profile,
       authReady,
       signingIn,
+      oauthConfigured: isGoogleOAuthConfigured,
       signInWithGoogle,
       signOut,
       updateShippingProfile,

@@ -202,6 +202,7 @@ export const PublicNavigationSchema = z.object({
   primary: z.array(NavLinkSchema),
   footerColumns: z.array(FooterColumnSchema),
   legalLinks: z.array(NavLinkSchema).default([]),
+  bottomQuick: z.array(NavLinkSchema).default([]),
 });
 export type PublicNavigationDTO = z.infer<typeof PublicNavigationSchema>;
 
@@ -243,8 +244,10 @@ export const ArticleFormatSchema = z.enum([
   'standard',
   'gallery',
   'video',
+  'audio',
   'guide',
   'quote',
+  'link',
 ]);
 export type ArticleFormat = z.infer<typeof ArticleFormatSchema>;
 

@@ -12,6 +12,24 @@ const remotePatterns: NonNullable<NextConfig['images']>['remotePatterns'] = [
     port: '',
     pathname: '/**',
   },
+  {
+    protocol: 'https',
+    hostname: 'res.cloudinary.com',
+    port: '',
+    pathname: '/**',
+  },
+  {
+    protocol: 'https',
+    hostname: 'images.unsplash.com',
+    port: '',
+    pathname: '/**',
+  },
+  {
+    protocol: 'https',
+    hostname: 'plus.unsplash.com',
+    port: '',
+    pathname: '/**',
+  },
   ...configuredMediaHosts.map((hostname) => ({
     protocol: 'https' as const,
     hostname,
@@ -57,6 +75,7 @@ const nextConfig: NextConfig = {
     ];
   },
   output: 'standalone',
+  serverExternalPackages: ['mongoose', 'mongodb'],
   transpilePackages: ['motion'],
   webpack: (config, { dev }) => {
     // HMR is disabled in AI Studio via DISABLE_HMR env var.

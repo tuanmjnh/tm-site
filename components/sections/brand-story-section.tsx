@@ -37,7 +37,7 @@ export function BrandStorySection({
               href="/about"
               className="inline-flex items-center gap-1.5 text-sm font-medium text-foreground transition-colors hover:text-primary"
             >
-              <span>{isEn ? 'About TM Studio' : 'Về công ty'}</span>
+              <span>{isEn ? 'About TM-Site' : 'Về công ty'}</span>
               <ArrowRight className="size-4" aria-hidden="true" />
             </Link>
           }

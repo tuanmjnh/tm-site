@@ -1,32 +1,12 @@
 'use client';
 
 import * as React from 'react';
-import {
-  addDoc,
-  collection,
-  deleteDoc,
-  doc,
-  getDocs,
-  limit,
-  query,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-  where,
-  writeBatch,
-  type Timestamp,
-} from 'firebase/firestore';
 import { toast } from 'sonner';
-import {
-  db,
-  handleFirestoreError,
-  OperationType,
-} from '@/lib/firebase/client';
 import { useFirebaseAuth } from '@/components/firebase/firebase-provider';
 import { useLocale } from '@/components/i18n/locale-provider';
 
 export interface CartItem {
-  id: string; // deterministic doc id: productId__skuOrDefault
+  id: string;
   productId: string;
   slug: string;
   sku: string;
@@ -80,7 +60,8 @@ export interface CustomerOrder {
 
 export const FREE_SHIPPING_THRESHOLD = 3_000_000;
 export const STANDARD_SHIPPING_FEE = 45_000;
-export const VALID_PROMO_CODE = 'TMSTUDIO10';
+export const VALID_PROMO_CODE = 'TMSITE10';
+const ACCEPTED_PROMO_CODES = new Set(['TMSITE10', 'TMSTUDIO10']);
 
 const GUEST_CART_KEY = 'tm-site-cart-v1';
 const GUEST_WISHLIST_KEY = 'tm-site-wishlist-v1';
@@ -165,211 +146,33 @@ function writeLocalJson(key: string, value: unknown) {
 }
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
-  const { user, authReady } = useFirebaseAuth();
+  const { user } = useFirebaseAuth();
   const { dict } = useLocale();
   const [items, setItems] = React.useState<CartItem[]>([]);
   const [wishlist, setWishlist] = React.useState<WishlistItem[]>([]);
   const [orders, setOrders] = React.useState<CustomerOrder[]>([]);
-  const [ordersLoading, setOrdersLoading] = React.useState(false);
+  const [ordersLoading] = React.useState(false);
   const [drawerOpen, setDrawerOpen] = React.useState(false);
   const [promoCode, setPromoCode] = React.useState('');
 
   const uid = user?.uid ?? null;
 
   const refreshOrders = React.useCallback(async () => {
-    if (!uid) {
-      setOrders(readLocalJson<CustomerOrder[]>(GUEST_ORDERS_KEY, []));
-      return;
-    }
-    setOrdersLoading(true);
-    const path = 'orders';
-    try {
-      const q = query(
-        collection(db, path),
-        where('userId', '==', uid),
-        limit(30)
-      );
-      const snap = await getDocs(q);
-      const loaded: CustomerOrder[] = snap.docs
-        .map((d) => {
-          const data = d.data();
-          const ts = data.createdAt as Timestamp | undefined;
-          return {
-            id: d.id,
-            orderCode: String(data.orderCode ?? ''),
-            userId: String(data.userId ?? uid),
-            customerName: String(data.customerName ?? ''),
-            customerEmail: String(data.customerEmail ?? ''),
-            customerPhone: String(data.customerPhone ?? ''),
-            shippingAddress: String(data.shippingAddress ?? ''),
-            shippingCity: String(data.shippingCity ?? ''),
-            note: String(data.note ?? ''),
-            paymentMethod: (data.paymentMethod === 'bank_transfer'
-              ? 'bank_transfer'
-              : 'cod') as 'cod' | 'bank_transfer',
-            status: (data.status as CustomerOrder['status']) ?? 'pending',
-            promoCode: String(data.promoCode ?? ''),
-            subtotal: Number(data.subtotal ?? 0),
-            shippingFee: Number(data.shippingFee ?? 0),
-            discountAmount: Number(data.discountAmount ?? 0),
-            total: Number(data.total ?? 0),
-            itemCount: Number(data.itemCount ?? 0),
-            itemsSummary: Array.isArray(data.itemsSummary)
-              ? (data.itemsSummary as OrderSummaryItem[])
-              : [],
-            createdAtIso: ts?.toDate
-              ? ts.toDate().toISOString()
-              : new Date().toISOString(),
-          };
-        })
-        .sort((a, b) => b.createdAtIso.localeCompare(a.createdAtIso));
-      setOrders(loaded);
-    } catch (err) {
-      try {
-        handleFirestoreError(err, OperationType.LIST, path);
-      } catch {
-        // Keep existing local orders if index or rules are still initializing
-      }
-    } finally {
-      setOrdersLoading(false);
-    }
-  }, [uid]);
+    setOrders(readLocalJson<CustomerOrder[]>(GUEST_ORDERS_KEY, []));
+  }, []);
 
-  // Sync cart, wishlist, and orders with Firestore when Google user signs in
   React.useEffect(() => {
     let cancelled = false;
-
-    async function hydrateGuest() {
-      await Promise.resolve();
+    void Promise.resolve().then(() => {
       if (cancelled) return;
       setItems(readLocalJson<CartItem[]>(GUEST_CART_KEY, []));
       setWishlist(readLocalJson<WishlistItem[]>(GUEST_WISHLIST_KEY, []));
       setOrders(readLocalJson<CustomerOrder[]>(GUEST_ORDERS_KEY, []));
-    }
-
-    if (!authReady) {
-      void hydrateGuest();
-      return () => {
-        cancelled = true;
-      };
-    }
-
-    if (!uid) {
-      void hydrateGuest();
-      return () => {
-        cancelled = true;
-      };
-    }
-
-    async function syncUserCommerce(activeUid: string) {
-      const cartPath = `users/${activeUid}/cartItems`;
-      const wishlistPath = `users/${activeUid}/wishlist`;
-      try {
-        const [cartSnap, wishSnap] = await Promise.all([
-          getDocs(
-            query(
-              collection(db, cartPath),
-              where('userId', '==', activeUid),
-              limit(50)
-            )
-          ),
-          getDocs(
-            query(
-              collection(db, wishlistPath),
-              where('userId', '==', activeUid),
-              limit(50)
-            )
-          ),
-        ]);
-        if (cancelled) return;
-
-        const remoteCart: CartItem[] = cartSnap.docs.map((d) => {
-          const data = d.data();
-          return {
-            id: d.id,
-            productId: String(data.productId ?? ''),
-            slug: String(data.slug ?? ''),
-            sku: String(data.sku ?? ''),
-            name: String(data.name ?? ''),
-            variantLabel: String(data.variantLabel ?? ''),
-            unitPrice: Number(data.unitPrice ?? 0),
-            quantity: Number(data.quantity ?? 1),
-            thumbnailUrl: String(data.thumbnailUrl ?? ''),
-            categoryName: String(data.categoryName ?? ''),
-          };
-        });
-
-        // Merge any guest items cleanly into Firestore
-        const guestCart = readLocalJson<CartItem[]>(GUEST_CART_KEY, []);
-        const mergedMap = new Map<string, CartItem>();
-        for (const item of remoteCart) mergedMap.set(item.id, item);
-
-        if (guestCart.length > 0) {
-          const batch = writeBatch(db);
-          for (const gItem of guestCart) {
-            const existing = mergedMap.get(gItem.id);
-            const nextQty = Math.min(99, (existing?.quantity ?? 0) + gItem.quantity);
-            const mergedItem: CartItem = { ...gItem, quantity: nextQty };
-            mergedMap.set(gItem.id, mergedItem);
-            const itemRef = doc(db, cartPath, gItem.id);
-            if (existing) {
-              batch.update(itemRef, {
-                quantity: nextQty,
-                updatedAt: serverTimestamp(),
-              });
-            } else {
-              batch.set(itemRef, {
-                userId: activeUid,
-                productId: sanitizeId(mergedItem.productId).slice(0, 80),
-                slug: sanitizeSlug(mergedItem.slug),
-                sku: sanitizeText(mergedItem.sku, 64),
-                name: sanitizeText(mergedItem.name, 200),
-                variantLabel: sanitizeText(mergedItem.variantLabel, 120),
-                unitPrice: Math.max(0, Math.min(500_000_000, mergedItem.unitPrice)),
-                quantity: nextQty,
-                thumbnailUrl: sanitizeText(mergedItem.thumbnailUrl, 300),
-                categoryName: sanitizeText(mergedItem.categoryName, 100),
-                createdAt: serverTimestamp(),
-                updatedAt: serverTimestamp(),
-              });
-            }
-          }
-          await batch.commit();
-          writeLocalJson(GUEST_CART_KEY, []);
-        }
-
-        const remoteWish: WishlistItem[] = wishSnap.docs.map((d) => {
-          const data = d.data();
-          return {
-            productId: String(data.productId ?? d.id),
-            slug: String(data.slug ?? ''),
-            name: String(data.name ?? ''),
-            price: Number(data.price ?? 0),
-            thumbnailUrl: String(data.thumbnailUrl ?? ''),
-            categoryName: String(data.categoryName ?? ''),
-          };
-        });
-
-        if (!cancelled) {
-          setItems(Array.from(mergedMap.values()));
-          setWishlist(remoteWish);
-        }
-      } catch {
-        // Non-blocking sync error
-      }
-    }
-
-    void (async () => {
-      await syncUserCommerce(uid);
-      if (!cancelled) {
-        await refreshOrders();
-      }
-    })();
-
+    });
     return () => {
       cancelled = true;
     };
-  }, [authReady, uid, refreshOrders]);
+  }, []);
 
   const subtotal = React.useMemo(
     () => items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0),
@@ -382,7 +185,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   );
 
   const discountAmount = React.useMemo(() => {
-    if (promoCode === VALID_PROMO_CODE && subtotal > 0) {
+    if (ACCEPTED_PROMO_CODES.has(promoCode) && subtotal > 0) {
       return Math.round(subtotal * 0.1);
     }
     return 0;
@@ -390,8 +193,10 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   const shippingFee = React.useMemo(() => {
     if (subtotal === 0) return 0;
-    return subtotal >= FREE_SHIPPING_THRESHOLD ? 0 : STANDARD_SHIPPING_FEE;
-  }, [subtotal]);
+    return subtotal - discountAmount >= FREE_SHIPPING_THRESHOLD
+      ? 0
+      : STANDARD_SHIPPING_FEE;
+  }, [subtotal, discountAmount]);
 
   const total = Math.max(0, subtotal - discountAmount + shippingFee);
 
@@ -404,13 +209,10 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       const safeQty = Math.max(1, Math.min(99, Math.floor(qty)));
       const itemId = makeCartItemId(rawItem.productId, rawItem.sku);
 
-      let nextItem: CartItem | null = null;
-      let existedInState = false;
       setItems((prev) => {
         const existing = prev.find((i) => i.id === itemId);
-        existedInState = Boolean(existing);
         const mergedQty = Math.min(99, (existing?.quantity ?? 0) + safeQty);
-        nextItem = {
+        const nextItem: CartItem = {
           id: itemId,
           productId: sanitizeId(rawItem.productId).slice(0, 80),
           slug: sanitizeSlug(rawItem.slug),
@@ -423,11 +225,9 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           categoryName: sanitizeText(rawItem.categoryName, 100),
         };
         const updated = existing
-          ? prev.map((i) => (i.id === itemId ? nextItem! : i))
+          ? prev.map((i) => (i.id === itemId ? nextItem : i))
           : [nextItem, ...prev];
-        if (!uid) {
-          writeLocalJson(GUEST_CART_KEY, updated);
-        }
+        writeLocalJson(GUEST_CART_KEY, updated);
         return updated;
       });
 
@@ -438,47 +238,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       if (options?.openDrawer) {
         setDrawerOpen(true);
       }
-
-      if (uid && nextItem) {
-        const itemToSave: CartItem = nextItem;
-        const itemRef = doc(db, 'users', uid, 'cartItems', itemId);
-        const path = `users/${uid}/cartItems/${itemId}`;
-        try {
-          if (existedInState) {
-            await updateDoc(itemRef, {
-              quantity: itemToSave.quantity,
-              updatedAt: serverTimestamp(),
-            });
-          } else {
-            await setDoc(itemRef, {
-              userId: uid,
-              productId: itemToSave.productId,
-              slug: itemToSave.slug,
-              sku: itemToSave.sku,
-              name: itemToSave.name,
-              variantLabel: itemToSave.variantLabel,
-              unitPrice: itemToSave.unitPrice,
-              quantity: itemToSave.quantity,
-              thumbnailUrl: itemToSave.thumbnailUrl,
-              categoryName: itemToSave.categoryName,
-              createdAt: serverTimestamp(),
-              updatedAt: serverTimestamp(),
-            });
-          }
-        } catch (err) {
-          try {
-            handleFirestoreError(
-              err,
-              existedInState ? OperationType.UPDATE : OperationType.CREATE,
-              path
-            );
-          } catch {
-            // Local UI remains responsive
-          }
-        }
-      }
     },
-    [uid, dict.product.addedToCart]
+    [dict.product.addedToCart]
   );
 
   const updateQuantity = React.useCallback(
@@ -486,24 +247,9 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       if (quantity <= 0) {
         setItems((prev) => {
           const updated = prev.filter((i) => i.id !== itemId);
-          if (!uid) writeLocalJson(GUEST_CART_KEY, updated);
+          writeLocalJson(GUEST_CART_KEY, updated);
           return updated;
         });
-        if (uid) {
-          try {
-            await deleteDoc(doc(db, 'users', uid, 'cartItems', itemId));
-          } catch (err) {
-            try {
-              handleFirestoreError(
-                err,
-                OperationType.DELETE,
-                `users/${uid}/cartItems/${itemId}`
-              );
-            } catch {
-              // ignore
-            }
-          }
-        }
         return;
       }
 
@@ -512,30 +258,11 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         const updated = prev.map((i) =>
           i.id === itemId ? { ...i, quantity: clamped } : i
         );
-        if (!uid) writeLocalJson(GUEST_CART_KEY, updated);
+        writeLocalJson(GUEST_CART_KEY, updated);
         return updated;
       });
-
-      if (uid) {
-        try {
-          await updateDoc(doc(db, 'users', uid, 'cartItems', itemId), {
-            quantity: clamped,
-            updatedAt: serverTimestamp(),
-          });
-        } catch (err) {
-          try {
-            handleFirestoreError(
-              err,
-              OperationType.UPDATE,
-              `users/${uid}/cartItems/${itemId}`
-            );
-          } catch {
-            // ignore
-          }
-        }
-      }
     },
-    [uid]
+    []
   );
 
   const removeItem = React.useCallback(
@@ -546,38 +273,15 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   );
 
   const clearCart = React.useCallback(async () => {
-    const prevIds = items.map((i) => i.id);
     setItems([]);
     setPromoCode('');
-    if (!uid) {
-      writeLocalJson(GUEST_CART_KEY, []);
-      return;
-    }
-    if (prevIds.length > 0) {
-      try {
-        const batch = writeBatch(db);
-        for (const id of prevIds) {
-          batch.delete(doc(db, 'users', uid, 'cartItems', id));
-        }
-        await batch.commit();
-      } catch (err) {
-        try {
-          handleFirestoreError(
-            err,
-            OperationType.DELETE,
-            `users/${uid}/cartItems`
-          );
-        } catch {
-          // ignore
-        }
-      }
-    }
-  }, [items, uid]);
+    writeLocalJson(GUEST_CART_KEY, []);
+  }, []);
 
   const applyPromo = React.useCallback(
     (rawCode: string) => {
       const normalized = rawCode.trim().toUpperCase();
-      if (normalized === VALID_PROMO_CODE) {
+      if (ACCEPTED_PROMO_CODES.has(normalized)) {
         setPromoCode(normalized);
         toast.success(dict.cart.promoApplied);
         return true;
@@ -600,16 +304,9 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       if (exists) {
         setWishlist((prev) => {
           const updated = prev.filter((w) => w.productId !== safePid);
-          if (!uid) writeLocalJson(GUEST_WISHLIST_KEY, updated);
+          writeLocalJson(GUEST_WISHLIST_KEY, updated);
           return updated;
         });
-        if (uid) {
-          try {
-            await deleteDoc(doc(db, 'users', uid, 'wishlist', safePid));
-          } catch {
-            // ignore
-          }
-        }
         return;
       }
 
@@ -624,33 +321,13 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
       setWishlist((prev) => {
         const updated = [cleanItem, ...prev];
-        if (!uid) writeLocalJson(GUEST_WISHLIST_KEY, updated);
+        writeLocalJson(GUEST_WISHLIST_KEY, updated);
         return updated;
       });
 
       toast.success(dict.product.savedWishlist, { description: cleanItem.name });
-
-      if (uid) {
-        try {
-          await setDoc(doc(db, 'users', uid, 'wishlist', safePid), {
-            userId: uid,
-            ...cleanItem,
-            createdAt: serverTimestamp(),
-          });
-        } catch (err) {
-          try {
-            handleFirestoreError(
-              err,
-              OperationType.WRITE,
-              `users/${uid}/wishlist/${safePid}`
-            );
-          } catch {
-            // ignore
-          }
-        }
-      }
     },
-    [wishlist, uid, dict.product.savedWishlist]
+    [wishlist, dict.product.savedWishlist]
   );
 
   const isWishlisted = React.useCallback(
@@ -671,23 +348,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       note?: string;
       paymentMethod: 'cod' | 'bank_transfer';
     }): Promise<CustomerOrder> => {
-      const rand = Math.random().toString(36).slice(2, 7).toUpperCase();
-      const orderCode = `TM-${new Date().getFullYear().toString().slice(-2)}${String(
-        new Date().getMonth() + 1
-      ).padStart(2, '0')}-${rand}`;
-
-      const itemsSummary: OrderSummaryItem[] = items.slice(0, 25).map((i) => ({
-        productId: i.productId,
-        name: i.name,
-        sku: i.sku,
-        variantLabel: i.variantLabel,
-        quantity: i.quantity,
-        unitPrice: i.unitPrice,
-      }));
-
-      const payload = {
-        orderCode,
-        userId: uid ?? 'guest',
+      const requestPayload = {
         customerName: sanitizeText(input.customerName, 120),
         customerEmail: sanitizeText(input.customerEmail, 160),
         customerPhone: sanitizeText(input.customerPhone, 30),
@@ -695,75 +356,98 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         shippingCity: sanitizeText(input.shippingCity, 80),
         note: sanitizeText(input.note ?? '', 500),
         paymentMethod: input.paymentMethod,
-        status: 'pending' as const,
         promoCode: sanitizeText(promoCode, 32),
-        subtotal,
-        shippingFee,
-        discountAmount,
-        total,
-        itemCount: Math.max(1, Math.min(200, totalCount)),
-        itemsSummary,
+        userId: uid ?? 'guest',
+        items: items.slice(0, 25).map((i) => ({
+          productId: i.productId,
+          sku: i.sku,
+          variantLabel: i.variantLabel,
+          quantity: i.quantity,
+        })),
       };
 
-      let createdId = `local_${orderCode}`;
-      if (uid) {
-        const path = 'orders';
-        try {
-          const docRef = await addDoc(collection(db, path), {
-            ...payload,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-          createdId = docRef.id;
-        } catch (err) {
-          handleFirestoreError(err, OperationType.CREATE, path);
-        }
+      const res = await fetch('/api/v1/public/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(requestPayload),
+        cache: 'no-store',
+      });
+
+      const payload = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        message?: string;
+        order?: {
+          id: string;
+          orderCode: string;
+          status: CustomerOrder['status'];
+          paymentMethod: 'cod' | 'bank_transfer';
+          customerName: string;
+          customerEmail: string;
+          customerPhone: string;
+          shippingAddress: string;
+          shippingCity: string;
+          note: string;
+          promoCode: string;
+          subtotal: number;
+          shippingFee: number;
+          discountAmount: number;
+          total: number;
+          itemCount: number;
+          createdAtIso: string;
+          items: OrderSummaryItem[];
+        };
+      } | null;
+
+      if (!res.ok || !payload?.ok || !payload.order) {
+        throw new Error(payload?.message || 'ORDER_CREATE_FAILED');
       }
 
+      const serverOrder = payload.order;
       const createdOrder: CustomerOrder = {
-        id: createdId,
-        ...payload,
-        createdAtIso: new Date().toISOString(),
+        id: serverOrder.id,
+        orderCode: serverOrder.orderCode,
+        userId: uid ?? 'guest',
+        customerName: serverOrder.customerName,
+        customerEmail: serverOrder.customerEmail,
+        customerPhone: serverOrder.customerPhone,
+        shippingAddress: serverOrder.shippingAddress,
+        shippingCity: serverOrder.shippingCity,
+        note: serverOrder.note,
+        paymentMethod: serverOrder.paymentMethod,
+        status: serverOrder.status,
+        promoCode: serverOrder.promoCode,
+        subtotal: serverOrder.subtotal,
+        shippingFee: serverOrder.shippingFee,
+        discountAmount: serverOrder.discountAmount,
+        total: serverOrder.total,
+        itemCount: serverOrder.itemCount,
+        itemsSummary: serverOrder.items,
+        createdAtIso: serverOrder.createdAtIso,
       };
 
       setOrders((prev) => {
         const next = [createdOrder, ...prev];
-        if (!uid) writeLocalJson(GUEST_ORDERS_KEY, next);
+        writeLocalJson(GUEST_ORDERS_KEY, next);
         return next;
       });
 
       await clearCart();
       return createdOrder;
     },
-    [items, uid, promoCode, subtotal, shippingFee, discountAmount, total, totalCount, clearCart]
+    [items, uid, promoCode, clearCart]
   );
 
-  const cancelOrder = React.useCallback(
-    async (orderId: string) => {
-      setOrders((prev) => {
-        const next = prev.map((o) =>
-          o.id === orderId && o.status === 'pending'
-            ? { ...o, status: 'cancelled' as const }
-            : o
-        );
-        if (!uid) writeLocalJson(GUEST_ORDERS_KEY, next);
-        return next;
-      });
-
-      if (uid && !orderId.startsWith('local_')) {
-        const path = `orders/${orderId}`;
-        try {
-          await updateDoc(doc(db, 'orders', orderId), {
-            status: 'cancelled',
-            updatedAt: serverTimestamp(),
-          });
-        } catch (err) {
-          handleFirestoreError(err, OperationType.UPDATE, path);
-        }
-      }
-    },
-    [uid]
-  );
+  const cancelOrder = React.useCallback(async (orderId: string) => {
+    setOrders((prev) => {
+      const next = prev.map((o) =>
+        o.id === orderId && o.status === 'pending'
+          ? { ...o, status: 'cancelled' as const }
+          : o
+      );
+      writeLocalJson(GUEST_ORDERS_KEY, next);
+      return next;
+    });
+  }, []);
 
   const value = React.useMemo(
     () => ({

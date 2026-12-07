@@ -32,10 +32,10 @@ export async function generateMetadata(): Promise<Metadata> {
     });
   } catch {
     return {
-      title: 'TM Studio',
+      title: 'TM-Site',
       description:
         locale === 'en'
-          ? 'Architectural workspace storefront connected to TM-Admin.'
+          ? 'Official storefront connected to TM-Admin.'
           : 'Cửa hàng trực tuyến kết nối TM-Admin.',
     };
   }

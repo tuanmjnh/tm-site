@@ -23,7 +23,7 @@ This guide audits every package in `tm-platform/packages` and specifies which sh
 | `@tuanmjnh/tm-utils` | `0.1.1` | **Skip** | Currently exports only `deviceCredentialScope` and `aiError`; unrelated to public storefront features. |
 | `@tuanmjnh/tm-cut-core` | `0.1.3` | **Do Not Use** | Video editing engine for TMCut; unrelated domain. |
 | `@tuanmjnh/tm-hub-client` | `1.2.3` | **Do Not Use** | Control-plane SDK for TM-Hub; must not be coupled to public catalog/storefront flows. |
-| `@tuanmjnh/tm-mongo` | `0.1.1` | **Forbidden in TM-Site** | Direct MongoDB connection pooling violates the TM-Admin / TM-Site boundary (`TM-Site` must never connect directly to `TM-Admin` MongoDB). |
+| `@tuanmjnh/tm-mongo` | `0.1.1` | **Installed & Active (Server-Only)** | Pooled fail-fast MongoDB connection manager injected with `mongoose` (`server/db/mongo.ts`) to read real TM-Admin collections directly when `MONGODB_URI` is configured. Strictly guarded by `import 'server-only'`, private-field exclusion projections, and `@tuanmjnh/tm-admin-contracts/public/v1` `parsePublicContract` + `assertNoPrivatePublicFields`. |
 | `@tuanmjnh/tm-nuxt` | `0.1.0` | **Forbidden in TM-Site** | Nuxt 4 / Vue peer dependencies; incompatible with Next.js / React 19. |
 | `@tuanmjnh/tm-ui` | `0.4.0` | **Forbidden in TM-Site** | Vue 3 / Nuxt UI components (`@nuxt/ui`, `@vueuse/core`); `tm-site` owns React 19 + shadcn/ui primitives under `components/ui/*`. |
 

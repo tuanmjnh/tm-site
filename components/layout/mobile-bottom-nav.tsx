@@ -3,31 +3,86 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { AnimatePresence, motion } from 'motion/react';
-import { Home, QrCode, ShoppingBag, Store, User } from 'lucide-react';
+import {
+  BookOpen,
+  Compass,
+  Home,
+  PackageSearch,
+  Phone,
+  QrCode,
+  ShoppingBag,
+  Store,
+  User,
+  type LucideIcon,
+} from 'lucide-react';
+import type { NavLinkDTO } from '@/lib/api/schemas';
 import { useCart } from '@/components/commerce/cart-provider';
 import { useLocale } from '@/components/i18n/locale-provider';
 import { SPRING_SNAPPY } from '@/components/motion/motion-primitives';
 import { cn } from '@/lib/utils';
 
-export function MobileBottomNav() {
+function resolveQuickIcon(href: string): LucideIcon {
+  const path = href.toLowerCase();
+  if (path === '/') return Home;
+  if (path.startsWith('/products') || path.startsWith('/categories')) {
+    return Store;
+  }
+  if (path.startsWith('/articles') || path.startsWith('/content')) {
+    return BookOpen;
+  }
+  if (path.startsWith('/scan')) return QrCode;
+  if (path.startsWith('/account')) return User;
+  if (path.startsWith('/orders')) return PackageSearch;
+  if (path.startsWith('/contact')) return Phone;
+  return Compass;
+}
+
+export function MobileBottomNav({
+  bottomQuick,
+}: {
+  bottomQuick?: NavLinkDTO[];
+}) {
   const pathname = usePathname();
   const { dict } = useLocale();
   const { totalCount, setDrawerOpen } = useCart();
 
-  const items = [
-    { href: '/', label: dict.common.home, Icon: Home },
-    { href: '/products', label: dict.common.products, Icon: Store },
-    { href: '/scan', label: dict.common.scanQr, Icon: QrCode },
-    { href: '/account', label: dict.common.account, Icon: User },
+  const fallbackItems: NavLinkDTO[] = [
+    { href: '/', label: dict.common.home },
+    { href: '/products', label: dict.common.products },
+    { href: '/scan', label: dict.common.scanQr },
+    { href: '/account', label: dict.common.account },
   ];
+
+  const resolvedLinks = (
+    bottomQuick && bottomQuick.length >= 2 ? bottomQuick : fallbackItems
+  )
+    .filter((item) => item.href !== '/cart')
+    .slice(0, 4);
+
+  const items = resolvedLinks.map((item) => ({
+    ...item,
+    Icon: resolveQuickIcon(item.href),
+  }));
+
+  const leading = items.slice(0, 3);
+  const trailing = items.slice(3);
 
   return (
     <nav
       aria-label="Mobile navigation"
       className="fixed inset-x-0 bottom-0 z-40 h-14 border-t border-border tm-glass md:hidden"
     >
-      <div className="grid h-full grid-cols-5 items-center">
-        {items.slice(0, 3).map(({ href, label, Icon }) => {
+      <div
+        className={cn(
+          'grid h-full items-center',
+          items.length === 4
+            ? 'grid-cols-5'
+            : items.length === 3
+              ? 'grid-cols-4'
+              : 'grid-cols-3'
+        )}
+      >
+        {leading.map(({ href, label, Icon }) => {
           const active =
             pathname === href || (href !== '/' && pathname?.startsWith(href));
           return (
@@ -49,7 +104,7 @@ export function MobileBottomNav() {
               <motion.span whileTap={{ scale: 0.88 }}>
                 <Icon className="size-4.5" aria-hidden="true" />
               </motion.span>
-              <span className="truncate max-w-[64px]">{label}</span>
+              <span className="truncate max-w-[68px]">{label}</span>
             </Link>
           );
         })}
@@ -77,11 +132,12 @@ export function MobileBottomNav() {
               )}
             </AnimatePresence>
           </span>
-          <span className="truncate max-w-[64px]">{dict.common.cart}</span>
+          <span className="truncate max-w-[68px]">{dict.common.cart}</span>
         </motion.button>
 
-        {items.slice(3).map(({ href, label, Icon }) => {
-          const active = pathname?.startsWith(href);
+        {trailing.map(({ href, label, Icon }) => {
+          const active =
+            pathname === href || (href !== '/' && pathname?.startsWith(href));
           return (
             <Link
               key={href}
@@ -101,7 +157,7 @@ export function MobileBottomNav() {
               <motion.span whileTap={{ scale: 0.88 }}>
                 <Icon className="size-4.5" aria-hidden="true" />
               </motion.span>
-              <span className="truncate max-w-[64px]">{label}</span>
+              <span className="truncate max-w-[68px]">{label}</span>
             </Link>
           );
         })}

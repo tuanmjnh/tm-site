@@ -3,8 +3,8 @@ import type { MetadataRoute } from 'next';
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: '/',
-    name: 'TM Studio — Architectural Lighting & Workspace Store',
-    short_name: 'TM Studio',
+    name: 'TM-Site — Architectural Lighting & Workspace Store',
+    short_name: 'TM-Site',
     description:
       'Architectural lighting, CNC workspace hardware, acoustic panels, multi-format editorial journal, QR product lookup, and seamless shopping.',
     start_url: '/',
