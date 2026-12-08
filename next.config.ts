@@ -1,45 +1,46 @@
-import type { NextConfig } from 'next';
+import type { NextConfig } from "next";
 
-const configuredMediaHosts = (process.env.TM_ADMIN_MEDIA_HOSTS ?? '')
-  .split(',')
+const configuredMediaHosts = (process.env.TM_ADMIN_MEDIA_HOSTS ?? "")
+  .split(",")
   .map((host) => host.trim())
   .filter(Boolean);
 
-const remotePatterns: NonNullable<NextConfig['images']>['remotePatterns'] = [
+const remotePatterns: NonNullable<NextConfig["images"]>["remotePatterns"] = [
   {
-    protocol: 'https',
-    hostname: 'lh3.googleusercontent.com',
-    port: '',
-    pathname: '/**',
+    protocol: "https",
+    hostname: "lh3.googleusercontent.com",
+    port: "",
+    pathname: "/**",
   },
   {
-    protocol: 'https',
-    hostname: 'res.cloudinary.com',
-    port: '',
-    pathname: '/**',
+    protocol: "https",
+    hostname: "res.cloudinary.com",
+    port: "",
+    pathname: "/**",
   },
   {
-    protocol: 'https',
-    hostname: 'images.unsplash.com',
-    port: '',
-    pathname: '/**',
+    protocol: "https",
+    hostname: "images.unsplash.com",
+    port: "",
+    pathname: "/**",
   },
   {
-    protocol: 'https',
-    hostname: 'plus.unsplash.com',
-    port: '',
-    pathname: '/**',
+    protocol: "https",
+    hostname: "plus.unsplash.com",
+    port: "",
+    pathname: "/**",
   },
   ...configuredMediaHosts.map((hostname) => ({
-    protocol: 'https' as const,
+    protocol: "https" as const,
     hostname,
-    port: '',
-    pathname: '/**',
+    port: "",
+    pathname: "/**",
   })),
 ];
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  devIndicators: false,
   eslint: {
     ignoreDuringBuilds: true,
   },
@@ -47,7 +48,7 @@ const nextConfig: NextConfig = {
     ignoreBuildErrors: false,
   },
   images: {
-    formats: ['image/avif', 'image/webp'],
+    formats: ["image/avif", "image/webp"],
     deviceSizes: [360, 480, 640, 768, 1024, 1280, 1536],
     imageSizes: [64, 128, 256, 384],
     remotePatterns,
@@ -55,32 +56,35 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
-        source: '/(.*)',
+        source: "/(.*)",
         headers: [
-          { key: 'X-Content-Type-Options', value: 'nosniff' },
-          { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           {
-            key: 'Permissions-Policy',
-            value: 'camera=(self), microphone=(), geolocation=()',
+            key: "Permissions-Policy",
+            value: "camera=(self), microphone=(), geolocation=()",
           },
         ],
       },
       {
-        source: '/sw.js',
+        source: "/sw.js",
         headers: [
-          { key: 'Cache-Control', value: 'no-cache, no-store, must-revalidate' },
-          { key: 'Service-Worker-Allowed', value: '/' },
+          {
+            key: "Cache-Control",
+            value: "no-cache, no-store, must-revalidate",
+          },
+          { key: "Service-Worker-Allowed", value: "/" },
         ],
       },
     ];
   },
-  output: 'standalone',
-  serverExternalPackages: ['mongoose', 'mongodb'],
-  transpilePackages: ['motion'],
+  output: "standalone",
+  serverExternalPackages: ["mongoose", "mongodb"],
+  transpilePackages: ["motion"],
   webpack: (config, { dev }) => {
     // HMR is disabled in AI Studio via DISABLE_HMR env var.
     // Do not modify—file watching is disabled to prevent flickering during agent edits.
-    if (dev && process.env.DISABLE_HMR === 'true') {
+    if (dev && process.env.DISABLE_HMR === "true") {
       config.watchOptions = {
         ignored: /.*/,
       };
