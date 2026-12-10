@@ -1,8 +1,8 @@
 # TM-Site — Repository Discovery, Baseline & Gap Report
 
-> **Updated:** 2026-12-07
-> **Spec sources:** `docs/TM-SITE-BUILD-SPEC.md`, `docs/STOREFRONT_FEATURES_AND_QA.md`, `docs/API_INTEGRATION.md`, `docs/GOOGLE_AUTH_AND_ADMIN_GOVERNANCE.md`, `docs/SHARED_PACKAGES_GUIDE.md`
-> **Shared packages (`tm-platform/packages`):** `@tuanmjnh/tm-admin-contracts@0.2.0` + `@tuanmjnh/tm-core@0.6.0` installed; `@tuanmjnh/tm-auth@0.1.0` recommended for Phase 4.
+> **Updated:** 2026-12-08
+> **Spec sources:** `docs/update-2026.12.08/TM-SITE-UPGRADE-BRIEF.md`, `docs/TM-SITE-BUILD-SPEC.md`, `docs/STOREFRONT_FEATURES_AND_QA.md`, `docs/API_INTEGRATION.md`, `docs/GOOGLE_AUTH_AND_ADMIN_GOVERNANCE.md`, `docs/SHARED_PACKAGES_GUIDE.md`
+> **Shared packages (`tm-platform` npm):** `@tuanmjnh/tm-core@0.6.1`, `@tuanmjnh/tm-mongo@0.1.2`, `@tuanmjnh/tm-admin-contracts@0.2.1`, `@tuanmjnh/tm-data-contracts@0.1.1`.
 
 ---
 
@@ -10,16 +10,15 @@
 
 | Check | Status | Notes |
 |---|---|---|
-| Framework & Runtime | **Verified** | Next.js `15.4.9` (App Router), React `19.2.1`, TypeScript `5.9.3` (strict mode) |
+| Framework & Runtime | **Verified** | Next.js `15.4.9` (App Router), React `19.2.1`, TypeScript `5.9.3` (strict mode), Node `v22` |
 | Styling System | **Verified** | Tailwind CSS v4.1.11 (`@tailwindcss/postcss`), `tw-animate-css`, `@tailwindcss/typography`, `shadcn/ui` primitives in `components/ui/*` |
-| Shared Contract SDK | **Verified** | `@tuanmjnh/tm-admin-contracts@0.2.0` (`public/v1` + `service/v1`, Zod v4 `^4.6.7`) wired into `lib/api/client.ts` |
-| Shared Core Runtime | **Verified** | `@tuanmjnh/tm-core@0.6.0` wired (`formatCurrencyAmount`, `formatDate`, `formatSeoTitle`, `resolveLocalized`, `sanitizePublicHref`, `clampPagination`, `removeVietnameseAccents`, `redactSecrets`, `normalizeRedirectFromPath`) |
-| Shared Auth & Platform Packages | **Audited** | Audited all 14 packages in `tm-platform/packages` (see [SHARED_PACKAGES_GUIDE.md](./SHARED_PACKAGES_GUIDE.md)); `@tuanmjnh/tm-auth@0.1.0` ready to install for Phase 4; Vue/Nuxt/Mongo/Hub packages explicitly excluded |
-| Server Boundary Guard | **Verified** | `server-only` prevents Client Components from importing `lib/api/client.ts`, `lib/config/env.ts`, or `server/loaders/*` |
-| Privacy Guard | **Verified** | `assertNoPrivatePublicFields` rejects forbidden internal keys (`costPrice`, `lastImportPrice`, `unitCost`, `lowStockThreshold`, `passwordHash`, `privateKey`, `internalNote`, `assignee`, `slugIndex`, `editorPreference`, `isDeleted`, `__v`) |
-| Duplicate Route Group Anomaly | **Needs Cleanup** | Repository currently contains URL-encoded duplicate directories `app/%28account%29`, `app/%28commerce%29`, `app/%28public%29` alongside real route groups `app/(account)`, `app/(commerce)`, `app/(public)`. Remove `%28*%29` duplicates before shipping |
-| Firebase Client Draft State | **Misaligned / Orphaned** | `components/firebase/*`, `components/account/account-dashboard-client.tsx`, `components/commerce/checkout-page-client.tsx`, and `firestore.rules` exist on disk, **but** `firebase` is not in `package.json`, and Firestore writes bypass `TM-Admin` MongoDB governance |
-| Mobile Bottom Menu Source | **Needs Wiring** | `adaptNavigationFromBootstrap` parses `raw.menus.quick` from `TM-Admin`, **but** `MobileBottomNav` (`components/layout/mobile-bottom-nav.tsx`) hardcodes links instead of reading `quick` items from `TM-Admin` (see [`STOREFRONT_FEATURES_AND_QA.md`](./STOREFRONT_FEATURES_AND_QA.md)) |
+| Shared Data & Mongo Packages | **Verified** | `@tuanmjnh/tm-data-contracts@0.1.1` (collection registry, private field exclusions, navigation/commerce schemas) + `@tuanmjnh/tm-mongo@0.1.2` (`createMongoConnectionManager`, `redactMongoUriCredentials`) wired in `server/db/*` |
+| Shared Contract & Core SDK | **Verified** | `@tuanmjnh/tm-admin-contracts@0.2.1` (`public/v1` + `service/v1`, Zod v4) + `@tuanmjnh/tm-core@0.6.1` wired |
+| Server Boundary & Production Guard | **Verified** | `server-only` isolates `server/db/*`, `lib/config/env.ts`, `lib/api/client.ts`; `NODE_ENV=production` never silently falls back to fixtures or synthetic checkout success |
+| Nested Navigation & Mobile Quick Nav | **Verified** | Reads `site_menus` and `menugroups`+`menuitems`, preserves nested `children` & `openInNewTab`, renders desktop dropdowns, collapsible mobile drawer submenus, footer columns, and `MobileBottomNav` wired to `navigation.bottomQuick` |
+| Streamlined QR UX | **Verified** | Redundant desktop/hero/search-page/drawer QR buttons removed; mobile QR lives in `MobileBottomNav` (`/scan`), desktop QR image upload form is embedded directly inside `SearchOverlay` modal |
+| Authoritative Checkout & Sitemap | **Verified** | `POST /api/v1/public/orders/preview` evaluates MongoDB `promotions` + live prices; `POST /api/v1/public/orders` enforces `idempotencyKey` and converged `OrderAdminDocSchema`/`OrderSiteCompatDocSchema`; sitemap uses `loadAllSitemapRecordsFromMongo` without 50-record cap |
+| Verification Scripts | **Verified** | `npm run typecheck`, `npm test` (`tests/contracts-and-navigation.test.mjs`), `npm run lint`, and `npm run build` |
 
 ---
 

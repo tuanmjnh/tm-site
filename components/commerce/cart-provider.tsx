@@ -85,6 +85,17 @@ function makeCartItemId(productId: string, sku: string): string {
   return sanitizeId(`${productId}_${sku || 'std'}`);
 }
 
+export interface ServerOrderPreview {
+  subtotal: number;
+  discountAmount: number;
+  shippingFee: number;
+  total: number;
+  currency: string;
+  appliedPromo: string;
+  promoSource: 'promotions' | 'none';
+  itemCount: number;
+}
+
 interface CartContextValue {
   items: CartItem[];
   wishlist: WishlistItem[];
@@ -98,6 +109,7 @@ interface CartContextValue {
   discountAmount: number;
   total: number;
   totalCount: number;
+  previewLoading: boolean;
   addItem: (
     item: Omit<CartItem, 'id' | 'quantity'>,
     qty?: number,
@@ -106,8 +118,9 @@ interface CartContextValue {
   updateQuantity: (itemId: string, quantity: number) => Promise<void>;
   removeItem: (itemId: string) => Promise<void>;
   clearCart: () => Promise<void>;
-  applyPromo: (code: string) => boolean;
+  applyPromo: (code: string) => Promise<boolean>;
   removePromo: () => void;
+  syncServerPreview: () => Promise<ServerOrderPreview | null>;
   toggleWishlist: (item: WishlistItem) => Promise<void>;
   isWishlisted: (productId: string) => boolean;
   placeOrder: (input: {
@@ -118,6 +131,7 @@ interface CartContextValue {
     shippingCity: string;
     note?: string;
     paymentMethod: 'cod' | 'bank_transfer';
+    idempotencyKey?: string;
   }) => Promise<CustomerOrder>;
   cancelOrder: (orderId: string) => Promise<void>;
   refreshOrders: () => Promise<void>;
@@ -154,6 +168,9 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const [ordersLoading] = React.useState(false);
   const [drawerOpen, setDrawerOpen] = React.useState(false);
   const [promoCode, setPromoCode] = React.useState('');
+  const [serverPreview, setServerPreview] =
+    React.useState<ServerOrderPreview | null>(null);
+  const [previewLoading, setPreviewLoading] = React.useState(false);
 
   const uid = user?.uid ?? null;
 
@@ -174,7 +191,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const subtotal = React.useMemo(
+  const localSubtotal = React.useMemo(
     () => items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0),
     [items]
   );
@@ -184,21 +201,83 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     [items]
   );
 
+  const subtotal =
+    serverPreview && serverPreview.itemCount === totalCount
+      ? serverPreview.subtotal
+      : localSubtotal;
+
   const discountAmount = React.useMemo(() => {
-    if (ACCEPTED_PROMO_CODES.has(promoCode) && subtotal > 0) {
-      return Math.round(subtotal * 0.1);
+    if (serverPreview && serverPreview.itemCount === totalCount) {
+      return serverPreview.discountAmount;
+    }
+    if (ACCEPTED_PROMO_CODES.has(promoCode) && localSubtotal > 0) {
+      return Math.round(localSubtotal * 0.1);
     }
     return 0;
-  }, [promoCode, subtotal]);
+  }, [serverPreview, totalCount, promoCode, localSubtotal]);
 
   const shippingFee = React.useMemo(() => {
     if (subtotal === 0) return 0;
+    if (serverPreview && serverPreview.itemCount === totalCount) {
+      return serverPreview.shippingFee;
+    }
     return subtotal - discountAmount >= FREE_SHIPPING_THRESHOLD
       ? 0
       : STANDARD_SHIPPING_FEE;
-  }, [subtotal, discountAmount]);
+  }, [serverPreview, totalCount, subtotal, discountAmount]);
 
-  const total = Math.max(0, subtotal - discountAmount + shippingFee);
+  const total =
+    serverPreview && serverPreview.itemCount === totalCount
+      ? serverPreview.total
+      : Math.max(0, subtotal - discountAmount + shippingFee);
+
+  const fetchServerPreview = React.useCallback(
+    async (
+      targetItems: CartItem[],
+      targetPromo: string
+    ): Promise<ServerOrderPreview | null> => {
+      if (targetItems.length === 0) {
+        setServerPreview(null);
+        return null;
+      }
+      setPreviewLoading(true);
+      try {
+        const res = await fetch('/api/v1/public/orders/preview', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          cache: 'no-store',
+          body: JSON.stringify({
+            promoCode: sanitizeText(targetPromo, 32),
+            items: targetItems.slice(0, 25).map((i) => ({
+              productId: i.productId,
+              sku: i.sku,
+              variantLabel: i.variantLabel,
+              quantity: i.quantity,
+            })),
+          }),
+        });
+        const payload = (await res.json().catch(() => null)) as {
+          ok?: boolean;
+          preview?: ServerOrderPreview;
+        } | null;
+        if (!res.ok || !payload?.ok || !payload.preview) {
+          return null;
+        }
+        setServerPreview(payload.preview);
+        return payload.preview;
+      } catch {
+        return null;
+      } finally {
+        setPreviewLoading(false);
+      }
+    },
+    []
+  );
+
+  const syncServerPreview = React.useCallback(
+    () => fetchServerPreview(items, promoCode),
+    [fetchServerPreview, items, promoCode]
+  );
 
   const addItem = React.useCallback(
     async (
@@ -275,12 +354,31 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const clearCart = React.useCallback(async () => {
     setItems([]);
     setPromoCode('');
+    setServerPreview(null);
     writeLocalJson(GUEST_CART_KEY, []);
   }, []);
 
   const applyPromo = React.useCallback(
-    (rawCode: string) => {
+    async (rawCode: string): Promise<boolean> => {
       const normalized = rawCode.trim().toUpperCase();
+      if (!normalized) {
+        toast.error(dict.cart.promoInvalid);
+        return false;
+      }
+
+      if (items.length > 0) {
+        const preview = await fetchServerPreview(items, normalized);
+        if (preview) {
+          if (preview.appliedPromo) {
+            setPromoCode(preview.appliedPromo);
+            toast.success(dict.cart.promoApplied);
+            return true;
+          }
+          toast.error(dict.cart.promoInvalid);
+          return false;
+        }
+      }
+
       if (ACCEPTED_PROMO_CODES.has(normalized)) {
         setPromoCode(normalized);
         toast.success(dict.cart.promoApplied);
@@ -289,11 +387,12 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       toast.error(dict.cart.promoInvalid);
       return false;
     },
-    [dict.cart.promoApplied, dict.cart.promoInvalid]
+    [items, fetchServerPreview, dict.cart.promoApplied, dict.cart.promoInvalid]
   );
 
   const removePromo = React.useCallback(() => {
     setPromoCode('');
+    setServerPreview(null);
   }, []);
 
   const toggleWishlist = React.useCallback(
@@ -347,7 +446,9 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       shippingCity: string;
       note?: string;
       paymentMethod: 'cod' | 'bank_transfer';
+      idempotencyKey?: string;
     }): Promise<CustomerOrder> => {
+      const cleanIdempotencyKey = input.idempotencyKey?.trim().slice(0, 128);
       const requestPayload = {
         customerName: sanitizeText(input.customerName, 120),
         customerEmail: sanitizeText(input.customerEmail, 160),
@@ -358,6 +459,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         paymentMethod: input.paymentMethod,
         promoCode: sanitizeText(promoCode, 32),
         userId: uid ?? 'guest',
+        ...(cleanIdempotencyKey ? { idempotencyKey: cleanIdempotencyKey } : {}),
         items: items.slice(0, 25).map((i) => ({
           productId: i.productId,
           sku: i.sku,
@@ -366,9 +468,16 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         })),
       };
 
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+      if (cleanIdempotencyKey) {
+        headers['Idempotency-Key'] = cleanIdempotencyKey;
+      }
+
       const res = await fetch('/api/v1/public/orders', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify(requestPayload),
         cache: 'no-store',
       });
@@ -463,12 +572,14 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       discountAmount,
       total,
       totalCount,
+      previewLoading,
       addItem,
       updateQuantity,
       removeItem,
       clearCart,
       applyPromo,
       removePromo,
+      syncServerPreview,
       toggleWishlist,
       isWishlisted,
       placeOrder,
@@ -487,12 +598,14 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       discountAmount,
       total,
       totalCount,
+      previewLoading,
       addItem,
       updateQuantity,
       removeItem,
       clearCart,
       applyPromo,
       removePromo,
+      syncServerPreview,
       toggleWishlist,
       isWishlisted,
       placeOrder,

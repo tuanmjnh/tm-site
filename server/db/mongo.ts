@@ -2,28 +2,24 @@ import 'server-only';
 import mongoose from 'mongoose';
 import {
   createMongoConnectionManager,
+  redactMongoUriCredentials,
   type MongoConnectionManager,
 } from '@tuanmjnh/tm-mongo';
 import { redactSecrets } from '@tuanmjnh/tm-core';
 import { getServerEnv } from '@/lib/config/env';
 import { TmApiError } from '@/lib/api/errors';
 
-const TM_ADMIN_POOL_NAME = 'tm-site-tm-admin';
+export const TM_SITE_POOL_NAME = 'tm-site-mongo';
 
 function sanitizeMongoLogMessage(message: string): string {
-  // Strip credentials from any mongodb URI that could appear in driver error strings
-  const strippedUri = message.replace(
-    /mongodb(?:\+srv)?:\/\/[^@\s]+@/gi,
-    'mongodb://[REDACTED]@'
-  );
-  return String(redactSecrets(strippedUri));
+  return String(redactSecrets(redactMongoUriCredentials(message)));
 }
 
 const globalForMongo = globalThis as typeof globalThis & {
   __tmSiteMongoManager?: MongoConnectionManager<mongoose.Connection>;
 };
 
-function getMongoManager(): MongoConnectionManager<mongoose.Connection> {
+function getSiteMongoManager(): MongoConnectionManager<mongoose.Connection> {
   if (!globalForMongo.__tmSiteMongoManager) {
     globalForMongo.__tmSiteMongoManager = createMongoConnectionManager({
       createConnection: (uri, options) => mongoose.createConnection(uri, options),
@@ -42,15 +38,15 @@ function getMongoManager(): MongoConnectionManager<mongoose.Connection> {
 }
 
 /**
- * Returns the pooled Mongoose connection managed by `@tuanmjnh/tm-mongo`,
+ * Returns the pooled Site-owned Mongoose connection managed by `@tuanmjnh/tm-mongo`,
  * or `null` if `MONGODB_URI` is unset or MongoDB is unreachable.
  */
-export async function getTmAdminMongoConnection(): Promise<mongoose.Connection | null> {
+export async function getSiteMongoConnection(): Promise<mongoose.Connection | null> {
   const env = getServerEnv();
   if (!env.mongo) return null;
 
-  const manager = getMongoManager();
-  return manager.get(env.mongo.uri, env.mongo.dbName, TM_ADMIN_POOL_NAME, {
+  const manager = getSiteMongoManager();
+  return manager.get(env.mongo.uri, env.mongo.dbName, TM_SITE_POOL_NAME, {
     maxPoolSize: env.mongo.maxPoolSize,
     serverSelectionTimeoutMS: env.mongo.serverSelectionTimeoutMS,
     socketTimeoutMS: 12_000,
@@ -60,28 +56,28 @@ export async function getTmAdminMongoConnection(): Promise<mongoose.Connection |
   });
 }
 
-type NativeDb = NonNullable<mongoose.Connection['db']>;
+export type SiteNativeDb = NonNullable<mongoose.Connection['db']>;
 
 /**
- * Returns the active MongoDB native `Db` handle for querying TM-Admin collections.
+ * Returns the active MongoDB native `Db` handle owned by TM-Site.
  * Throws a safe `TmApiError` without exposing raw connection strings if unavailable.
  */
-export async function getTmAdminDb(requestId = 'mongo'): Promise<NativeDb> {
+export async function getSiteMongoDb(requestId = 'mongo'): Promise<SiteNativeDb> {
   const env = getServerEnv();
   if (!env.mongo) {
     throw new TmApiError(
       'UNCONFIGURED',
-      'Kết nối cơ sở dữ liệu TM-Admin (MONGODB_URI) chưa được cấu hình.',
+      'Kết nối cơ sở dữ liệu (MONGODB_URI) chưa được cấu hình.',
       503,
       requestId
     );
   }
 
-  const conn = await getTmAdminMongoConnection();
+  const conn = await getSiteMongoConnection();
   if (!conn || conn.readyState !== 1 || !conn.db) {
     throw new TmApiError(
       'UPSTREAM_UNAVAILABLE',
-      'Không thể kết nối tới cơ sở dữ liệu TM-Admin MongoDB.',
+      'Không thể kết nối tới cơ sở dữ liệu MongoDB.',
       503,
       requestId
     );
@@ -90,7 +86,7 @@ export async function getTmAdminDb(requestId = 'mongo'): Promise<NativeDb> {
   return conn.db;
 }
 
-export async function pingTmAdminMongo(): Promise<{
+export async function pingSiteMongo(): Promise<{
   configured: boolean;
   connected: boolean;
   dbName?: string;
@@ -103,7 +99,7 @@ export async function pingTmAdminMongo(): Promise<{
 
   const startedAt = Date.now();
   try {
-    const conn = await getTmAdminMongoConnection();
+    const conn = await getSiteMongoConnection();
     if (!conn || conn.readyState !== 1 || !conn.db) {
       return {
         configured: true,
@@ -127,7 +123,13 @@ export async function pingTmAdminMongo(): Promise<{
   }
 }
 
-export async function closeTmAdminMongo(): Promise<void> {
+export async function closeSiteMongo(): Promise<void> {
   if (!globalForMongo.__tmSiteMongoManager) return;
-  await globalForMongo.__tmSiteMongoManager.close(TM_ADMIN_POOL_NAME);
+  await globalForMongo.__tmSiteMongoManager.close(TM_SITE_POOL_NAME);
 }
+
+// Backward-compatible aliases retained for smooth transition
+export const getTmAdminMongoConnection = getSiteMongoConnection;
+export const getTmAdminDb = getSiteMongoDb;
+export const pingTmAdminMongo = pingSiteMongo;
+export const closeTmAdminMongo = closeSiteMongo;

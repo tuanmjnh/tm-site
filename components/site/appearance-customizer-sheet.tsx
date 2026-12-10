@@ -117,7 +117,7 @@ export function AppearanceCustomizerSheet({
             size="icon-sm"
             aria-label={dict.header.openCustomizer}
             title={dict.header.openCustomizer}
-            className="text-text-secondary hover:text-foreground"
+            className="size-8 text-text-secondary hover:text-foreground"
           >
             <Palette className="size-4" aria-hidden="true" />
           </Button>

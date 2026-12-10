@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import Image from 'next/image';
 import type { PublicBootstrapDTO, PublicNavigationDTO } from '@/lib/api/schemas';
 import { SiteContainer } from '@/components/site/site-container';
 import { Separator } from '@/components/ui/separator';
@@ -19,6 +20,7 @@ export function SiteFooter({
   const year = new Date().getFullYear();
   const { locale } = useLocale();
   const { user, syncAppearancePreferences } = useFirebaseAuth();
+  const logoSrc = bootstrap.brand.logoUrl || '/tenants/default/logo.svg';
 
   return (
     <footer className="mt-16 border-t border-border bg-elevated pb-16 md:pb-0">
@@ -28,9 +30,17 @@ export function SiteFooter({
           <div className="space-y-4 lg:col-span-4">
             <Link
               href="/"
-              className="inline-block text-base font-semibold tracking-tight text-foreground"
+              className="inline-flex items-center gap-2.5 text-base font-semibold tracking-tight text-foreground transition-opacity hover:opacity-90"
             >
-              {bootstrap.brand.name}
+              <Image
+                src={logoSrc}
+                alt={bootstrap.brand.name}
+                width={28}
+                height={28}
+                referrerPolicy="no-referrer"
+                className="size-7 rounded-[7px] object-contain shrink-0 ring-1 ring-border/80"
+              />
+              <span>{bootstrap.brand.name}</span>
             </Link>
             <p className="max-w-sm text-sm leading-relaxed text-text-secondary">
               {bootstrap.brand.description}
@@ -84,16 +94,52 @@ export function SiteFooter({
                   {col.title}
                 </h3>
                 <ul className="space-y-2.5">
-                  {col.links.map((link) => (
-                    <li key={link.href}>
-                      <Link
-                        href={link.href}
-                        className="text-sm text-text-secondary transition-colors hover:text-foreground"
+                  {col.links.map((link) => {
+                    const isExternal =
+                      link.linkType === 'external' || link.openInNewTab;
+                    return (
+                      <li
+                        key={link.id ?? `${link.href}-${link.label}`}
+                        className="space-y-1.5"
                       >
-                        {link.label}
-                      </Link>
-                    </li>
-                  ))}
+                        <Link
+                          href={link.href}
+                          target={isExternal ? '_blank' : undefined}
+                          rel={isExternal ? 'noopener noreferrer' : undefined}
+                          className="text-sm text-text-secondary transition-colors hover:text-foreground"
+                        >
+                          {link.label}
+                        </Link>
+                        {link.children && link.children.length > 0 && (
+                          <ul className="space-y-1 border-l border-border pl-2.5">
+                            {link.children.slice(0, 4).map((child) => {
+                              const childExt =
+                                child.linkType === 'external' ||
+                                child.openInNewTab;
+                              return (
+                                <li
+                                  key={child.id ?? `${child.href}-${child.label}`}
+                                >
+                                  <Link
+                                    href={child.href}
+                                    target={childExt ? '_blank' : undefined}
+                                    rel={
+                                      childExt
+                                        ? 'noopener noreferrer'
+                                        : undefined
+                                    }
+                                    className="text-xs text-text-muted transition-colors hover:text-foreground"
+                                  >
+                                    {child.label}
+                                  </Link>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        )}
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             ))}

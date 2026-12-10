@@ -8,6 +8,7 @@ import { SiteContainer } from '@/components/site/site-container';
 import { Breadcrumbs } from '@/components/site/breadcrumbs';
 import { PageHeading } from '@/components/site/page-heading';
 import { ContactForm } from '@/components/sections/contact-form';
+import { CompanyLocations } from '@/components/site/company-locations';
 
 export const dynamic = 'force-dynamic';
 
@@ -142,6 +143,13 @@ export default async function ContactPage({
           </div>
         </aside>
       </div>
+
+      {bootstrap.contact.locations.length > 0 && (
+        <CompanyLocations
+          locations={bootstrap.contact.locations}
+          className="border-t border-border pt-10"
+        />
+      )}
     </SiteContainer>
   );
 }

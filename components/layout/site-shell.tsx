@@ -28,6 +28,7 @@ export function SiteShell({
       <AnnouncementBar announcement={bootstrap.announcement} />
       <SiteHeader
         brandName={bootstrap.brand.name}
+        brandLogoUrl={bootstrap.brand.logoUrl}
         primaryLinks={navigation.primary}
         searchEnabled={bootstrap.features.searchEnabled}
       />

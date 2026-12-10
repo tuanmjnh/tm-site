@@ -64,11 +64,9 @@ export function ProductCard({
   }
 
   return (
-    <motion.article
-      whileHover={{ y: -4 }}
-      transition={SPRING_SNAPPY}
+    <article
       className={cn(
-        'group relative tm-bento-surface flex h-full flex-col overflow-hidden transition-colors duration-150 hover:border-[var(--border-strong)]',
+        'group relative tm-bento-surface flex h-full flex-col overflow-hidden transition-colors duration-200 hover:border-primary/45',
         className
       )}
     >
@@ -103,6 +101,7 @@ export function ProductCard({
         <div className={cn(compact ? 'p-3 pb-0' : 'p-4 pb-0')}>
           <ResponsiveImage
             media={product.thumbnail}
+            preset="card"
             aspectClass="aspect-[4/3]"
             caption={product.sku}
             className="group-hover:[&_img]:scale-[1.03]"
@@ -133,6 +132,12 @@ export function ProductCard({
               {product.name}
             </h3>
 
+            {product.matchedHint && (
+              <p className="truncate text-xs font-medium text-primary">
+                {product.matchedHint}
+              </p>
+            )}
+
             {!compact && product.shortDescription && (
               <p className="text-sm leading-relaxed text-text-secondary line-clamp-2">
                 {product.shortDescription}
@@ -160,6 +165,6 @@ export function ProductCard({
           </div>
         </div>
       </Link>
-    </motion.article>
+    </article>
   );
 }

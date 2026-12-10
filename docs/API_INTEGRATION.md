@@ -1,22 +1,26 @@
 # TM-Site — TM-Admin API Integration & BFF Guide
 
-> **Updated:** 2026-12-07 (Synced against `d:\Applications\tm-admin\app\api\v1\*` and `@tuanmjnh/tm-admin-contracts@0.2.0`)
+> **Updated:** 2026-12-08 (Synced against `tm-platform` published packages: `@tuanmjnh/tm-core@0.6.1`, `@tuanmjnh/tm-mongo@0.1.2`, `@tuanmjnh/tm-admin-contracts@0.2.1`, `@tuanmjnh/tm-data-contracts@0.1.1`)
 
 ## 1. Canonical Packages
 
-TM-Site consumes TM-Admin through shared versioned packages from `d:\Applications\tm-platform\packages`:
+TM-Site consumes shared TM-Admin MongoDB collections and/or TM-Admin HTTP APIs through versioned `@tuanmjnh/*` packages:
 
-- **`@tuanmjnh/tm-admin-contracts@0.2.0`** (`@tuanmjnh/tm-admin-contracts/public/v1` & `service/v1`):
+- **`@tuanmjnh/tm-data-contracts@0.1.1`** (`registry`, `navigation`, `catalog`, `config`, `content`, `commerce`):
+  - `COLLECTION_REGISTRY`, `getCollectionContract`, `DATA_CONTRACT_SCHEMA_VERSION`
+  - Document schemas (`ProductDocSchema`, `CategoryDocSchema`, `MenuGroupDocSchema`, `MenuItemDocSchema`, `SiteMenuDocSchema`, `OrderAdminDocSchema`, `OrderSiteCompatDocSchema`, `PromotionDocSchema`, `PostDocSchema`, `StaticPageDocSchema`, `ContentRedirectDocSchema`, `InquiryDocSchema`)
+  - Private field exclusion constants (`PRODUCT_PRIVATE_FIELDS`, `ORDER_PRIVATE_FIELDS`, `INQUIRY_PRIVATE_FIELDS`, `STATIC_PAGE_PRIVATE_FIELDS`)
+- **`@tuanmjnh/tm-mongo@0.1.2`**:
+  - `createMongoConnectionManager`, `redactMongoUriCredentials` for pooled server-only direct MongoDB access (`server/db/mongo.ts`)
+- **`@tuanmjnh/tm-admin-contracts@0.2.1`** (`@tuanmjnh/tm-admin-contracts/public/v1` & `service/v1`):
   - `createPublicAdminClient` — typed HTTP client for `/api/v1/public/*`
   - `createServiceAdminClient` — server-only HTTP client for `/api/v1/service/*` (`X-Service-Key`)
   - Zod v4 schemas (`PublicBootstrapResponseSchema`, `PublicBrandingResponseSchema`, `PublicPushConfigResponseSchema`, `PublicProductsResponseSchema`, `PublicPagesResponseSchema`, `PublicPostsResponseSchema`, `PublicRedirectListResponseSchema`, `PublicRedirectLookupResponseSchema`, `PublicCreateInquiryRequestSchema`, `PublicCreateInquiryResponseSchema`, `ServiceSummaryResponseSchema`, `ServiceCatalogResponseSchema`, `ServiceOrdersResponseSchema`)
   - Tree & path helpers (`buildPublicMenuTree`, `buildPublicCategoryTree`, `buildLocalizedPath`)
   - Privacy guard (`FORBIDDEN_PUBLIC_FIELDS`, `assertNoPrivatePublicFields`)
-- **`@tuanmjnh/tm-core@0.6.0`**:
+- **`@tuanmjnh/tm-core@0.6.1`**:
   - `formatCurrencyAmount`, `formatDate`, `formatSeoTitle`, `resolveLocalized`
   - `sanitizePublicHref`, `sanitizeSvg`, `normalizeRedirectFromPath`, `clampPagination`, `removeVietnameseAccents`, `redactSecrets`
-- **Recommended addition (`@tuanmjnh/tm-auth@0.1.0`) & optional (`@tuanmjnh/tm-types@0.2.0`, `@tuanmjnh/tm-validators@0.3.0`)**:
-  - See [SHARED_PACKAGES_GUIDE.md](./SHARED_PACKAGES_GUIDE.md) for the complete package audit.
 
 ---
 
@@ -71,20 +75,20 @@ Specified in detail in [GOOGLE_AUTH_AND_ADMIN_GOVERNANCE.md](./GOOGLE_AUTH_AND_A
 
 ## 3. TM-Site BFF Endpoints (Current)
 
-- `GET /api/v1/public/bootstrap`
+- `GET /api/v1/public/bootstrap` (includes full nested menus from `site_menus` and `menugroups`+`menuitems`)
 - `GET /api/v1/public/products`
 - `GET /api/v1/public/products/[slug]`
 - `GET /api/v1/public/categories`
 - `GET /api/v1/public/search` (rate-limited, `no-store`)
 - `GET /api/v1/public/content/[slug]`
 - `GET /api/v1/public/redirects` (lookup by `?path=` or full list)
+- `POST /api/v1/public/orders/preview` (authoritative server-side pricing & MongoDB `promotions` evaluation, `no-store`)
+- `POST /api/v1/public/orders` (authoritative order creation with `Idempotency-Key` / `idempotencyKey` deduplication & converged `OrderAdminDocSchema` + `OrderSiteCompatDocSchema` persistence, `no-store`)
+- `GET /api/v1/public/orders/lookup` (masked guest order lookup requiring exact order code + phone match, `no-store`)
 - `POST /api/v1/public/inquiries` (Zod-validated, same-origin verified, rate-limited, returns `ticketCode`)
 - `POST /api/v1/public/contact` (compatibility alias forwarding to inquiry flow)
 - `POST /api/v1/revalidate` (authenticated webhook cache invalidation using `TM_ADMIN_REVALIDATE_SECRET`)
 - `GET /api/v1/health`
-
-**Recommended BFF Additions (Zero New Admin Dependencies Required):**
-- `GET /api/v1/public/orders/lookup` — BFF proxy to `TM-Admin` `GET /api/v1/public/orders/lookup?code=&phone=` for guest order tracking without requiring login.
 
 ---
 
@@ -92,10 +96,11 @@ Specified in detail in [GOOGLE_AUTH_AND_ADMIN_GOVERNANCE.md](./GOOGLE_AUTH_AND_A
 
 Set in `.env.local` or deployment secrets (never prefix secrets with `NEXT_PUBLIC_`):
 
+- `MONGODB_URI` (and optional `MONGODB_DB` / `MONGODB_DB_NAME`): Direct shared TM-Admin MongoDB connection string (activates `mongo` dataSourceMode).
 - `APP_URL`: Canonical public URL of TM-Site (also add to `TM-Admin`'s `TM_SITE_ALLOWED_ORIGINS` for CORS/origin allowlisting).
-- `TM_ADMIN_API_URL`: Base origin of your TM-Admin deployment (activates `live` dataSourceMode automatically).
+- `TM_ADMIN_API_URL`: Optional HTTP origin of TM-Admin (used when `MONGODB_URI` is not set).
 - `TM_ADMIN_SERVICE_KEY` (and optional `TM_ADMIN_API_TOKEN`): Server-only credentials for `/api/v1/service/*` and authenticated BFF calls.
 - `TM_ADMIN_MEDIA_HOSTS`: Comma-separated approved image hostnames for `next/image`.
 - `TM_SITE_DEFAULT_LOCALE`: `vi` or `en`.
 - `TM_ADMIN_REVALIDATE_SECRET`: Shared webhook secret for tag invalidation on publish/update.
-- `TM_SITE_SESSION_SECRET` *(Phase 4)*: Secret (`>= 32` chars) for signing/verifying `tm_site_session` cookies via `@tuanmjnh/tm-auth`.
+- In `NODE_ENV=production`, TM-Site never silently falls back to fixture data; missing configuration resolves to `unconfigured`.

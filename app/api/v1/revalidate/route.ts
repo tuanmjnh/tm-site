@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { revalidateTag } from 'next/cache';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
+import { invalidateServerTtlCache } from '@/lib/cache/server-memory-cache';
 import { getServerEnv } from '@/lib/config/env';
 
 const RevalidateBodySchema = z.object({
@@ -80,6 +81,7 @@ export async function POST(req: NextRequest) {
   for (const tag of parsed.data.tags) {
     revalidateTag(tag);
   }
+  invalidateServerTtlCache();
 
   return NextResponse.json(
     { ok: true, revalidated: parsed.data.tags, requestId },

@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { motion } from 'motion/react';
 import { ArrowUpRight } from 'lucide-react';
 import type { PublicContentSummaryDTO } from '@/lib/api/schemas';
 import { formatDate } from '@/lib/i18n/formatters';
@@ -11,18 +10,13 @@ import {
   getFormatLabel,
 } from '@/components/content/multi-format-article-view';
 import { useLocale } from '@/components/i18n/locale-provider';
-import { SPRING_SNAPPY } from '@/components/motion/motion-primitives';
 
 export function ContentCard({ article }: { article: PublicContentSummaryDTO }) {
   const { locale, dict } = useLocale();
   const published = formatDate(article.publishedAt, locale);
 
   return (
-    <motion.article
-      whileHover={{ y: -4 }}
-      transition={SPRING_SNAPPY}
-      className="group tm-bento-surface flex h-full flex-col overflow-hidden transition-colors duration-150 hover:border-[var(--border-strong)]"
-    >
+    <article className="group tm-bento-surface flex h-full flex-col overflow-hidden transition-colors duration-200 hover:border-primary/45">
       <Link href={article.canonicalPath} className="flex h-full flex-col">
         <div className="p-4 pb-0">
           <ResponsiveImage
@@ -33,6 +27,7 @@ export function ContentCard({ article }: { article: PublicContentSummaryDTO }) {
                 accentTone: 'slate',
               }
             }
+            preset="card"
             aspectClass="aspect-[16/10]"
             className="group-hover:[&_img]:scale-[1.03]"
           />
@@ -72,12 +67,12 @@ export function ContentCard({ article }: { article: PublicContentSummaryDTO }) {
             </p>
           </div>
 
-          <span className="inline-flex items-center gap-1 text-xs font-medium text-foreground group-hover:text-primary">
+          <span className="inline-flex items-center gap-1 text-xs font-medium text-foreground transition-colors duration-200 group-hover:text-primary">
             <span>{dict.common.learnMore}</span>
-            <ArrowUpRight className="size-3.5 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" aria-hidden="true" />
+            <ArrowUpRight className="size-3.5" aria-hidden="true" />
           </span>
         </div>
       </Link>
-    </motion.article>
+    </article>
   );
 }

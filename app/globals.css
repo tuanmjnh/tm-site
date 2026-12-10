@@ -336,19 +336,27 @@
   }
 }
 
-.tm-glass {
-  background-color: var(--surface-glass);
-  backdrop-filter: blur(var(--glass-blur));
-  -webkit-backdrop-filter: blur(var(--glass-blur));
-  border-color: var(--border-hairline);
-}
+@layer components {
+  .tm-glass {
+    background-color: var(--surface-glass);
+    backdrop-filter: blur(var(--glass-blur));
+    -webkit-backdrop-filter: blur(var(--glass-blur));
+    border-color: var(--border-hairline);
+  }
 
-.tm-bento-surface {
-  background-color: var(--surface-card);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-card);
-}
+  .tm-bento-surface {
+    background-color: var(--surface-card);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-card);
+    transition: border-color 200ms ease;
+  }
 
-.tm-tabular {
-  font-variant-numeric: tabular-nums;
+  .tm-bento-surface:hover {
+    border-color: var(--border-strong);
+    border-color: color-mix(in srgb, var(--accent-primary) 38%, var(--border-hairline));
+  }
+
+  .tm-tabular {
+    font-variant-numeric: tabular-nums;
+  }
 }

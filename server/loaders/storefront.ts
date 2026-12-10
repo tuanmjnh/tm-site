@@ -1,4 +1,5 @@
 import 'server-only';
+import { cache } from 'react';
 import {
   type PublicBootstrapResponse,
   type PublicBrandingResponse,
@@ -45,16 +46,22 @@ import type {
   PublicProductDetailDTO,
   PublicProductListResponseDTO,
   PublicSitemapEntryDTO,
+  SearchArticleCategoryDTO,
+  SearchQuickPageDTO,
+  UniversalSearchResultDTO,
 } from '@/lib/api/schemas';
 import {
   CACHE_TAGS,
   CACHE_TTL_SECONDS,
   buildPublicCacheOptions,
 } from '@/lib/cache/policy';
+import { withServerTtlCache } from '@/lib/cache/server-memory-cache';
+import { resolvePublicTenantBranding } from '@/lib/branding/tenant-assets';
 import { getServerEnv, type DataSourceMode } from '@/lib/config/env';
 import {
   createPublicOrderInMongo,
   listRedirectsFromMongo,
+  loadAllSitemapRecordsFromMongo,
   loadBootstrapFromMongo,
   loadBrandingFromMongo,
   loadCompanyShowcaseFromMongo,
@@ -64,10 +71,12 @@ import {
   loadProductFacetsFromMongo,
   loadProductsFromMongo,
   lookupRedirectInMongo,
+  previewPublicOrderInMongo,
   submitInquiryToMongo,
   type CompanyShowcaseData,
   type CreatePublicOrderInput,
   type CreatedPublicOrder,
+  type OrderPreviewResult,
 } from '@/server/db/tm-admin-repository';
 
 export interface LoaderResult<T> {
@@ -85,12 +94,64 @@ export interface ProductQueryParams {
   locale?: 'vi' | 'en';
 }
 
-export interface UniversalSearchResult {
-  query: string;
-  products: PublicProductCardDTO[];
-  articles: PublicContentSummaryDTO[];
-  categories: PublicCategoryDTO[];
+export type UniversalSearchResult = UniversalSearchResultDTO;
+
+function normalizeSearchText(input: string): string {
+  return removeVietnameseAccents(input).toLowerCase().trim();
 }
+
+function stripHtmlTags(html: string): string {
+  return html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function matchesSearchQuery(haystack: string, rawQuery: string): boolean {
+  const qNorm = normalizeSearchText(rawQuery);
+  if (!qNorm) return true;
+  const hayNorm = normalizeSearchText(haystack);
+  const tokens = qNorm.split(/\s+/).filter(Boolean);
+  return tokens.every((token) => hayNorm.includes(token));
+}
+
+const ARTICLE_FORMAT_META: Record<
+  ArticleFormat,
+  { vi: string; en: string; keywords: string }
+> = {
+  standard: {
+    vi: 'Phân tích chuyên sâu',
+    en: 'Editorial Essay',
+    keywords: 'phan tich chuyen sau bai viet tieu chuan tin tuc standard essay blog',
+  },
+  gallery: {
+    vi: 'Bộ sưu tập ảnh',
+    en: 'Photo Lookbook',
+    keywords: 'bo suu tap anh hinh anh thu vien gallery photo lookbook',
+  },
+  video: {
+    vi: 'Video kỹ thuật',
+    en: 'Technical Video',
+    keywords: 'video clip ky thuat phim quay review',
+  },
+  audio: {
+    vi: 'Âm thanh / Podcast',
+    en: 'Audio Briefing',
+    keywords: 'am thanh podcast audio radio trao doi',
+  },
+  guide: {
+    vi: 'Hướng dẫn từng bước',
+    en: 'Step-by-Step Guide',
+    keywords: 'huong dan tung buoc quy trinh lap dat su dung guide tutorial how to',
+  },
+  quote: {
+    vi: 'Góc nhìn thiết kế',
+    en: 'Design Perspective',
+    keywords: 'goc nhin thiet ke trich dan quan diem quote perspective',
+  },
+  link: {
+    vi: 'Tài liệu liên kết',
+    en: 'External Reference',
+    keywords: 'tai lieu lien ket tham chieu link reference resource',
+  },
+};
 
 function assertConfiguredOrFixture(): DataSourceMode {
   const env = getServerEnv();
@@ -105,52 +166,75 @@ function assertConfiguredOrFixture(): DataSourceMode {
   return env.dataSourceMode;
 }
 
-async function fetchRawBootstrap(
-  locale?: 'vi' | 'en'
-): Promise<{ raw: PublicBootstrapResponse; source: DataSourceMode }> {
-  const mode = assertConfiguredOrFixture();
-  const activeLocale = locale ?? getServerEnv().defaultLocale;
+const BOOTSTRAP_TTL_MS = 45_000;
+const CONTENT_TTL_MS = 20_000;
 
-  if (mode === 'mongo') {
-    const raw = await loadBootstrapFromMongo(activeLocale);
-    return { raw, source: 'mongo' };
+const fetchRawBootstrap = cache(
+  async (
+    locale?: 'vi' | 'en'
+  ): Promise<{ raw: PublicBootstrapResponse; source: DataSourceMode }> => {
+    const mode = assertConfiguredOrFixture();
+    const activeLocale = locale ?? getServerEnv().defaultLocale;
+
+    if (mode === 'mongo') {
+      const raw = await withServerTtlCache(
+        `mongo:bootstrap:${activeLocale}`,
+        BOOTSTRAP_TTL_MS,
+        () => loadBootstrapFromMongo(activeLocale)
+      );
+      return { raw, source: 'mongo' };
+    }
+
+    if (mode === 'fixture') {
+      return { raw: getFixtureBootstrapV1(activeLocale), source: 'fixture' };
+    }
+
+    const raw = await runContractCall(
+      buildPublicCacheOptions(CACHE_TTL_SECONDS.bootstrap, [
+        CACHE_TAGS.bootstrap,
+      ]),
+      (client) => client.getBootstrap({ locale: activeLocale })
+    );
+    return { raw, source: 'live' };
   }
+);
 
-  if (mode === 'fixture') {
-    return { raw: getFixtureBootstrapV1(activeLocale), source: 'fixture' };
-  }
-
-  const raw = await runContractCall(
-    buildPublicCacheOptions(CACHE_TTL_SECONDS.bootstrap, [CACHE_TAGS.bootstrap]),
-    (client) => client.getBootstrap({ locale: activeLocale })
-  );
-  return { raw, source: 'live' };
-}
-
-async function fetchRawBranding(
-  locale?: 'vi' | 'en'
-): Promise<PublicBrandingResponse | null> {
-  const mode = assertConfiguredOrFixture();
-  const activeLocale = locale ?? getServerEnv().defaultLocale;
-  if (mode === 'mongo') {
+const fetchRawBranding = cache(
+  async (locale?: 'vi' | 'en'): Promise<PublicBrandingResponse | null> => {
+    const mode = assertConfiguredOrFixture();
+    const activeLocale = locale ?? getServerEnv().defaultLocale;
+    if (mode === 'mongo') {
+      try {
+        return await withServerTtlCache(
+          `mongo:branding:${activeLocale}`,
+          BOOTSTRAP_TTL_MS,
+          () => loadBrandingFromMongo(activeLocale)
+        );
+      } catch {
+        return null;
+      }
+    }
+    if (mode === 'fixture') {
+      return getFixtureBrandingV1(activeLocale);
+    }
     try {
-      return await loadBrandingFromMongo(activeLocale);
+      return await runContractCall(
+        buildPublicCacheOptions(CACHE_TTL_SECONDS.bootstrap, [
+          CACHE_TAGS.bootstrap,
+        ]),
+        (client) => client.getBranding()
+      );
     } catch {
       return null;
     }
   }
-  if (mode === 'fixture') {
-    return getFixtureBrandingV1(activeLocale);
-  }
-  try {
-    return await runContractCall(
-      buildPublicCacheOptions(CACHE_TTL_SECONDS.bootstrap, [CACHE_TAGS.bootstrap]),
-      (client) => client.getBranding()
-    );
-  } catch {
-    return null;
-  }
-}
+);
+
+const fetchMongoProductFacets = cache(async () =>
+  withServerTtlCache('mongo:product-facets', CONTENT_TTL_MS, () =>
+    loadProductFacetsFromMongo()
+  )
+);
 
 async function fetchRawProducts(options: {
   locale?: 'vi' | 'en';
@@ -162,12 +246,19 @@ async function fetchRawProducts(options: {
   const activeLocale = options.locale ?? getServerEnv().defaultLocale;
 
   if (mode === 'mongo') {
-    const raw = await loadProductsFromMongo({
-      locale: activeLocale,
-      categoryId: options.categoryId,
-      page: options.page ?? 1,
-      limit: options.limit ?? 50,
-    });
+    const page = options.page ?? 1;
+    const limit = options.limit ?? 50;
+    const raw = await withServerTtlCache(
+      `mongo:products:${activeLocale}:${options.categoryId ?? 'all'}:${page}:${limit}`,
+      CONTENT_TTL_MS,
+      () =>
+        loadProductsFromMongo({
+          locale: activeLocale,
+          categoryId: options.categoryId,
+          page,
+          limit,
+        })
+    );
     return { raw, source: 'mongo' };
   }
 
@@ -209,12 +300,19 @@ async function fetchRawPosts(options: {
   const activeLocale = options.locale ?? getServerEnv().defaultLocale;
 
   if (mode === 'mongo') {
-    const raw = await loadPostsFromMongo({
-      locale: activeLocale,
-      slug: options.slug,
-      page: options.page ?? 1,
-      limit: options.limit ?? 20,
-    });
+    const page = options.page ?? 1;
+    const limit = options.limit ?? 20;
+    const raw = await withServerTtlCache(
+      `mongo:posts:${activeLocale}:${options.slug ?? 'all'}:${page}:${limit}`,
+      CONTENT_TTL_MS,
+      () =>
+        loadPostsFromMongo({
+          locale: activeLocale,
+          slug: options.slug,
+          page,
+          limit,
+        })
+    );
     return { raw, source: 'mongo' };
   }
 
@@ -250,10 +348,15 @@ async function fetchRawPages(options: {
   const activeLocale = options.locale ?? getServerEnv().defaultLocale;
 
   if (mode === 'mongo') {
-    const raw = await loadPagesFromMongo({
-      locale: activeLocale,
-      slug: options.slug,
-    });
+    const raw = await withServerTtlCache(
+      `mongo:pages:${activeLocale}:${options.slug ?? 'all'}`,
+      BOOTSTRAP_TTL_MS,
+      () =>
+        loadPagesFromMongo({
+          locale: activeLocale,
+          slug: options.slug,
+        })
+    );
     return { raw, source: 'mongo' };
   }
 
@@ -339,38 +442,49 @@ function buildRolledUpCategoryCounts(
   return rolled;
 }
 
-export async function loadCompanyShowcase(
-  locale?: 'vi' | 'en'
-): Promise<LoaderResult<CompanyShowcaseData | null>> {
-  const mode = assertConfiguredOrFixture();
-  const activeLocale = locale ?? getServerEnv().defaultLocale;
-  if (mode === 'mongo') {
-    try {
-      const data = await loadCompanyShowcaseFromMongo(activeLocale);
-      return { data, source: 'mongo' };
-    } catch {
-      return { data: null, source: 'mongo' };
+export const loadCompanyShowcase = cache(
+  async (
+    locale?: 'vi' | 'en'
+  ): Promise<LoaderResult<CompanyShowcaseData | null>> => {
+    const mode = assertConfiguredOrFixture();
+    const activeLocale = locale ?? getServerEnv().defaultLocale;
+    if (mode === 'mongo') {
+      try {
+        const data = await withServerTtlCache(
+          `mongo:showcase:${activeLocale}`,
+          BOOTSTRAP_TTL_MS,
+          () => loadCompanyShowcaseFromMongo(activeLocale)
+        );
+        return { data, source: 'mongo' };
+      } catch {
+        return { data: null, source: 'mongo' };
+      }
     }
+    return { data: null, source: mode };
   }
-  return { data: null, source: mode };
-}
+);
 
-export async function loadBootstrap(
-  locale?: 'vi' | 'en'
-): Promise<LoaderResult<PublicBootstrapDTO>> {
-  const activeLocale = locale ?? getServerEnv().defaultLocale;
-  const [{ raw, source }, branding, showcaseRes] = await Promise.all([
-    fetchRawBootstrap(activeLocale),
-    fetchRawBranding(activeLocale),
-    loadCompanyShowcase(activeLocale),
-  ]);
-  return {
-    data: adaptBootstrapResponse(raw, branding, {
-      openingHours: showcaseRes.data?.openingHours,
-    }),
-    source,
-  };
-}
+export const loadBootstrap = cache(
+  async (locale?: 'vi' | 'en'): Promise<LoaderResult<PublicBootstrapDTO>> => {
+    const activeLocale = locale ?? getServerEnv().defaultLocale;
+    const tenantBranding = resolvePublicTenantBranding(
+      getServerEnv().mongo?.tenantCode
+    );
+    const [{ raw, source }, branding, showcaseRes] = await Promise.all([
+      fetchRawBootstrap(activeLocale),
+      fetchRawBranding(activeLocale),
+      loadCompanyShowcase(activeLocale),
+    ]);
+    return {
+      data: adaptBootstrapResponse(raw, branding, {
+        openingHours: showcaseRes.data?.openingHours,
+        defaultLogoUrl: tenantBranding.assets.logo,
+        locations: showcaseRes.data?.locations,
+      }),
+      source,
+    };
+  }
+);
 
 export async function loadRawBootstrapContract(
   locale?: 'vi' | 'en'
@@ -379,12 +493,12 @@ export async function loadRawBootstrapContract(
   return { data: raw, source };
 }
 
-export async function loadNavigation(
-  locale?: 'vi' | 'en'
-): Promise<LoaderResult<PublicNavigationDTO>> {
-  const { raw, source } = await fetchRawBootstrap(locale);
-  return { data: adaptNavigationFromBootstrap(raw), source };
-}
+export const loadNavigation = cache(
+  async (locale?: 'vi' | 'en'): Promise<LoaderResult<PublicNavigationDTO>> => {
+    const { raw, source } = await fetchRawBootstrap(locale);
+    return { data: adaptNavigationFromBootstrap(raw), source };
+  }
+);
 
 export async function loadHome(
   locale?: 'vi' | 'en'
@@ -405,7 +519,7 @@ export async function loadHome(
     fetchRawBranding(activeLocale),
     fetchRawProducts({ locale: activeLocale, page: 1, limit: 24 }),
     fetchRawPosts({ locale: activeLocale, page: 1, limit: 4 }),
-    mode === 'mongo' ? loadProductFacetsFromMongo() : Promise.resolve(null),
+    mode === 'mongo' ? fetchMongoProductFacets() : Promise.resolve(null),
     loadCompanyShowcase(activeLocale),
   ]);
 
@@ -458,8 +572,7 @@ export async function loadHome(
       ? 'Explore verified products synchronized directly from TM-Admin with transparent pricing, QR traceability, and nationwide delivery.'
       : 'Khám phá danh mục sản phẩm chính hãng đồng bộ trực tiếp từ TM-Admin với giá bán minh bạch, định danh QR và giao hàng toàn quốc.');
 
-  const heroVisualUrl =
-    (isLiveBrand && showcase?.bannerUrl) || '/images/hero-studio-lighting.jpg';
+  const heroVisualUrl = isLiveBrand ? showcase?.bannerUrl : undefined;
 
   const highlights = isLiveBrand
     ? [
@@ -581,8 +694,8 @@ export async function loadHome(
           href: '/products',
         },
         secondaryAction: {
-          label: isEn ? 'Scan product QR' : 'Quét mã QR',
-          href: '/scan',
+          label: isEn ? 'Contact consultation' : 'Liên hệ tư vấn',
+          href: '/contact',
         },
         visual: {
           url: heroVisualUrl,
@@ -633,7 +746,7 @@ export async function loadProducts(
       ? collectDescendantCategoryIds(productCategories, matchedCategory.id)
       : undefined;
 
-    const [productsRaw, mongoFacets] = await Promise.all([
+    const fetchProductsList = () =>
       loadProductsFromMongo({
         locale: activeLocale,
         categoryIds: matchedCategoryIds,
@@ -642,8 +755,17 @@ export async function loadProducts(
         sort: appliedSort,
         page: clamped.page,
         limit: clamped.limit,
-      }),
-      loadProductFacetsFromMongo(),
+      });
+
+    const [productsRaw, mongoFacets] = await Promise.all([
+      params.q
+        ? fetchProductsList()
+        : withServerTtlCache(
+            `mongo:catalog:${activeLocale}:${matchedCategory?.id ?? 'all'}:${params.availability ?? 'all'}:${appliedSort}:${clamped.page}:${clamped.limit}`,
+            CONTENT_TTL_MS,
+            fetchProductsList
+          ),
+      fetchMongoProductFacets(),
     ]);
 
     const rolledCounts = buildRolledUpCategoryCounts(
@@ -651,7 +773,7 @@ export async function loadProducts(
       mongoFacets.byCategoryId
     );
     const pagedItems = productsRaw.items.map((item) =>
-      adaptProductToCard(item, categoriesById, currency)
+      adaptProductToCard(item, categoriesById, currency, params.q)
     );
     const total = productsRaw.total;
     const totalPages = total === 0 ? 0 : Math.ceil(total / clamped.limit);
@@ -725,43 +847,63 @@ export async function loadProducts(
     limit: 50,
   });
 
-  const allCards = productsRaw.items.map((item) =>
-    adaptProductToCard(item, categoriesById, currency)
-  );
+  const allRawWithCards = productsRaw.items.map((rawItem) => ({
+    raw: rawItem,
+    card: adaptProductToCard(rawItem, categoriesById, currency, params.q),
+  }));
+  const allCards = allRawWithCards.map((entry) => entry.card);
 
-  const queryNorm = params.q
-    ? removeVietnameseAccents(params.q).toLowerCase().trim()
-    : '';
+  const queryText = params.q?.trim() ?? '';
 
-  let filtered = allCards.filter((item) => {
-    if (
-      params.category &&
-      !matchedCategory &&
-      item.category.slug !== params.category
-    ) {
-      return false;
-    }
-    if (params.availability && item.availability !== params.availability) {
-      return false;
-    }
-    if (queryNorm) {
-      const haystack = removeVietnameseAccents(
-        [
+  let filtered = allRawWithCards
+    .filter(({ raw: rawItem, card: item }) => {
+      if (
+        params.category &&
+        !matchedCategory &&
+        item.category.slug !== params.category
+      ) {
+        return false;
+      }
+      if (params.availability && item.availability !== params.availability) {
+        return false;
+      }
+      if (queryText) {
+        const attrText = rawItem.attributes
+          .map((a) => `${a.g ?? ''} ${a.k} ${a.v}`)
+          .join(' ');
+        const optionText = rawItem.options
+          .map((o) => `${o.title} ${o.code} ${o.values.join(' ')}`)
+          .join(' ');
+        const variantText = rawItem.variants
+          .map(
+            (v) =>
+              `${v.sku} ${v.barcode} ${v.label} ${v.attributes
+                .map((va) => `${va.k} ${va.v}`)
+                .join(' ')}`
+          )
+          .join(' ');
+        const haystack = [
           item.name,
           item.sku ?? '',
           item.barcode ?? '',
           item.slug,
           item.shortDescription ?? '',
+          stripHtmlTags(rawItem.description ?? ''),
           item.category.name,
           item.highlightLabel ?? '',
-        ].join(' ')
-      ).toLowerCase();
-      if (!haystack.includes(queryNorm)) {
-        return false;
+          rawItem.tags.join(' '),
+          rawItem.seo.keywords.join(' '),
+          attrText,
+          optionText,
+          variantText,
+        ].join(' ');
+        if (!matchesSearchQuery(haystack, queryText)) {
+          return false;
+        }
       }
-    }
-    return true;
-  });
+      return true;
+    })
+    .map((entry) => entry.card);
 
   if (appliedSort === 'price_asc') {
     filtered = [...filtered].sort(
@@ -866,19 +1008,24 @@ export async function loadArticles(
   });
 
   const all = postsRes.raw.items.map(adaptPostToSummary);
-  const qNorm = options?.q
-    ? removeVietnameseAccents(options.q).toLowerCase().trim()
-    : '';
+  const q = options?.q?.trim() ?? '';
 
   const filtered = all.filter((item) => {
     if (options?.format && options.format !== 'all' && item.format !== options.format) {
       return false;
     }
-    if (qNorm) {
-      const hay = removeVietnameseAccents(
-        [item.title, item.excerpt, item.category, item.tags.join(' ')].join(' ')
-      ).toLowerCase();
-      if (!hay.includes(qNorm)) return false;
+    if (q) {
+      const formatMeta = ARTICLE_FORMAT_META[item.format];
+      const hay = [
+        item.title,
+        item.excerpt,
+        item.category,
+        item.tags.join(' '),
+        formatMeta?.vi ?? '',
+        formatMeta?.en ?? '',
+        formatMeta?.keywords ?? '',
+      ].join(' ');
+      if (!matchesSearchQuery(hay, q)) return false;
     }
     return true;
   });
@@ -891,29 +1038,345 @@ export async function loadUniversalSearch(
   locale?: 'vi' | 'en'
 ): Promise<LoaderResult<UniversalSearchResult>> {
   const activeLocale = locale ?? getServerEnv().defaultLocale;
+  const isEn = activeLocale === 'en';
   const q = rawQuery.trim();
-  const [productsRes, articlesRes, categoriesRes] = await Promise.all([
-    loadProducts({ q, page: 1, limit: 12 }, activeLocale),
-    loadArticles({ q }, activeLocale),
+  const hasQuery = q.length > 0;
+
+  const [
+    bootstrapRes,
+    showcaseRes,
+    productsRes,
+    allArticlesRes,
+    categoriesRes,
+    rawPagesRes,
+    rawBootstrapRes,
+  ] = await Promise.all([
+    loadBootstrap(activeLocale),
+    loadCompanyShowcase(activeLocale),
+    hasQuery
+      ? loadProducts({ q, page: 1, limit: 12 }, activeLocale)
+      : loadProducts({ page: 1, limit: 6 }, activeLocale),
+    loadArticles({}, activeLocale),
     loadCategories(activeLocale),
+    fetchRawPages({ locale: activeLocale }).catch(() => ({
+      raw: { items: [], total: 0 },
+      source: 'fixture' as const,
+    })),
+    fetchRawBootstrap(activeLocale),
   ]);
 
-  const qNorm = removeVietnameseAccents(q).toLowerCase();
-  const matchedCategories = qNorm
-    ? categoriesRes.data.filter((c) =>
-        removeVietnameseAccents(`${c.name} ${c.description ?? ''}`)
-          .toLowerCase()
-          .includes(qNorm)
-      )
-    : categoriesRes.data;
+  const bootstrap = bootstrapRes.data;
+  const showcase = showcaseRes.data;
+  const allArticles = allArticlesRes.data;
+
+  // 1. Matched articles (title, excerpt, category, tags, format keywords)
+  const matchedArticles = hasQuery
+    ? allArticles.filter((item) => {
+        const fmtMeta = ARTICLE_FORMAT_META[item.format];
+        const hay = [
+          item.title,
+          item.excerpt,
+          item.category,
+          item.tags.join(' '),
+          fmtMeta?.vi ?? '',
+          fmtMeta?.en ?? '',
+          fmtMeta?.keywords ?? '',
+        ].join(' ');
+        return matchesSearchQuery(hay, q);
+      })
+    : allArticles.slice(0, 4);
+
+  // 2. Matched product categories (also match broad keywords like "danh muc", "san pham")
+  const matchedCategories = hasQuery
+    ? categoriesRes.data.filter((c) => {
+        const hay = [
+          c.name,
+          c.slug,
+          c.description ?? '',
+          'danh muc san pham nhom hang catalog category products',
+        ].join(' ');
+        return matchesSearchQuery(hay, q);
+      })
+    : categoriesRes.data.slice(0, 8);
+
+  // 3. Article categories & article formats (loại tin & chuyên mục bài viết)
+  const formatCounts = new Map<ArticleFormat, number>();
+  const articleCatCounts = new Map<string, number>();
+  for (const article of allArticles) {
+    formatCounts.set(article.format, (formatCounts.get(article.format) ?? 0) + 1);
+    const catName = article.category?.trim();
+    if (catName) {
+      articleCatCounts.set(catName, (articleCatCounts.get(catName) ?? 0) + 1);
+    }
+  }
+
+  // Also include post categories declared in bootstrap (even if not yet in latest 50 posts)
+  for (const cat of rawBootstrapRes.raw.categories) {
+    if (cat.type === 'post' && cat.name.trim()) {
+      if (!articleCatCounts.has(cat.name.trim())) {
+        articleCatCounts.set(cat.name.trim(), 0);
+      }
+    }
+  }
+
+  const allArticleCategories: Array<{
+    item: SearchArticleCategoryDTO;
+    searchable: string;
+  }> = [];
+
+  // Add distinct article categories first
+  for (const [catName, count] of Array.from(articleCatCounts.entries()).sort(
+    (a, b) => b[1] - a[1] || a[0].localeCompare(b[0])
+  )) {
+    allArticleCategories.push({
+      item: {
+        id: `art-cat:${catName}`,
+        kind: 'category',
+        label: catName,
+        href: `/articles?category=${encodeURIComponent(catName)}`,
+        count,
+      },
+      searchable: `${catName} chuyen muc tin tuc bai viet loai tin news journal articles category topic`,
+    });
+  }
+
+  // Add article formats
+  const formatOrder: ArticleFormat[] = [
+    'standard',
+    'guide',
+    'gallery',
+    'video',
+    'audio',
+    'quote',
+    'link',
+  ];
+  for (const fmt of formatOrder) {
+    const count = formatCounts.get(fmt) ?? 0;
+    const meta = ARTICLE_FORMAT_META[fmt];
+    // For empty query (quick browse), only show formats that have articles
+    if (!hasQuery && count === 0) continue;
+    allArticleCategories.push({
+      item: {
+        id: `art-fmt:${fmt}`,
+        kind: 'format',
+        label: isEn ? meta.en : meta.vi,
+        href: `/articles?format=${fmt}`,
+        count,
+        format: fmt,
+      },
+      searchable: `${meta.vi} ${meta.en} ${meta.keywords} loai tin dinh dang bai viet tin tuc`,
+    });
+  }
+
+  const matchedArticleCategories = hasQuery
+    ? allArticleCategories
+        .filter((entry) => matchesSearchQuery(entry.searchable, q))
+        .map((entry) => entry.item)
+    : allArticleCategories.slice(0, 8).map((entry) => entry.item);
+
+  // 4. Pages: Contact, About, core storefront hubs, and dynamic CMS static pages
+  const builtInPages: Array<{
+    item: SearchQuickPageDTO;
+    searchable: string;
+    showInQuickAccess?: boolean;
+  }> = [
+    {
+      item: {
+        id: 'page:contact',
+        kind: 'contact',
+        title: isEn ? 'Contact & Showroom' : 'Liên hệ & Showroom',
+        subtitle: isEn
+          ? `${bootstrap.contact.address} · ${bootstrap.contact.hours}`
+          : `${bootstrap.contact.address} · ${bootstrap.contact.hours}`,
+        href: '/contact',
+        badge: isEn ? 'Contact' : 'Liên hệ',
+        meta: {
+          phone: bootstrap.contact.phone,
+          email: bootstrap.contact.email,
+          address: bootstrap.contact.address,
+          hours: bootstrap.contact.hours,
+        },
+      },
+      searchable: [
+        'lien he contact showroom dia chi address hotline so dien thoai phone email gio mo cua hours tu van bao gia ho tro support cua hang chi nhanh ban do google maps',
+        bootstrap.brand.name,
+        bootstrap.contact.phone,
+        bootstrap.contact.email,
+        bootstrap.contact.address,
+        bootstrap.contact.hours,
+        ...bootstrap.contact.locations.map(
+          (loc) => `${loc.label} ${loc.address} ${loc.phone ?? ''}`
+        ),
+      ].join(' '),
+      showInQuickAccess: true,
+    },
+    {
+      item: {
+        id: 'page:about',
+        kind: 'about',
+        title: isEn
+          ? `About ${bootstrap.brand.name}`
+          : `Giới thiệu ${bootstrap.brand.name}`,
+        subtitle:
+          showcase?.slogan ||
+          bootstrap.brand.tagline ||
+          bootstrap.brand.description,
+        href: '/about',
+        badge: isEn ? 'About' : 'Giới thiệu',
+      },
+      searchable: [
+        'gioi thieu about ve chung toi cong ty thuong hieu ho so doanh nghiep lich su showroom su menh tam nhin company profile brand story',
+        bootstrap.brand.name,
+        bootstrap.brand.legalName ?? '',
+        bootstrap.brand.tagline,
+        bootstrap.brand.description,
+        showcase?.slogan ?? '',
+      ].join(' '),
+      showInQuickAccess: true,
+    },
+    {
+      item: {
+        id: 'page:products',
+        kind: 'utility',
+        title: isEn ? 'All Products Catalog' : 'Danh mục sản phẩm',
+        subtitle: isEn
+          ? 'Browse all products, filter by category, availability, and price.'
+          : 'Xem toàn bộ sản phẩm, lọc theo danh mục, tình trạng kho và mức giá.',
+        href: '/products',
+        badge: isEn ? 'Catalog' : 'Sản phẩm',
+      },
+      searchable:
+        'san pham cua hang danh muc bang gia mua sam catalog products shop store',
+      showInQuickAccess: true,
+    },
+    {
+      item: {
+        id: 'page:articles',
+        kind: 'utility',
+        title: isEn ? 'Journal & News' : 'Tin tức & Bài viết',
+        subtitle: isEn
+          ? 'Browse essays, guides, photo galleries, videos, and studio briefings.'
+          : 'Khám phá bài phân tích, hướng dẫn, bộ sưu tập ảnh, video và các loại tin tức.',
+        href: '/articles',
+        badge: isEn ? 'Journal' : 'Tin tức',
+      },
+      searchable:
+        'tin tuc bai viet tap chi loai tin chuyen muc blog news journal articles guides',
+      showInQuickAccess: true,
+    },
+    {
+      item: {
+        id: 'page:orders',
+        kind: 'utility',
+        title: isEn ? 'Order Lookup & Tracking' : 'Tra cứu đơn hàng',
+        subtitle: isEn
+          ? 'Check live fulfillment and shipping status by order code and phone.'
+          : 'Kiểm tra trạng thái xử lý và giao nhận theo mã đơn hàng & số điện thoại.',
+        href: '/orders',
+        badge: isEn ? 'Orders' : 'Đơn hàng',
+      },
+      searchable:
+        'tra cuu don hang kiem tra don van chuyen giao hang order lookup tracking status shipping',
+      showInQuickAccess: true,
+    },
+    {
+      item: {
+        id: 'page:scan',
+        kind: 'utility',
+        title: isEn ? 'QR Code Lookup' : 'Quét mã QR sản phẩm',
+        subtitle: isEn
+          ? 'Scan product SKU labels, warranty QR codes, or promo vouchers.'
+          : 'Quét mã QR trên sản phẩm, tem bảo hành hoặc áp dụng mã ưu đãi.',
+        href: '/scan',
+        badge: 'QR',
+      },
+      searchable:
+        'quet ma qr barcode sku bao hanh voucher ma uu dai scan qr lookup',
+      showInQuickAccess: false,
+    },
+    {
+      item: {
+        id: 'page:cart',
+        kind: 'utility',
+        title: isEn ? 'Shopping Cart' : 'Giỏ hàng của bạn',
+        subtitle: isEn
+          ? 'Review selected items, promo codes, and proceed to checkout.'
+          : 'Xem các sản phẩm đã chọn, nhập mã ưu đãi và thanh toán.',
+        href: '/cart',
+        badge: isEn ? 'Cart' : 'Giỏ hàng',
+      },
+      searchable: 'gio hang thanh toan checkout cart mua hang',
+      showInQuickAccess: false,
+    },
+    {
+      item: {
+        id: 'page:account',
+        kind: 'utility',
+        title: isEn ? 'Customer Account' : 'Tài khoản khách hàng',
+        subtitle: isEn
+          ? 'Manage saved shipping address, order history, and wishlist.'
+          : 'Quản lý địa chỉ giao hàng, lịch sử đơn hàng và sản phẩm yêu thích.',
+        href: '/account',
+        badge: isEn ? 'Account' : 'Tài khoản',
+      },
+      searchable:
+        'tai khoan dang nhap google ho so yeu thich account login profile wishlist',
+      showInQuickAccess: false,
+    },
+  ];
+
+  // Dynamic CMS static pages (warranty, shipping policy, terms, FAQ, etc.)
+  const cmsStaticPages: Array<{
+    item: SearchQuickPageDTO;
+    searchable: string;
+    showInQuickAccess?: boolean;
+  }> = [];
+
+  for (const pg of rawPagesRes.raw.items) {
+    if (!pg.slug || pg.slug === 'gioi-thieu') continue;
+    const excerptText =
+      pg.seo?.description?.trim() || stripHtmlTags(pg.body ?? '').slice(0, 140);
+    cmsStaticPages.push({
+      item: {
+        id: `cms-page:${pg.id || pg.slug}`,
+        kind: 'page',
+        title: pg.title,
+        subtitle:
+          excerptText ||
+          (isEn ? 'Official information page' : 'Trang thông tin chính thức'),
+        href: `/content/${pg.slug}`,
+        badge: isEn ? 'Page' : 'Trang thông tin',
+      },
+      searchable: [
+        pg.title,
+        pg.slug,
+        pg.seo?.title ?? '',
+        pg.seo?.description ?? '',
+        stripHtmlTags(pg.body ?? '').slice(0, 800),
+        'chinh sach trang thong tin bao hanh doi tra van chuyen dieu khoan policy page',
+      ].join(' '),
+      showInQuickAccess: false,
+    });
+  }
+
+  const allPages = [...builtInPages, ...cmsStaticPages];
+  const matchedPages = hasQuery
+    ? allPages
+        .filter((entry) => matchesSearchQuery(entry.searchable, q))
+        .map((entry) => entry.item)
+    : allPages
+        .filter((entry) => entry.showInQuickAccess)
+        .map((entry) => entry.item);
 
   return {
     source: productsRes.source,
     data: {
       query: q,
-      products: productsRes.data.items,
-      articles: articlesRes.data,
+      products: hasQuery ? productsRes.data.items : [],
+      articles: matchedArticles,
       categories: matchedCategories,
+      articleCategories: matchedArticleCategories,
+      pages: matchedPages,
     },
   };
 }
@@ -928,9 +1391,10 @@ export async function loadProductBySlug(
   const currency = bootstrap.currency.baseCurrency || 'VND';
 
   if (source === 'mongo') {
-    const { product, related } = await loadProductBySlugFromMongo(
-      slug,
-      activeLocale
+    const { product, related, model3d } = await withServerTtlCache(
+      `mongo:product:${activeLocale}:${slug}`,
+      CONTENT_TTL_MS,
+      () => loadProductBySlugFromMongo(slug, activeLocale)
     );
     if (!product) return { data: null, source };
     return {
@@ -940,7 +1404,8 @@ export async function loadProductBySlug(
         related,
         categoriesById,
         currency,
-        activeLocale
+        activeLocale,
+        model3d
       ),
     };
   }
@@ -979,7 +1444,7 @@ export async function loadCategories(
     await Promise.all([
       fetchRawBootstrap(activeLocale),
       fetchRawProducts({ locale: activeLocale, page: 1, limit: 50 }),
-      mode === 'mongo' ? loadProductFacetsFromMongo() : Promise.resolve(null),
+      mode === 'mongo' ? fetchMongoProductFacets() : Promise.resolve(null),
     ]);
 
   const rolledCounts = mongoFacets
@@ -1006,7 +1471,7 @@ export async function loadCategoryBySlug(
   const mode = assertConfiguredOrFixture();
   const [{ raw: bootstrap, source }, mongoFacets] = await Promise.all([
     fetchRawBootstrap(activeLocale),
-    mode === 'mongo' ? loadProductFacetsFromMongo() : Promise.resolve(null),
+    mode === 'mongo' ? fetchMongoProductFacets() : Promise.resolve(null),
   ]);
 
   const productCategories = bootstrap.categories.filter(
@@ -1145,22 +1610,14 @@ export async function submitPublicInquiry(
   return { data, source: 'live' };
 }
 
-export async function createPublicOrder(
-  input: CreatePublicOrderInput,
-  requestId: string
-): Promise<LoaderResult<CreatedPublicOrder>> {
-  const mode = assertConfiguredOrFixture();
-
-  if (mode === 'mongo') {
-    const data = await createPublicOrderInMongo(input, requestId);
-    return { source: 'mongo', data };
-  }
-
-  // Authoritative fixture calculation for preview/demo mode
+function computeFixtureOrderPreview(
+  items: CreatePublicOrderInput['items'],
+  promoCode?: string
+): OrderPreviewResult {
   const fixtureCatalog = getFixtureProductsV1('vi').items;
-  const resolvedItems: CreatedPublicOrder['items'] = [];
+  const resolvedItems: OrderPreviewResult['items'] = [];
 
-  for (const line of input.items) {
+  for (const line of items) {
     const product = fixtureCatalog.find((p) => p.id === line.productId);
     if (!product) {
       throw new Error(`PRODUCT_NOT_FOUND:${line.productId}`);
@@ -1176,18 +1633,21 @@ export async function createPublicOrder(
     resolvedItems.push({
       productId: product.id,
       name: product.name,
+      productName: product.name,
       sku: matchedVariant?.sku ?? product.sku,
       variantLabel: matchedVariant?.label ?? line.variantLabel ?? '',
       quantity,
       unitPrice,
+      lineTotal: unitPrice * quantity,
     });
   }
 
-  const subtotal = resolvedItems.reduce(
-    (sum, item) => sum + item.unitPrice * item.quantity,
-    0
-  );
-  const normalizedPromo = (input.promoCode ?? '').trim().toUpperCase();
+  if (resolvedItems.length === 0) {
+    throw new Error('EMPTY_ORDER_ITEMS');
+  }
+
+  const subtotal = resolvedItems.reduce((sum, item) => sum + item.lineTotal, 0);
+  const normalizedPromo = (promoCode ?? '').trim().toUpperCase();
   const appliedPromo =
     normalizedPromo === 'TMSITE10' || normalizedPromo === 'TMSTUDIO10'
       ? normalizedPromo
@@ -1196,13 +1656,76 @@ export async function createPublicOrder(
   const shippingFee = subtotal - discountAmount >= 3_000_000 ? 0 : 45_000;
   const total = Math.max(0, subtotal - discountAmount + shippingFee);
   const itemCount = resolvedItems.reduce((sum, item) => sum + item.quantity, 0);
+
+  return {
+    subtotal,
+    discountAmount,
+    shippingFee,
+    total,
+    currency: 'VND',
+    appliedPromo,
+    promoSource: appliedPromo ? 'promotions' : 'none',
+    itemCount,
+    items: resolvedItems,
+  };
+}
+
+export async function previewPublicOrder(
+  items: CreatePublicOrderInput['items'],
+  promoCode: string | undefined,
+  requestId: string
+): Promise<LoaderResult<OrderPreviewResult>> {
+  const mode = assertConfiguredOrFixture();
+
+  if (mode === 'mongo') {
+    const data = await previewPublicOrderInMongo(items, promoCode, requestId);
+    return { source: 'mongo', data };
+  }
+
+  if (mode === 'fixture') {
+    return {
+      source: 'fixture',
+      data: computeFixtureOrderPreview(items, promoCode),
+    };
+  }
+
+  throw new TmApiError(
+    'UNCONFIGURED',
+    'Tính năng tính giá đơn hàng yêu cầu kết nối cơ sở dữ liệu TM-Admin (MONGODB_URI).',
+    503,
+    'unconfigured'
+  );
+}
+
+export async function createPublicOrder(
+  input: CreatePublicOrderInput,
+  requestId: string
+): Promise<LoaderResult<CreatedPublicOrder>> {
+  const mode = assertConfiguredOrFixture();
+
+  if (mode === 'mongo') {
+    const data = await createPublicOrderInMongo(input, requestId);
+    return { source: 'mongo', data };
+  }
+
+  if (mode !== 'fixture') {
+    throw new TmApiError(
+      'UNCONFIGURED',
+      'Tính năng tạo đơn hàng yêu cầu kết nối cơ sở dữ liệu TM-Admin (MONGODB_URI).',
+      503,
+      'unconfigured'
+    );
+  }
+
+  // Authoritative fixture calculation ONLY in explicit non-production fixture mode
+  const preview = computeFixtureOrderPreview(input.items, input.promoCode);
   const now = new Date();
   const orderCode = `TM-${now.getUTCFullYear().toString().slice(-2)}${String(
     now.getUTCMonth() + 1
   ).padStart(2, '0')}-${requestId.slice(0, 6).toUpperCase()}`;
 
   return {
-    source: mode,
+    source: 'fixture',
     data: {
       id: `ord_${orderCode}`,
       orderCode,
@@ -1215,15 +1738,22 @@ export async function createPublicOrder(
       shippingAddress: input.shippingAddress.trim().slice(0, 240),
       shippingCity: input.shippingCity.trim().slice(0, 80),
       note: (input.note ?? '').trim().slice(0, 500),
-      promoCode: appliedPromo,
-      subtotal,
-      shippingFee,
-      discountAmount,
-      total,
-      currency: 'VND',
-      itemCount,
+      promoCode: preview.appliedPromo,
+      subtotal: preview.subtotal,
+      shippingFee: preview.shippingFee,
+      discountAmount: preview.discountAmount,
+      total: preview.total,
+      currency: preview.currency,
+      itemCount: preview.itemCount,
       createdAtIso: now.toISOString(),
-      items: resolvedItems,
+      items: preview.items.map((it) => ({
+        productId: it.productId,
+        name: it.name,
+        sku: it.sku,
+        variantLabel: it.variantLabel,
+        quantity: it.quantity,
+        unitPrice: it.unitPrice,
+      })),
     },
   };
 }
@@ -1237,6 +1767,48 @@ export async function loadSitemapEntries(): Promise<
       source: 'unconfigured',
       data: [{ path: '/', changeFrequency: 'daily', priority: 1.0 }],
     };
+  }
+
+  if (env.dataSourceMode === 'mongo') {
+    const [{ raw: bootstrap, source }, sitemapRecords] = await Promise.all([
+      fetchRawBootstrap(env.defaultLocale),
+      loadAllSitemapRecordsFromMongo(env.defaultLocale),
+    ]);
+
+    const entries: PublicSitemapEntryDTO[] = [
+      { path: '/', changeFrequency: 'daily', priority: 1.0 },
+      { path: '/products', changeFrequency: 'daily', priority: 0.9 },
+      { path: '/articles', changeFrequency: 'weekly', priority: 0.85 },
+      { path: '/about', changeFrequency: 'monthly', priority: 0.7 },
+      { path: '/contact', changeFrequency: 'monthly', priority: 0.6 },
+      ...bootstrap.categories
+        .filter((c) => c.type === 'product')
+        .map((c) => ({
+          path: `/categories/${c.slug}`,
+          changeFrequency: 'weekly' as const,
+          priority: 0.8,
+        })),
+      ...sitemapRecords.products.map((p) => ({
+        path: `/products/${p.slug}`,
+        ...(p.updatedAt ? { lastModified: p.updatedAt } : {}),
+        changeFrequency: 'weekly' as const,
+        priority: 0.85,
+      })),
+      ...sitemapRecords.posts.map((post) => ({
+        path: `/content/${post.slug}`,
+        ...(post.updatedAt ? { lastModified: post.updatedAt } : {}),
+        changeFrequency: 'monthly' as const,
+        priority: 0.75,
+      })),
+      ...sitemapRecords.pages.map((pg) => ({
+        path: `/content/${pg.slug}`,
+        ...(pg.updatedAt ? { lastModified: pg.updatedAt } : {}),
+        changeFrequency: 'monthly' as const,
+        priority: 0.65,
+      })),
+    ];
+
+    return { data: entries, source };
   }
 
   const [{ raw: bootstrap, source }, productsRes, postsRes, pagesRes] =
@@ -1253,7 +1825,6 @@ export async function loadSitemapEntries(): Promise<
     { path: '/articles', changeFrequency: 'weekly', priority: 0.85 },
     { path: '/about', changeFrequency: 'monthly', priority: 0.7 },
     { path: '/contact', changeFrequency: 'monthly', priority: 0.6 },
-    { path: '/scan', changeFrequency: 'monthly', priority: 0.5 },
     ...bootstrap.categories
       .filter((c) => c.type === 'product')
       .map((c) => ({

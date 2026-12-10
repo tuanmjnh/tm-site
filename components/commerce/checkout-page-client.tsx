@@ -27,8 +27,16 @@ import { cn } from '@/lib/utils';
 export function CheckoutPageClient() {
   const { locale, dict } = useLocale();
   const { user, profile, signInWithGoogle } = useFirebaseAuth();
-  const { items, subtotal, shippingFee, discountAmount, total, placeOrder } =
-    useCart();
+  const {
+    items,
+    promoCode,
+    subtotal,
+    shippingFee,
+    discountAmount,
+    total,
+    placeOrder,
+    syncServerPreview,
+  } = useCart();
 
   const [draft, setDraft] = React.useState<{
     fullName?: string;
@@ -61,6 +69,25 @@ export function CheckoutPageClient() {
     setDraft((prev) => ({ ...prev, address: v }));
   const setCity = (v: string) => setDraft((prev) => ({ ...prev, city: v }));
 
+  const cartSignature = React.useMemo(
+    () =>
+      `${promoCode}|${items
+        .map((i) => `${i.productId}:${i.sku}:${i.quantity}`)
+        .join(',')}`,
+    [items, promoCode]
+  );
+
+  const idempotencyKeyRef = React.useRef<{ sig: string; key: string }>({
+    sig: '',
+    key: '',
+  });
+
+  // Refresh authoritative totals & promotions from server before placing order
+  React.useEffect(() => {
+    if (items.length === 0) return;
+    void syncServerPreview();
+  }, [cartSignature, items.length, syncServerPreview]);
+
   // Generate scannable VietQR preview when bank_transfer is selected
   React.useEffect(() => {
     if (paymentMethod !== 'bank_transfer') return;
@@ -86,6 +113,14 @@ export function CheckoutPageClient() {
       return;
     }
 
+    if (idempotencyKeyRef.current.sig !== cartSignature || !idempotencyKeyRef.current.key) {
+      const nextKey =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `ord-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      idempotencyKeyRef.current = { sig: cartSignature, key: nextKey };
+    }
+
     setSubmitting(true);
     try {
       const order = await placeOrder({
@@ -96,7 +131,9 @@ export function CheckoutPageClient() {
         shippingCity: city,
         note,
         paymentMethod,
+        idempotencyKey: idempotencyKeyRef.current.key,
       });
+      idempotencyKeyRef.current = { sig: '', key: '' };
       setConfirmedOrder(order);
       toast.success(dict.checkout.confirmedTitle);
     } catch {

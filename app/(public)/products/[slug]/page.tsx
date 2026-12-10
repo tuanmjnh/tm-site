@@ -103,7 +103,12 @@ export default async function ProductDetailPage({
 
         <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:gap-10">
           <div className="lg:col-span-7">
-            <ProductGallery images={gallery} sku={product.sku} />
+            <ProductGallery
+              images={gallery}
+              sku={product.sku}
+              model3d={product.model3d}
+              productName={product.name}
+            />
           </div>
           <div className="lg:col-span-5">
             <ProductDetailPurchase

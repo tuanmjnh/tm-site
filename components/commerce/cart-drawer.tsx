@@ -32,6 +32,7 @@ import {
 } from '@/components/commerce/cart-provider';
 import { useLocale } from '@/components/i18n/locale-provider';
 import { formatPrice } from '@/lib/i18n/formatters';
+import { getSizedImageUrl } from '@/lib/media/image-sizing';
 
 export function CartDrawer() {
   const { locale, dict } = useLocale();
@@ -59,10 +60,10 @@ export function CartDrawer() {
     Math.round((subtotal / FREE_SHIPPING_THRESHOLD) * 100)
   );
 
-  function handleApplyPromo(e: React.FormEvent) {
+  async function handleApplyPromo(e: React.FormEvent) {
     e.preventDefault();
     if (!promoInput.trim()) return;
-    if (applyPromo(promoInput)) {
+    if (await applyPromo(promoInput)) {
       setPromoInput('');
     }
   }
@@ -75,7 +76,8 @@ export function CartDrawer() {
           variant="ghost"
           size="icon-sm"
           aria-label={dict.header.openCart}
-          className="relative text-text-secondary hover:text-foreground"
+          title={dict.header.openCart}
+          className="relative size-8 text-text-secondary hover:text-foreground"
         >
           <ShoppingBag className="size-4" aria-hidden="true" />
           <AnimatePresence>
@@ -86,7 +88,7 @@ export function CartDrawer() {
                 animate={{ scale: 1, opacity: 1 }}
                 exit={{ scale: 0.5, opacity: 0 }}
                 transition={SPRING_SNAPPY}
-                className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 font-mono text-[10px] font-semibold text-primary-foreground tm-tabular"
+                className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 font-mono text-[10px] font-semibold text-primary-foreground tm-tabular"
               >
                 {totalCount > 99 ? '99+' : totalCount}
               </motion.span>
@@ -168,10 +170,16 @@ export function CartDrawer() {
                   >
                     {item.thumbnailUrl ? (
                       <Image
-                        src={item.thumbnailUrl}
+                        src={
+                          getSizedImageUrl(item.thumbnailUrl, 'thumb') ??
+                          item.thumbnailUrl
+                        }
                         alt={item.name}
                         fill
                         sizes="72px"
+                        quality={65}
+                        loading="lazy"
+                        decoding="async"
                         referrerPolicy="no-referrer"
                         className="object-cover"
                       />
@@ -258,7 +266,7 @@ export function CartDrawer() {
               <div className="flex items-center justify-between rounded-lg border border-border bg-subtle px-3 py-2 text-xs">
                 <span className="flex items-center gap-1.5 font-mono font-medium text-status-success">
                   <Tag className="size-3.5" aria-hidden="true" />
-                  {promoCode} (-10%)
+                  {promoCode}
                 </span>
                 <button
                   type="button"

@@ -238,9 +238,12 @@ export interface Dictionary {
     recentSearches: string;
     clearHistory: string;
     quickSuggestions: string;
+    quickAccess: string;
     productsTab: string;
     articlesTab: string;
+    articleCategoriesTab: string;
     categoriesTab: string;
+    pagesTab: string;
     allTab: string;
     noResults: string;
     enterHint: string;
@@ -280,7 +283,7 @@ const VI: Dictionary = {
     minuteRead: 'phút đọc',
   },
   header: {
-    searchShortcut: 'Tìm kiếm sản phẩm & bài viết (Ctrl+K)',
+    searchShortcut: 'Tìm sản phẩm, tin tức, giới thiệu, liên hệ (Ctrl+K)',
     openCart: 'Mở giỏ hàng',
     openCustomizer: 'Tùy biến giao diện & màu sắc',
     openQrScanner: 'Quét mã QR sản phẩm',
@@ -482,13 +485,16 @@ const VI: Dictionary = {
     backOnline: 'Đã kết nối lại mạng.',
   },
   search: {
-    placeholder: 'Tìm sản phẩm, mã SKU, bài viết kỹ thuật...',
+    placeholder: 'Tìm sản phẩm, SKU, loại tin, giới thiệu, liên hệ...',
     recentSearches: 'Tìm kiếm gần đây',
     clearHistory: 'Xóa lịch sử',
     quickSuggestions: 'Gợi ý phổ biến',
+    quickAccess: 'Truy cập nhanh',
     productsTab: 'Sản phẩm',
     articlesTab: 'Bài viết',
-    categoriesTab: 'Danh mục',
+    articleCategoriesTab: 'Loại tin & Chuyên mục',
+    categoriesTab: 'Danh mục sản phẩm',
+    pagesTab: 'Trang & Liên hệ',
     allTab: 'Tất cả',
     noResults: 'Không tìm thấy kết quả phù hợp cho',
     enterHint: 'Nhấn Enter để mở trang tìm kiếm đầy đủ',
@@ -528,7 +534,7 @@ const EN: Dictionary = {
     minuteRead: 'min read',
   },
   header: {
-    searchShortcut: 'Search products & articles (Ctrl+K)',
+    searchShortcut: 'Search products, journal, about, contact (Ctrl+K)',
     openCart: 'Open shopping cart',
     openCustomizer: 'Customize appearance & colors',
     openQrScanner: 'Scan product QR code',
@@ -730,13 +736,16 @@ const EN: Dictionary = {
     backOnline: 'Connection restored.',
   },
   search: {
-    placeholder: 'Search products, SKUs, or journal articles...',
+    placeholder: 'Search products, SKUs, topics, about, contact...',
     recentSearches: 'Recent searches',
     clearHistory: 'Clear',
     quickSuggestions: 'Popular searches',
+    quickAccess: 'Quick access',
     productsTab: 'Products',
     articlesTab: 'Journal',
-    categoriesTab: 'Categories',
+    articleCategoriesTab: 'News types & topics',
+    categoriesTab: 'Product categories',
+    pagesTab: 'Pages & Contact',
     allTab: 'All',
     noResults: 'No matching results for',
     enterHint: 'Press Enter for the full search page',

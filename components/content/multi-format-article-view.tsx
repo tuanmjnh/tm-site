@@ -9,6 +9,7 @@ import {
   CheckSquare,
   Clock,
   Copy,
+  Expand,
   ExternalLink,
   Film,
   Headphones,
@@ -27,14 +28,11 @@ import type {
   PublicContentSummaryDTO,
 } from '@/lib/api/schemas';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { ResponsiveImage } from '@/components/site/responsive-image';
+import {
+  ImageLightbox,
+  type LightboxSlide,
+} from '@/components/site/image-lightbox';
 import { RichContentRenderer } from '@/components/content/rich-content-renderer';
 import { SectionRegistry } from '@/components/content/section-registry';
 import { ContentCard } from '@/components/content/content-card';
@@ -234,10 +232,28 @@ export function MultiFormatArticleView({
 }) {
   const { locale, dict } = useLocale();
   const [lightboxIdx, setLightboxIdx] = React.useState<number | null>(null);
+  const [coverLightboxOpen, setCoverLightboxOpen] = React.useState(false);
   const [checkedSteps, setCheckedSteps] = React.useState<number[]>([]);
   const [activeChapter, setActiveChapter] = React.useState(0);
   const [audioPlaying, setAudioPlaying] = React.useState(false);
   const [copied, setCopied] = React.useState(false);
+
+  const gallerySlides = React.useMemo<LightboxSlide[]>(
+    () =>
+      article.gallery.map((img, idx) => ({
+        media: img,
+        caption: `${String(idx + 1).padStart(2, '0')}. ${img.alt}`,
+      })),
+    [article.gallery]
+  );
+
+  const coverSlides = React.useMemo<LightboxSlide[]>(
+    () =>
+      article.cover
+        ? [{ media: article.cover, caption: article.cover.alt || article.title }]
+        : [],
+    [article.cover, article.title]
+  );
 
   const headings = React.useMemo(
     () => extractHeadings(article.bodyHtml),
@@ -550,10 +566,22 @@ export function MultiFormatArticleView({
         {/* FORMAT: GALLERY */}
         {article.format === 'gallery' && article.gallery.length > 0 && (
           <div className="space-y-4">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-3">
               <h2 className="text-sm font-semibold text-foreground">
                 {dict.articles.photoGallery} ({article.gallery.length})
               </h2>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setLightboxIdx(0)}
+                className="h-8 gap-1.5 text-xs"
+              >
+                <Expand className="size-3.5" aria-hidden="true" />
+                <span>
+                  {locale === 'en' ? 'Open slideshow' : 'Xem slideshow'}
+                </span>
+              </Button>
             </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {article.gallery.map((img, idx) => (
@@ -562,21 +590,30 @@ export function MultiFormatArticleView({
                   type="button"
                   onClick={() => setLightboxIdx(idx)}
                   className={cn(
-                    'group tm-bento-surface overflow-hidden p-2 text-left transition-colors hover:border-[var(--border-strong)] cursor-pointer',
+                    'group tm-bento-surface overflow-hidden p-2 text-left transition-colors duration-200 hover:border-primary/45 cursor-pointer',
                     idx === 0 && 'sm:col-span-2 lg:col-span-2'
                   )}
                 >
-                  <ResponsiveImage
-                    media={img}
-                    aspectClass={idx === 0 ? 'aspect-[16/9]' : 'aspect-[4/3]'}
-                    priority={idx === 0}
-                    sizes={
-                      idx === 0
-                        ? '(max-width: 768px) 100vw, 66vw'
-                        : '(max-width: 768px) 100vw, 33vw'
-                    }
-                    className="group-hover:[&_img]:scale-[1.03]"
-                  />
+                  <div className="relative">
+                    <ResponsiveImage
+                      media={img}
+                      preset={idx === 0 ? 'detail' : 'card'}
+                      aspectClass={idx === 0 ? 'aspect-[16/9]' : 'aspect-[4/3]'}
+                      priority={idx === 0}
+                      sizes={
+                        idx === 0
+                          ? '(max-width: 768px) 100vw, 66vw'
+                          : '(max-width: 768px) 100vw, 33vw'
+                      }
+                      className="group-hover:[&_img]:scale-[1.03]"
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute right-2.5 top-2.5 inline-flex size-8 items-center justify-center rounded-lg border border-white/20 bg-black/45 text-white opacity-0 backdrop-blur-sm transition-opacity duration-200 group-hover:opacity-100"
+                    >
+                      <Expand className="size-3.5" />
+                    </span>
+                  </div>
                   <p className="mt-2 truncate px-1 text-xs text-text-muted">
                     {String(idx + 1).padStart(2, '0')}. {img.alt}
                   </p>
@@ -584,68 +621,12 @@ export function MultiFormatArticleView({
               ))}
             </div>
 
-            <Dialog
+            <ImageLightbox
+              slides={gallerySlides}
               open={lightboxIdx !== null}
-              onOpenChange={(open) => {
-                if (!open) setLightboxIdx(null);
-              }}
-            >
-              <DialogContent className="max-w-4xl p-4 sm:p-6">
-                <DialogHeader>
-                  <DialogTitle className="text-sm">
-                    {lightboxIdx !== null
-                      ? article.gallery[lightboxIdx]?.alt
-                      : ''}
-                  </DialogTitle>
-                  <DialogDescription className="sr-only">
-                    {dict.articles.photoGallery}
-                  </DialogDescription>
-                </DialogHeader>
-                {lightboxIdx !== null && article.gallery[lightboxIdx] && (
-                  <div className="space-y-4">
-                    <ResponsiveImage
-                      media={article.gallery[lightboxIdx]}
-                      aspectClass="aspect-[16/10]"
-                      sizes="90vw"
-                    />
-                    <div className="flex items-center justify-between">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() =>
-                          setLightboxIdx((prev) =>
-                            prev === null
-                              ? 0
-                              : (prev - 1 + article.gallery.length) %
-                                article.gallery.length
-                          )
-                        }
-                      >
-                        ←
-                      </Button>
-                      <span className="font-mono text-xs text-text-muted tm-tabular">
-                        {lightboxIdx + 1} / {article.gallery.length}
-                      </span>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() =>
-                          setLightboxIdx((prev) =>
-                            prev === null
-                              ? 0
-                              : (prev + 1) % article.gallery.length
-                          )
-                        }
-                      >
-                        →
-                      </Button>
-                    </div>
-                  </div>
-                )}
-              </DialogContent>
-            </Dialog>
+              initialIndex={lightboxIdx ?? 0}
+              onClose={() => setLightboxIdx(null)}
+            />
           </div>
         )}
 
@@ -654,12 +635,54 @@ export function MultiFormatArticleView({
           article.format === 'guide' ||
           article.format === 'quote') &&
           article.cover && (
-            <div className="tm-bento-surface p-3 sm:p-4">
-              <ResponsiveImage
-                media={article.cover}
-                aspectClass="aspect-[16/9]"
-                priority
-                sizes="(max-width: 1024px) 100vw, 896px"
+            <div className="group relative tm-bento-surface p-3 sm:p-4">
+              <button
+                type="button"
+                onClick={() => {
+                  if (article.cover?.url) setCoverLightboxOpen(true);
+                }}
+                aria-label={
+                  locale === 'en'
+                    ? 'View fullscreen image'
+                    : 'Xem ảnh toàn màn hình'
+                }
+                className={cn(
+                  'block w-full rounded-lg text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+                  article.cover.url ? 'cursor-zoom-in' : 'cursor-default'
+                )}
+              >
+                <ResponsiveImage
+                  media={article.cover}
+                  preset="detail"
+                  aspectClass="aspect-[16/9]"
+                  priority
+                  sizes="(max-width: 1024px) 100vw, 896px"
+                />
+              </button>
+              {article.cover.url && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setCoverLightboxOpen(true)}
+                  aria-label={
+                    locale === 'en'
+                      ? 'View fullscreen image'
+                      : 'Xem ảnh toàn màn hình'
+                  }
+                  className="absolute right-6 top-6 z-10 h-8 gap-1.5 rounded-lg px-2.5 text-xs tm-glass"
+                >
+                  <Expand className="size-3.5" aria-hidden="true" />
+                  <span className="hidden sm:inline">
+                    {locale === 'en' ? 'Fullscreen' : 'Toàn màn hình'}
+                  </span>
+                </Button>
+              )}
+              <ImageLightbox
+                slides={coverSlides}
+                open={coverLightboxOpen}
+                initialIndex={0}
+                onClose={() => setCoverLightboxOpen(false)}
               />
             </div>
           )}

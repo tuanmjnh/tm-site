@@ -34,13 +34,25 @@ import {
   escapeRegExp,
   normalizeRedirectFromPath,
   normalizeRedirectToPath,
+  removeVietnameseAccents,
   resolveLocalized,
   sanitizePublicHref,
 } from '@tuanmjnh/tm-core';
+import { resolvePublicTenantBranding } from '@/lib/branding/tenant-assets';
 import { getServerEnv } from '@/lib/config/env';
-import { getTmAdminDb } from '@/server/db/mongo';
+import type {
+  CompanyLocationDTO,
+  PublicProductModel3DDTO,
+} from '@/lib/api/schemas';
+import { getSiteMongoDb } from '@/server/db/mongo';
+import {
+  PRIVATE_FIELD_EXCLUSION,
+  getCollectionCandidates,
+} from '@/server/db/collection-contracts';
+import { serializeCompanyLocations } from '@/server/serializers/company-locations';
+import { serializePublicProductModel3D } from '@/server/serializers/product-model3d';
 
-type NativeDb = Awaited<ReturnType<typeof getTmAdminDb>>;
+type NativeDb = Awaited<ReturnType<typeof getSiteMongoDb>>;
 type RawDoc = Record<string, unknown>;
 
 const COLLECTION_CACHE_TTL_MS = 60_000;
@@ -48,31 +60,6 @@ const collectionNamesCache = new Map<
   string,
   { names: Set<string>; expiresAt: number }
 >();
-
-/**
- * Projection that explicitly excludes sensitive/internal TM-Admin fields at the DB layer
- * (defense-in-depth before contract parsing and `assertNoPrivatePublicFields`).
- */
-const PRIVATE_FIELD_EXCLUSION: Record<string, 0> = {
-  costPrice: 0,
-  lastImportPrice: 0,
-  lowStockThreshold: 0,
-  slugIndex: 0,
-  editorPreference: 0,
-  internalNote: 0,
-  internalNotes: 0,
-  passwordHash: 0,
-  password: 0,
-  refreshTokens: 0,
-  secretKey: 0,
-  apiKey: 0,
-  privateKey: 0,
-  hits: 0,
-  legacySource: 0,
-  assignee: 0,
-  bankAccounts: 0,
-  history: 0,
-};
 
 const ACTIVE_NOT_DELETED_FILTER = {
   $and: [
@@ -502,7 +489,10 @@ async function readMenusFromDb(
   };
 
   // Strategy A (Preferred): TM-Admin public storefront `site_menus` collection
-  const siteMenusColl = await resolveCollection(db, ['site_menus']);
+  const siteMenusColl = await resolveCollection(
+    db,
+    getCollectionCandidates('site_menus')
+  );
   if (siteMenusColl) {
     const menus = (await db
       .collection(siteMenusColl)
@@ -511,7 +501,10 @@ async function readMenusFromDb(
       .toArray()) as RawDoc[];
 
     for (const menu of menus) {
-      const menuKey = String(menu.key ?? menu.slug ?? '').toLowerCase();
+      if (menu.active === false || menu.isActive === false) continue;
+      const menuKey = String(
+        menu.location ?? menu.key ?? menu.slug ?? ''
+      ).toLowerCase();
       if (!menuKey) continue;
 
       let location: 'header' | 'footer' | 'quick' | null = null;
@@ -530,9 +523,12 @@ async function readMenusFromDb(
       const flattenItems = (
         nodes: RawDoc[],
         parentId: string | null,
-        prefix: string
+        prefix: string,
+        depth = 0
       ) => {
+        if (depth > 4) return;
         nodes.forEach((node, idx) => {
+          if (node.active === false || node.isActive === false) return;
           const label = asText(node.label ?? node.title ?? node.name, locale);
           if (!label) return;
           const id = asId(node._id ?? node.id) || `${prefix}-${idx}`;
@@ -551,7 +547,7 @@ async function readMenusFromDb(
             sortOrder: asNumber(node.sortOrder ?? node.order, idx + 1),
           });
           if (Array.isArray(node.children) && node.children.length > 0) {
-            flattenItems(node.children as RawDoc[], id, id);
+            flattenItems(node.children as RawDoc[], id, id, depth + 1);
           }
         });
       };
@@ -560,7 +556,84 @@ async function readMenusFromDb(
     }
   }
 
-  // Strategy B: fallback to `menus` collection with embedded `items` (skipping admin-only menus)
+  // Strategy B: Canonical TM-Admin `menugroups` + `menuitems` collections (from @tuanmjnh/tm-data-contracts)
+  if (
+    result.header.length === 0 ||
+    result.footer.length === 0 ||
+    result.quick.length === 0
+  ) {
+    const [groupsColl, itemsColl] = await Promise.all([
+      resolveCollection(db, getCollectionCandidates('menugroups')),
+      resolveCollection(db, getCollectionCandidates('menuitems')),
+    ]);
+    if (groupsColl && itemsColl) {
+      const [groups, items] = await Promise.all([
+        db
+          .collection(groupsColl)
+          .find(
+            { ...ACTIVE_NOT_DELETED_FILTER, active: { $ne: false } },
+            { projection: PRIVATE_FIELD_EXCLUSION }
+          )
+          .sort({ sortOrder: 1, createdAt: 1 })
+          .limit(30)
+          .toArray() as Promise<RawDoc[]>,
+        db
+          .collection(itemsColl)
+          .find(
+            { ...ACTIVE_NOT_DELETED_FILTER, active: { $ne: false } },
+            { projection: PRIVATE_FIELD_EXCLUSION }
+          )
+          .sort({ sortOrder: 1, createdAt: 1 })
+          .limit(300)
+          .toArray() as Promise<RawDoc[]>,
+      ]);
+
+      const groupById = new Map<string, { id: string; location: 'header' | 'footer' | 'quick' }>();
+      for (const g of groups) {
+        const gid = asId(g._id ?? g.id);
+        const rawLoc = String(g.location ?? g.slug ?? g.code ?? '').toLowerCase();
+        if (!gid || rawLoc.includes('admin') || rawLoc.includes('sidebar')) continue;
+        const loc = normalizeMenuLocation(rawLoc);
+        groupById.set(gid, { id: gid, location: loc });
+      }
+
+      const itemsByLoc: Record<'header' | 'footer' | 'quick', PublicMenuItem[]> = {
+        header: [],
+        footer: [],
+        quick: [],
+      };
+
+      for (const item of items) {
+        const menuId = asId(item.menuId ?? item.groupId);
+        const group = groupById.get(menuId);
+        if (!group) continue;
+        const label = asText(item.label ?? item.title ?? item.name, locale);
+        const href = asSafeNavHref(
+          asText(item.href ?? item.url ?? item.path, locale, '/')
+        );
+        if (!label || !href) continue;
+        itemsByLoc[group.location].push({
+          id: asId(item._id ?? item.id) || `${menuId}-${itemsByLoc[group.location].length}`,
+          menuId: group.id,
+          location: group.location,
+          label,
+          href,
+          linkType: normalizeLinkType(item.linkType ?? item.type),
+          parentId: item.parentId ? asId(item.parentId) : null,
+          openInNewTab: Boolean(item.openInNewTab ?? item.target === '_blank'),
+          sortOrder: asNumber(item.sortOrder ?? item.order, 0),
+        });
+      }
+
+      for (const loc of ['header', 'footer', 'quick'] as const) {
+        if (result[loc].length === 0 && itemsByLoc[loc].length > 0) {
+          result[loc] = itemsByLoc[loc];
+        }
+      }
+    }
+  }
+
+  // Strategy C: legacy `menus` collection with embedded `items` (skipping admin-only menus)
   if (result.header.length === 0 && result.footer.length === 0) {
     const menusColl = await resolveCollection(db, ['menus']);
     if (menusColl) {
@@ -587,6 +660,7 @@ async function readMenusFromDb(
           ? (menu.items as RawDoc[])
           : [];
         rawItems.forEach((rawItem, idx) => {
+          if (rawItem.active === false || rawItem.isActive === false) return;
           const label = asText(
             rawItem.label ?? rawItem.title ?? rawItem.name,
             locale
@@ -619,7 +693,7 @@ async function readMenusFromDb(
 export async function loadBootstrapFromMongo(
   locale: 'vi' | 'en'
 ): Promise<PublicBootstrapResponse> {
-  const db = await getTmAdminDb();
+  const db = await getSiteMongoDb();
   const [settingDocs, companyDoc, categories, menus] = await Promise.all([
     readAllSettingDocs(db),
     readCompanyDoc(db),
@@ -721,7 +795,14 @@ export async function loadBootstrapFromMongo(
     asText(companyDoc?.hotline ?? companyDoc?.phone, locale) ||
     asText(companySetting?.hotline ?? companySetting?.phone, locale, '');
 
+  const normalizedLocations = serializeCompanyLocations(companyDoc, locale, {
+    fallbackPhone: companyPhone || undefined,
+    fallbackEmail: companyEmail || undefined,
+  });
+
   const companyAddress =
+    normalizedLocations[0]?.address ||
+    resolveAddressText(companyDoc?.addresses, locale) ||
     resolveAddressText(companyDoc?.address, locale) ||
     resolveAddressText(companySetting?.address, locale);
 
@@ -832,9 +913,10 @@ export async function loadBootstrapFromMongo(
 export async function loadBrandingFromMongo(
   locale: 'vi' | 'en'
 ): Promise<PublicBrandingResponse | null> {
-  const db = await getTmAdminDb();
+  const db = await getSiteMongoDb();
   const env = getServerEnv();
   const tenantCode = env.mongo?.tenantCode || 'tm-site';
+  const publicTenant = resolvePublicTenantBranding(tenantCode);
 
   const collName = await resolveCollection(db, [
     'brandings',
@@ -866,34 +948,81 @@ export async function loadBrandingFromMongo(
   const brandRaw = ((source.brand ?? source) as RawDoc) || {};
   const assetsRaw = ((source.assets ?? {}) as RawDoc) || {};
   const name =
-    asText(brandRaw.shortName ?? brandRaw.name, locale) || 'TM-Site';
+    asText(brandRaw.shortName ?? brandRaw.name, locale) ||
+    publicTenant.brand.name;
 
   const payload = {
     version: 'v1' as const,
     tenantCode: asText(source.tenantCode ?? source.code, locale, tenantCode),
     brand: {
       name,
-      shortName: asText(brandRaw.shortName, locale, name.slice(0, 16) || 'TM'),
-      tagline: asText(brandRaw.tagline ?? brandRaw.slogan, locale, ''),
-      description: asText(brandRaw.description ?? brandRaw.desc, locale, ''),
-      primaryColor: asText(brandRaw.primaryColor, locale, '#1d4ed8'),
-      accentColor: asText(brandRaw.accentColor, locale, '#3b82f6'),
-      backgroundColor: asText(brandRaw.backgroundColor, locale, '#fafafb'),
-      themeColor: asText(brandRaw.themeColor, locale, '#0f1115'),
-      gradientFrom: asText(brandRaw.gradientFrom, locale, '#1d4ed8'),
-      gradientTo: asText(brandRaw.gradientTo, locale, '#3b82f6'),
-      monogram: asText(brandRaw.monogram, locale, 'TM'),
+      shortName: asText(
+        brandRaw.shortName,
+        locale,
+        name.slice(0, 16) || publicTenant.brand.shortName
+      ),
+      tagline: asText(
+        brandRaw.tagline ?? brandRaw.slogan,
+        locale,
+        publicTenant.brand.tagline
+      ),
+      description: asText(
+        brandRaw.description ?? brandRaw.desc,
+        locale,
+        publicTenant.brand.description
+      ),
+      primaryColor: asText(
+        brandRaw.primaryColor,
+        locale,
+        publicTenant.brand.primaryColor
+      ),
+      accentColor: asText(
+        brandRaw.accentColor,
+        locale,
+        publicTenant.brand.accentColor
+      ),
+      backgroundColor: asText(
+        brandRaw.backgroundColor,
+        locale,
+        publicTenant.brand.backgroundColor
+      ),
+      themeColor: asText(
+        brandRaw.themeColor,
+        locale,
+        publicTenant.brand.themeColor
+      ),
+      gradientFrom: asText(
+        brandRaw.gradientFrom,
+        locale,
+        publicTenant.brand.gradientFrom
+      ),
+      gradientTo: asText(
+        brandRaw.gradientTo,
+        locale,
+        publicTenant.brand.gradientTo
+      ),
+      monogram: asText(
+        brandRaw.monogram,
+        locale,
+        publicTenant.brand.monogram
+      ),
     },
     assets: {
-      logo: asSafeMediaUrl(assetsRaw.logo ?? source.logo) || '/icon.svg',
+      logo:
+        asSafeMediaUrl(assetsRaw.logo ?? source.logo) ||
+        publicTenant.assets.logo,
       appleTouchIcon:
-        asSafeMediaUrl(assetsRaw.appleTouchIcon) || '/apple-touch-icon.png',
-      pwa192: asSafeMediaUrl(assetsRaw.pwa192) || '/pwa-192x192.png',
-      pwa384: asSafeMediaUrl(assetsRaw.pwa384) || '',
-      pwa512: asSafeMediaUrl(assetsRaw.pwa512) || '/pwa-512x512.png',
-      pwaMaskable192: asSafeMediaUrl(assetsRaw.pwaMaskable192) || '',
+        asSafeMediaUrl(assetsRaw.appleTouchIcon) ||
+        publicTenant.assets.appleTouchIcon,
+      pwa192: asSafeMediaUrl(assetsRaw.pwa192) || publicTenant.assets.pwa192,
+      pwa384: asSafeMediaUrl(assetsRaw.pwa384) || publicTenant.assets.pwa384,
+      pwa512: asSafeMediaUrl(assetsRaw.pwa512) || publicTenant.assets.pwa512,
+      pwaMaskable192:
+        asSafeMediaUrl(assetsRaw.pwaMaskable192) ||
+        publicTenant.assets.pwaMaskable192,
       pwaMaskable512:
-        asSafeMediaUrl(assetsRaw.pwaMaskable512) || '/pwa-maskable-512x512.png',
+        asSafeMediaUrl(assetsRaw.pwaMaskable512) ||
+        publicTenant.assets.pwaMaskable512,
     },
   };
 
@@ -1072,7 +1201,7 @@ export async function loadProductsFromMongo(options: {
   page?: number;
   limit?: number;
 }): Promise<PublicProductsResponse> {
-  const db = await getTmAdminDb();
+  const db = await getSiteMongoDb();
   const { locale } = options;
   const clamped = clampPagination({
     page: options.page,
@@ -1122,21 +1251,85 @@ export async function loadProductsFromMongo(options: {
   }
 
   if (typeof options.q === 'string' && options.q.trim()) {
-    const safeRegex = new RegExp(escapeRegExp(options.q.trim().slice(0, 80)), 'i');
-    andClauses.push({
-      $or: [
-        { name: safeRegex },
-        { 'name.vi': safeRegex },
-        { 'name.en': safeRegex },
-        { sku: safeRegex },
-        { barcode: safeRegex },
-        { slug: safeRegex },
-        { 'slug.vi': safeRegex },
-        { 'slug.en': safeRegex },
-        { categoryName: safeRegex },
-        { 'categoryName.vi': safeRegex },
-      ],
-    });
+    const tokens = removeVietnameseAccents(options.q.trim().slice(0, 80))
+      .toLowerCase()
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 6);
+
+    const buildAccentInsensitiveRegex = (token: string): RegExp => {
+      const vietCharMap: Record<string, string> = {
+        a: '[aàáảãạăằắẳẵặâầấẩẫậ]',
+        e: '[eèéẻẽẹêềếểễệ]',
+        i: '[iìíỉĩị]',
+        o: '[oòóỏõọôồốổỗộơờớởỡợ]',
+        u: '[uùúủũụưừứửữự]',
+        y: '[yỳýỷỹỵ]',
+        d: '[dđ]',
+      };
+      const pattern = Array.from(token)
+        .map((ch) => vietCharMap[ch] ?? escapeRegExp(ch))
+        .join('');
+      return new RegExp(pattern, 'i');
+    };
+
+    for (const token of tokens) {
+      const safeRegex = buildAccentInsensitiveRegex(token);
+      andClauses.push({
+        $or: [
+          { name: safeRegex },
+          { 'name.vi': safeRegex },
+          { 'name.en': safeRegex },
+          { sku: safeRegex },
+          { barcode: safeRegex },
+          { slug: safeRegex },
+          { 'slug.vi': safeRegex },
+          { 'slug.en': safeRegex },
+          { categoryName: safeRegex },
+          { 'categoryName.vi': safeRegex },
+          { 'categoryName.en': safeRegex },
+          { tags: safeRegex },
+          { 'seo.keywords': safeRegex },
+          { shortDescription: safeRegex },
+          { 'shortDescription.vi': safeRegex },
+          { 'shortDescription.en': safeRegex },
+          { description: safeRegex },
+          { 'description.vi': safeRegex },
+          { 'description.en': safeRegex },
+          // Product attributes (specs)
+          { 'attributes.k': safeRegex },
+          { 'attributes.k.vi': safeRegex },
+          { 'attributes.k.en': safeRegex },
+          { 'attributes.key': safeRegex },
+          { 'attributes.label': safeRegex },
+          { 'attributes.name': safeRegex },
+          { 'attributes.v': safeRegex },
+          { 'attributes.v.vi': safeRegex },
+          { 'attributes.v.en': safeRegex },
+          { 'attributes.value': safeRegex },
+          { 'attributes.g': safeRegex },
+          { 'attributes.group': safeRegex },
+          // Product options
+          { 'options.title': safeRegex },
+          { 'options.name': safeRegex },
+          { 'options.code': safeRegex },
+          { 'options.values': safeRegex },
+          // Product variants & variant attributes
+          { 'variants.sku': safeRegex },
+          { 'variants.barcode': safeRegex },
+          { 'variants.label': safeRegex },
+          { 'variants.label.vi': safeRegex },
+          { 'variants.label.en': safeRegex },
+          { 'variants.name': safeRegex },
+          { 'variants.title': safeRegex },
+          { 'variants.attributes.k': safeRegex },
+          { 'variants.attributes.key': safeRegex },
+          { 'variants.attributes.name': safeRegex },
+          { 'variants.attributes.v': safeRegex },
+          { 'variants.attributes.value': safeRegex },
+        ],
+      });
+    }
   }
 
   const filter = { $and: andClauses };
@@ -1158,7 +1351,7 @@ export async function loadProductsFromMongo(options: {
   const [total, rawDocs, categories] = await Promise.all([
     coll.countDocuments(filter),
     coll
-      .find(filter, { projection: PRIVATE_FIELD_EXCLUSION })
+      .find(filter, { projection: { ...PRIVATE_FIELD_EXCLUSION, model3d: 0 } })
       .sort(sortSpec)
       .skip(clamped.skip)
       .limit(clamped.limit)
@@ -1191,7 +1384,7 @@ export async function loadProductFacetsFromMongo(): Promise<{
   byCategoryId: Record<string, number>;
   byAvailability: Record<string, number>;
 }> {
-  const db = await getTmAdminDb();
+  const db = await getSiteMongoDb();
   const collName = await resolveCollection(db, ['products']);
   if (!collName) {
     return { byCategoryId: {}, byAvailability: {} };
@@ -1261,8 +1454,12 @@ export async function loadProductFacetsFromMongo(): Promise<{
 export async function loadProductBySlugFromMongo(
   slug: string,
   locale: 'vi' | 'en'
-): Promise<{ product: PublicProduct | null; related: PublicProduct[] }> {
-  const db = await getTmAdminDb();
+): Promise<{
+  product: PublicProduct | null;
+  related: PublicProduct[];
+  model3d?: PublicProductModel3DDTO;
+}> {
+  const db = await getSiteMongoDb();
   const collName = await resolveCollection(db, ['products']);
   const cleanSlug = slug.trim();
   if (!collName || !cleanSlug) {
@@ -1311,7 +1508,12 @@ export async function loadProductBySlugFromMongo(
   const validatedProduct = parsePublicContract(PublicProductSchema, mapped);
   assertNoPrivatePublicFields(validatedProduct);
 
-  // Fetch up to 6 related items from same category first
+  const model3d = serializePublicProductModel3D(
+    (rawDoc as RawDoc).model3d,
+    validatedProduct.thumbnail
+  );
+
+  // Fetch up to 6 related items from same category first (excluding model3d on listing cards)
   const relatedRaw = (await coll
     .find(
       {
@@ -1330,7 +1532,7 @@ export async function loadProductBySlugFromMongo(
             : []),
         ],
       },
-      { projection: PRIVATE_FIELD_EXCLUSION }
+      { projection: { ...PRIVATE_FIELD_EXCLUSION, model3d: 0 } }
     )
     .sort({ status: 1, updatedAt: -1 })
     .limit(6)
@@ -1345,7 +1547,7 @@ export async function loadProductBySlugFromMongo(
       return parsed;
     });
 
-  return { product: validatedProduct, related };
+  return { product: validatedProduct, related, ...(model3d ? { model3d } : {}) };
 }
 
 export async function loadPostsFromMongo(options: {
@@ -1354,7 +1556,7 @@ export async function loadPostsFromMongo(options: {
   page?: number;
   limit?: number;
 }): Promise<PublicPostsResponse> {
-  const db = await getTmAdminDb();
+  const db = await getSiteMongoDb();
   const { locale } = options;
   const clamped = clampPagination({
     page: options.page,
@@ -1459,7 +1661,7 @@ export async function loadPagesFromMongo(options: {
   locale: 'vi' | 'en';
   slug?: string;
 }): Promise<PublicPagesResponse> {
-  const db = await getTmAdminDb();
+  const db = await getSiteMongoDb();
   const { locale } = options;
 
   const collName = await resolveCollection(db, [
@@ -1549,7 +1751,7 @@ export async function loadPagesFromMongo(options: {
 }
 
 export async function listRedirectsFromMongo(): Promise<PublicRedirectListResponse> {
-  const db = await getTmAdminDb();
+  const db = await getSiteMongoDb();
   const collName = await resolveCollection(db, [
     'content_redirects',
     'redirects',
@@ -1634,7 +1836,7 @@ export async function submitInquiryToMongo(
   requestId: string
 ): Promise<PublicCreateInquiryResponse> {
   const validated = PublicCreateInquiryRequestSchema.parse(input);
-  const db = await getTmAdminDb(requestId);
+  const db = await getSiteMongoDb(requestId);
   const collName =
     (await resolveCollection(db, ['inquiries', 'contacts', 'leads'])) ??
     'inquiries';
@@ -1723,7 +1925,7 @@ export async function findPublicOrderInMongo(
   orderCode: string,
   phone: string
 ): Promise<MongoPublicOrderResult | null> {
-  const db = await getTmAdminDb();
+  const db = await getSiteMongoDb();
   const collName = await resolveCollection(db, ['orders']);
   if (!collName) return null;
 
@@ -1796,6 +1998,7 @@ export interface CompanyShowcaseData {
   bannerUrl?: string;
   openingHours?: string;
   website?: string;
+  locations: CompanyLocationDTO[];
   gallery: {
     url: string;
     title: string;
@@ -1813,7 +2016,7 @@ export interface CompanyShowcaseData {
 export async function loadCompanyShowcaseFromMongo(
   locale: 'vi' | 'en'
 ): Promise<CompanyShowcaseData | null> {
-  const db = await getTmAdminDb();
+  const db = await getSiteMongoDb();
   const [companyDoc, settingDocs] = await Promise.all([
     readCompanyDoc(db),
     readAllSettingDocs(db),
@@ -1823,6 +2026,10 @@ export async function loadCompanyShowcaseFromMongo(
 
   const siteSetting = (extractSettingValue(settingDocs, ['site']) ??
     {}) as RawDoc;
+  const companySetting = (extractSettingValue(settingDocs, [
+    'company',
+    'companyInfo',
+  ]) ?? null) as RawDoc | null;
   const socialRaw = (siteSetting.social ?? companyDoc?.social ?? {}) as RawDoc;
 
   const rawGallery = Array.isArray(companyDoc?.gallery)
@@ -1841,6 +2048,23 @@ export async function loadCompanyShowcaseFromMongo(
     .filter((entry): entry is NonNullable<typeof entry> => entry !== null)
     .slice(0, 6);
 
+  const locations = serializeCompanyLocations(
+    companyDoc ?? companySetting,
+    locale,
+    {
+      fallbackPhone:
+        asText(
+          companyDoc?.hotline ??
+            companyDoc?.phone ??
+            companySetting?.hotline ??
+            companySetting?.phone,
+          locale
+        ) || undefined,
+      fallbackEmail:
+        asText(companyDoc?.email ?? companySetting?.email, locale) || undefined,
+    }
+  );
+
   return {
     slogan: asText(companyDoc?.slogan, locale) || undefined,
     bannerUrl: asSafeMediaUrl(companyDoc?.banner) || undefined,
@@ -1849,6 +2073,7 @@ export async function loadCompanyShowcaseFromMongo(
       undefined,
     website:
       asSafeNavHref(companyDoc?.website ?? siteSetting.websiteUrl) || undefined,
+    locations,
     gallery,
     social: {
       facebook: asSafeNavHref(socialRaw.facebook) || undefined,
@@ -1869,11 +2094,33 @@ export interface CreatePublicOrderInput {
   paymentMethod: 'cod' | 'bank_transfer';
   promoCode?: string;
   userId?: string;
+  idempotencyKey?: string;
   items: {
     productId: string;
     sku?: string;
     variantLabel?: string;
     quantity: number;
+  }[];
+}
+
+export interface OrderPreviewResult {
+  subtotal: number;
+  discountAmount: number;
+  shippingFee: number;
+  total: number;
+  currency: string;
+  appliedPromo: string;
+  promoSource: 'promotions' | 'none';
+  itemCount: number;
+  items: {
+    productId: string;
+    name: string;
+    productName: string;
+    sku: string;
+    variantLabel: string;
+    quantity: number;
+    unitPrice: number;
+    lineTotal: number;
   }[];
 }
 
@@ -1909,38 +2156,129 @@ export interface CreatedPublicOrder {
 
 const PUBLIC_FREE_SHIPPING_THRESHOLD = 3_000_000;
 const PUBLIC_STANDARD_SHIPPING_FEE = 45_000;
-const VALID_PUBLIC_PROMO_CODES = new Set(['TMSITE10', 'TMSTUDIO10']);
 
-export async function createPublicOrderInMongo(
-  input: CreatePublicOrderInput,
-  requestId: string
-): Promise<CreatedPublicOrder> {
-  const db = await getTmAdminDb(requestId);
-  const productsCollName = await resolveCollection(db, ['products']);
+async function resolvePromotionDiscountFromMongo(
+  db: NativeDb,
+  rawCode: string | undefined,
+  subtotal: number
+): Promise<{
+  appliedPromo: string;
+  discountAmount: number;
+  freeShipping: boolean;
+  promoSource: 'promotions' | 'none';
+}> {
+  const code = (rawCode ?? '').trim().toUpperCase();
+  if (!code || subtotal <= 0) {
+    return {
+      appliedPromo: '',
+      discountAmount: 0,
+      freeShipping: false,
+      promoSource: 'none',
+    };
+  }
+
+  const promoCollName = await resolveCollection(
+    db,
+    getCollectionCandidates('promotions')
+  );
+  if (promoCollName) {
+    const promoDoc = (await db.collection(promoCollName).findOne(
+      {
+        code,
+        status: 'active',
+        channel: { $in: ['website', 'all'] },
+      },
+      { projection: PRIVATE_FIELD_EXCLUSION }
+    )) as RawDoc | null;
+
+    if (promoDoc) {
+      const now = Date.now();
+      const startDate = promoDoc.startDate ? new Date(String(promoDoc.startDate)).getTime() : null;
+      const endDate = promoDoc.endDate ? new Date(String(promoDoc.endDate)).getTime() : null;
+      const withinWindow =
+        (!startDate || Number.isNaN(startDate) || now >= startDate) &&
+        (!endDate || Number.isNaN(endDate) || now <= endDate);
+
+      const minOrderValue = Math.max(0, asNumber(promoDoc.minOrderValue, 0));
+      const maxUses = Math.max(0, asNumber(promoDoc.maxUses, 0));
+      const usedCount = Math.max(0, asNumber(promoDoc.usedCount, 0));
+      const hasRemainingUses = maxUses === 0 || usedCount < maxUses;
+
+      if (withinWindow && subtotal >= minOrderValue && hasRemainingUses) {
+        const discountType = String(promoDoc.discountType ?? 'percent');
+        const discountValue = Math.max(0, asNumber(promoDoc.discountValue, 0));
+        const maxDiscount = Math.max(0, asNumber(promoDoc.maxDiscount, 0));
+
+        if (discountType === 'free_shipping') {
+          return {
+            appliedPromo: code,
+            discountAmount: 0,
+            freeShipping: true,
+            promoSource: 'promotions',
+          };
+        }
+
+        let computed =
+          discountType === 'fixed'
+            ? discountValue
+            : Math.round((subtotal * Math.min(100, discountValue)) / 100);
+        if (maxDiscount > 0) {
+          computed = Math.min(computed, maxDiscount);
+        }
+        computed = Math.min(subtotal, Math.max(0, computed));
+
+        return {
+          appliedPromo: code,
+          discountAmount: computed,
+          freeShipping: false,
+          promoSource: 'promotions',
+        };
+      }
+    }
+  }
+
+  return {
+    appliedPromo: '',
+    discountAmount: 0,
+    freeShipping: false,
+    promoSource: 'none',
+  };
+}
+
+export async function previewPublicOrderInMongo(
+  items: CreatePublicOrderInput['items'],
+  promoCode?: string,
+  requestId = 'order-preview'
+): Promise<OrderPreviewResult> {
+  const db = await getSiteMongoDb(requestId);
+  const productsCollName = await resolveCollection(
+    db,
+    getCollectionCandidates('products')
+  );
   if (!productsCollName) {
     throw new Error('PRODUCTS_COLLECTION_UNAVAILABLE');
   }
 
-  // Authoritative server-side price lookup for every line item (never trust client prices)
   const productIds = Array.from(
-    new Set(input.items.map((it) => it.productId.trim()).filter(Boolean))
+    new Set(items.map((it) => it.productId.trim()).filter(Boolean))
   );
-  const idCandidates: unknown[] = [];
+  const objectIdCandidates: mongoose.Types.ObjectId[] = [];
   for (const id of productIds) {
-    idCandidates.push(id);
     if (mongoose.Types.ObjectId.isValid(id)) {
-      idCandidates.push(new mongoose.Types.ObjectId(id));
+      objectIdCandidates.push(new mongoose.Types.ObjectId(id));
     }
+  }
+
+  const idOrClauses: Record<string, unknown>[] = [{ id: { $in: productIds } }];
+  if (objectIdCandidates.length > 0) {
+    idOrClauses.push({ _id: { $in: objectIdCandidates } });
   }
 
   const productDocs = (await db
     .collection(productsCollName)
     .find(
       {
-        $and: [
-          ACTIVE_NOT_DELETED_FILTER,
-          { $or: [{ _id: { $in: idCandidates } }, { id: { $in: idCandidates } }] },
-        ],
+        $and: [ACTIVE_NOT_DELETED_FILTER, { $or: idOrClauses }],
       },
       { projection: PRIVATE_FIELD_EXCLUSION }
     )
@@ -1952,8 +2290,8 @@ export async function createPublicOrderInMongo(
     if (idStr) productById.set(idStr, doc);
   }
 
-  const resolvedItems: CreatedPublicOrder['items'] = [];
-  for (const line of input.items) {
+  const resolvedItems: OrderPreviewResult['items'] = [];
+  for (const line of items) {
     const doc = productById.get(line.productId.trim());
     if (!doc) {
       throw new Error(`PRODUCT_NOT_FOUND:${line.productId}`);
@@ -1996,13 +2334,16 @@ export async function createPublicOrderInMongo(
       throw new Error(`PRODUCT_QUOTE_ONLY:${line.productId}`);
     }
 
+    const lineTotal = unitPrice * quantity;
     resolvedItems.push({
       productId: asId(doc._id ?? doc.id),
       name: productName,
+      productName,
       sku: resolvedSku,
       variantLabel: resolvedVariant,
       quantity,
       unitPrice,
+      lineTotal,
     });
   }
 
@@ -2010,21 +2351,95 @@ export async function createPublicOrderInMongo(
     throw new Error('EMPTY_ORDER_ITEMS');
   }
 
-  const subtotal = resolvedItems.reduce(
-    (sum, item) => sum + item.unitPrice * item.quantity,
-    0
+  const subtotal = resolvedItems.reduce((sum, item) => sum + item.lineTotal, 0);
+  const promoResult = await resolvePromotionDiscountFromMongo(
+    db,
+    promoCode,
+    subtotal
   );
-  const normalizedPromo = (input.promoCode ?? '').trim().toUpperCase();
-  const appliedPromo = VALID_PUBLIC_PROMO_CODES.has(normalizedPromo)
-    ? normalizedPromo
-    : '';
-  const discountAmount = appliedPromo ? Math.round(subtotal * 0.1) : 0;
   const shippingFee =
-    subtotal - discountAmount >= PUBLIC_FREE_SHIPPING_THRESHOLD
+    promoResult.freeShipping ||
+    subtotal - promoResult.discountAmount >= PUBLIC_FREE_SHIPPING_THRESHOLD
       ? 0
       : PUBLIC_STANDARD_SHIPPING_FEE;
-  const total = Math.max(0, subtotal - discountAmount + shippingFee);
+  const total = Math.max(0, subtotal - promoResult.discountAmount + shippingFee);
   const itemCount = resolvedItems.reduce((sum, item) => sum + item.quantity, 0);
+
+  return {
+    subtotal,
+    discountAmount: promoResult.discountAmount,
+    shippingFee,
+    total,
+    currency: 'VND',
+    appliedPromo: promoResult.appliedPromo,
+    promoSource: promoResult.promoSource,
+    itemCount,
+    items: resolvedItems,
+  };
+}
+
+export async function createPublicOrderInMongo(
+  input: CreatePublicOrderInput,
+  requestId: string
+): Promise<CreatedPublicOrder> {
+  const db = await getSiteMongoDb(requestId);
+  const ordersCollName =
+    (await resolveCollection(db, getCollectionCandidates('orders'))) ?? 'orders';
+
+  const cleanIdempotencyKey = input.idempotencyKey?.trim().slice(0, 128) || '';
+
+  // Idempotency guard: avoid duplicate orders on retries or double-clicks
+  if (cleanIdempotencyKey) {
+    const existing = (await db
+      .collection(ordersCollName)
+      .findOne({ idempotencyKey: cleanIdempotencyKey })) as RawDoc | null;
+    if (existing) {
+      const existingItems = Array.isArray(existing.items)
+        ? (existing.items as RawDoc[])
+        : [];
+      const shippingObj = (existing.shippingAddress ?? {}) as RawDoc;
+      return {
+        id: asId(existing._id ?? existing.id) || asText(existing.orderCode, 'vi'),
+        orderCode: asText(existing.orderCode ?? existing.code, 'vi'),
+        status: 'pending',
+        paymentStatus: 'unpaid',
+        paymentMethod:
+          existing.paymentMethod === 'bank_transfer' ? 'bank_transfer' : 'cod',
+        customerName: asText(existing.customerName, 'vi'),
+        customerEmail: asText(existing.customerEmail, 'vi'),
+        customerPhone: asText(existing.customerPhone, 'vi'),
+        shippingAddress: asText(shippingObj.address ?? existing.shippingAddress, 'vi'),
+        shippingCity: asText(existing.shippingCity ?? shippingObj.city, 'vi'),
+        note: asText(existing.note, 'vi'),
+        promoCode: asText(existing.promoCode, 'vi'),
+        subtotal: Math.max(0, asNumber(existing.subtotal, 0)),
+        shippingFee: Math.max(0, asNumber(existing.shippingFee, 0)),
+        discountAmount: Math.max(
+          0,
+          asNumber(existing.discountAmount ?? existing.discount, 0)
+        ),
+        total: Math.max(0, asNumber(existing.total ?? existing.grandTotal, 0)),
+        currency: asText(existing.currency, 'vi', 'VND'),
+        itemCount: Math.max(1, asNumber(existing.itemCount, existingItems.length)),
+        createdAtIso: asIsoDate(existing.createdAt),
+        items: existingItems.map((it) => ({
+          productId: asId(it.productId),
+          name: asText(it.productName ?? it.name, 'vi'),
+          sku: asText(it.sku, 'vi'),
+          variantLabel: asText(it.variantLabel, 'vi'),
+          quantity: Math.max(1, asNumber(it.quantity, 1)),
+          unitPrice: Math.max(0, asNumber(it.unitPrice, 0)),
+        })),
+      };
+    }
+  }
+
+  // Authoritative server-side price & promotion calculation
+  const preview = await previewPublicOrderInMongo(
+    input.items,
+    input.promoCode,
+    requestId
+  );
 
   const now = new Date();
   const suffix = crypto.randomBytes(3).toString('hex').toUpperCase();
@@ -2032,14 +2447,14 @@ export async function createPublicOrderInMongo(
     now.getUTCMonth() + 1
   ).padStart(2, '0')}-${suffix}`;
 
-  const ordersCollName =
-    (await resolveCollection(db, ['orders'])) ?? 'orders';
-
+  // Converged document shape matching both OrderAdminDocSchema and OrderSiteCompatDocSchema
   const insertResult = await db.collection(ordersCollName).insertOne({
     orderCode,
     code: orderCode,
+    channel: 'website',
     status: 'pending',
     paymentStatus: 'unpaid',
+    paidAmount: 0,
     paymentMethod: input.paymentMethod,
     customerName: input.customerName.trim().slice(0, 120),
     customerEmail: input.customerEmail.trim().slice(0, 160),
@@ -2053,17 +2468,19 @@ export async function createPublicOrderInMongo(
     },
     shippingCity: input.shippingCity.trim().slice(0, 80),
     note: (input.note ?? '').trim().slice(0, 500),
-    promoCode: appliedPromo,
-    subtotal,
-    shippingFee,
-    discountAmount,
-    total,
-    grandTotal: total,
-    currency: 'VND',
-    itemCount,
-    items: resolvedItems,
+    promoCode: preview.appliedPromo,
+    subtotal: preview.subtotal,
+    discount: preview.discountAmount,
+    discountAmount: preview.discountAmount,
+    shippingFee: preview.shippingFee,
+    total: preview.total,
+    grandTotal: preview.total,
+    currency: preview.currency,
+    itemCount: preview.itemCount,
+    items: preview.items,
     userId: (input.userId ?? 'guest').trim().slice(0, 128),
     source: 'tm-site',
+    ...(cleanIdempotencyKey ? { idempotencyKey: cleanIdempotencyKey } : {}),
     requestId,
     createdAt: now,
     updatedAt: now,
@@ -2081,17 +2498,129 @@ export async function createPublicOrderInMongo(
     shippingAddress: input.shippingAddress.trim().slice(0, 240),
     shippingCity: input.shippingCity.trim().slice(0, 80),
     note: (input.note ?? '').trim().slice(0, 500),
-    promoCode: appliedPromo,
-    subtotal,
-    shippingFee,
-    discountAmount,
-    total,
-    currency: 'VND',
-    itemCount,
+    promoCode: preview.appliedPromo,
+    subtotal: preview.subtotal,
+    shippingFee: preview.shippingFee,
+    discountAmount: preview.discountAmount,
+    total: preview.total,
+    currency: preview.currency,
+    itemCount: preview.itemCount,
     createdAtIso: now.toISOString(),
-    items: resolvedItems,
+    items: preview.items.map((it) => ({
+      productId: it.productId,
+      name: it.name,
+      sku: it.sku,
+      variantLabel: it.variantLabel,
+      quantity: it.quantity,
+      unitPrice: it.unitPrice,
+    })),
   };
 
   assertNoPrivatePublicFields(created);
   return created;
+}
+
+/**
+ * Lightweight full-catalog sitemap query (no 50-record cap).
+ * Projects only slug, updatedAt, and sitemap visibility fields.
+ */
+export async function loadAllSitemapRecordsFromMongo(
+  locale: 'vi' | 'en'
+): Promise<{
+  products: { slug: string; updatedAt?: string }[];
+  posts: { slug: string; updatedAt?: string }[];
+  pages: { slug: string; updatedAt?: string }[];
+}> {
+  const db = await getSiteMongoDb();
+  const [productsColl, postsColl, pagesColl] = await Promise.all([
+    resolveCollection(db, getCollectionCandidates('products')),
+    resolveCollection(db, getCollectionCandidates('posts')),
+    resolveCollection(db, getCollectionCandidates('static_pages')),
+  ]);
+
+  const [rawProducts, rawPosts, rawPages] = await Promise.all([
+    productsColl
+      ? (db
+          .collection(productsColl)
+          .find(
+            {
+              $and: [
+                ACTIVE_NOT_DELETED_FILTER,
+                {
+                  $or: [
+                    { status: { $in: ['active', 'published', 'out_of_stock'] } },
+                    { status: { $exists: false }, isActive: { $ne: false } },
+                  ],
+                },
+              ],
+            },
+            { projection: { _id: 1, slug: 1, updatedAt: 1 } }
+          )
+          .sort({ updatedAt: -1 })
+          .limit(5000)
+          .toArray() as Promise<RawDoc[]>)
+      : Promise.resolve([]),
+    postsColl
+      ? (db
+          .collection(postsColl)
+          .find(
+            {
+              $and: [
+                ACTIVE_NOT_DELETED_FILTER,
+                {
+                  $or: [
+                    { status: { $in: ['published', 'active'] } },
+                    { isPublished: true },
+                  ],
+                },
+              ],
+            },
+            { projection: { _id: 1, slug: 1, updatedAt: 1 } }
+          )
+          .sort({ updatedAt: -1 })
+          .limit(2000)
+          .toArray() as Promise<RawDoc[]>)
+      : Promise.resolve([]),
+    pagesColl
+      ? (db
+          .collection(pagesColl)
+          .find(
+            {
+              $and: [
+                ACTIVE_NOT_DELETED_FILTER,
+                { showInSitemap: { $ne: false } },
+                {
+                  $or: [
+                    { status: { $in: ['published', 'active'] } },
+                    { isPublished: true },
+                    { status: { $exists: false } },
+                  ],
+                },
+              ],
+            },
+            { projection: { _id: 1, slug: 1, updatedAt: 1, showInSitemap: 1 } }
+          )
+          .sort({ updatedAt: -1 })
+          .limit(500)
+          .toArray() as Promise<RawDoc[]>)
+      : Promise.resolve([]),
+  ]);
+
+  const mapRows = (rows: RawDoc[]) =>
+    rows
+      .map((doc) => {
+        const slug = asText(doc.slug, locale) || asId(doc._id);
+        if (!slug) return null;
+        return {
+          slug,
+          updatedAt: doc.updatedAt ? asIsoDate(doc.updatedAt) : undefined,
+        };
+      })
+      .filter((r): r is NonNullable<typeof r> => r !== null);
+
+  return {
+    products: mapRows(rawProducts),
+    posts: mapRows(rawPosts),
+    pages: mapRows(rawPages),
+  };
 }

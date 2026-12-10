@@ -68,7 +68,7 @@ export function HeroSection({
                 }}
                 className="flex flex-wrap items-center gap-3 pt-2"
               >
-                <motion.div whileHover={{ y: -1 }} whileTap={{ scale: 0.98 }}>
+                <motion.div whileTap={{ scale: 0.98 }}>
                   <Button asChild size="lg">
                     <Link href={hero.primaryAction.href}>
                       <span>{hero.primaryAction.label}</span>
@@ -77,7 +77,7 @@ export function HeroSection({
                   </Button>
                 </motion.div>
                 {hero.secondaryAction && (
-                  <motion.div whileHover={{ y: -1 }} whileTap={{ scale: 0.98 }}>
+                  <motion.div whileTap={{ scale: 0.98 }}>
                     <Button asChild variant="outline" size="lg">
                       <Link href={hero.secondaryAction.href}>
                         {hero.secondaryAction.label}
@@ -103,10 +103,10 @@ export function HeroSection({
             <div className="tm-bento-surface flex h-full flex-col justify-between p-4">
               <ResponsiveImage
                 media={hero.visual}
+                preset="hero"
                 aspectClass="aspect-[4/3] lg:h-full lg:min-h-[300px]"
                 priority
                 sizes="(max-width: 1024px) 100vw, 42vw"
-                caption="LUMEN · MONOLITH · ATELIER"
               />
             </div>
           </motion.div>

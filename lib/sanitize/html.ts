@@ -139,3 +139,5 @@ export function sanitizeRichHtml(rawHtml: string): string {
     }
   );
 }
+
+export const sanitizeHtmlFragment = sanitizeRichHtml;

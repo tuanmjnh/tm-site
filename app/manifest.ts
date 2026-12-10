@@ -1,34 +1,48 @@
 import type { MetadataRoute } from 'next';
+import { resolvePublicTenantBranding } from '@/lib/branding/tenant-assets';
 
 export default function manifest(): MetadataRoute.Manifest {
+  const { brand, assets } = resolvePublicTenantBranding();
+
   return {
     id: '/',
-    name: 'TM-Site — Architectural Lighting & Workspace Store',
-    short_name: 'TM-Site',
-    description:
-      'Architectural lighting, CNC workspace hardware, acoustic panels, multi-format editorial journal, QR product lookup, and seamless shopping.',
+    name: brand.tagline ? `${brand.name} — ${brand.tagline}` : brand.name,
+    short_name: brand.shortName || brand.name,
+    description: brand.description,
     start_url: '/',
     scope: '/',
     display: 'standalone',
     orientation: 'portrait-primary',
-    background_color: '#fafafb',
-    theme_color: '#0f1115',
+    background_color: brand.backgroundColor,
+    theme_color: brand.themeColor,
     categories: ['shopping', 'lifestyle', 'business'],
     icons: [
       {
-        src: '/pwa-192x192.png',
+        src: assets.pwa192,
         sizes: '192x192',
         type: 'image/png',
         purpose: 'any',
       },
       {
-        src: '/pwa-512x512.png',
+        src: assets.pwa384,
+        sizes: '384x384',
+        type: 'image/png',
+        purpose: 'any',
+      },
+      {
+        src: assets.pwa512,
         sizes: '512x512',
         type: 'image/png',
         purpose: 'any',
       },
       {
-        src: '/pwa-maskable-512x512.png',
+        src: assets.pwaMaskable192,
+        sizes: '192x192',
+        type: 'image/png',
+        purpose: 'maskable',
+      },
+      {
+        src: assets.pwaMaskable512,
         sizes: '512x512',
         type: 'image/png',
         purpose: 'maskable',

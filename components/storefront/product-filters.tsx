@@ -191,7 +191,7 @@ export function ProductFiltersBar({
                   </span>
                 </Button>
               </SheetTrigger>
-              <SheetContent side="left" className="overflow-y-auto">
+              <SheetContent side="right" className="overflow-y-auto">
                 <SheetHeader>
                   <SheetTitle>
                     {isEn ? 'Catalog filters' : 'Bộ lọc danh mục'}

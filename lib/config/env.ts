@@ -100,17 +100,17 @@ export function getServerEnv(): ServerEnvConfig {
     : null;
 
   const explicitSource = process.env.TM_SITE_DATA_SOURCE?.trim().toLowerCase();
+  const isProd = process.env.NODE_ENV === 'production';
   const fixturesAllowed =
-    process.env.TM_SITE_ENABLE_FIXTURES === 'true' ||
-    process.env.NODE_ENV !== 'production';
+    !isProd && process.env.TM_SITE_ENABLE_FIXTURES !== 'false';
 
   let dataSourceMode: DataSourceMode;
-  if (explicitSource === 'mongo' && mongo) {
-    dataSourceMode = 'mongo';
-  } else if ((explicitSource === 'live' || explicitSource === 'api') && adminApiUrl) {
-    dataSourceMode = 'live';
-  } else if (explicitSource === 'fixture' && fixturesAllowed) {
-    dataSourceMode = 'fixture';
+  if (explicitSource === 'mongo') {
+    dataSourceMode = mongo ? 'mongo' : 'unconfigured';
+  } else if (explicitSource === 'live' || explicitSource === 'api') {
+    dataSourceMode = adminApiUrl ? 'live' : 'unconfigured';
+  } else if (explicitSource === 'fixture') {
+    dataSourceMode = fixturesAllowed ? 'fixture' : 'unconfigured';
   } else if (mongo) {
     dataSourceMode = 'mongo';
   } else if (adminApiUrl) {

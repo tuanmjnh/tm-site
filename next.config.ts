@@ -48,9 +48,13 @@ const nextConfig: NextConfig = {
     ignoreBuildErrors: false,
   },
   images: {
+    dangerouslyAllowSVG: true,
+    contentSecurityPolicy: "default-src 'self'; script-src 'none'; sandbox;",
     formats: ["image/avif", "image/webp"],
-    deviceSizes: [360, 480, 640, 768, 1024, 1280, 1536],
-    imageSizes: [64, 128, 256, 384],
+    deviceSizes: [360, 480, 640, 768, 1024, 1280, 1536, 1920, 2048],
+    imageSizes: [64, 96, 128, 256, 384],
+    qualities: [65, 75, 82, 85, 92],
+    minimumCacheTTL: 3600,
     remotePatterns,
   },
   async headers() {

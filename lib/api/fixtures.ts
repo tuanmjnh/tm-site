@@ -123,17 +123,6 @@ function buildBootstrapFixture(locale: 'vi' | 'en'): PublicBootstrapResponse {
           sortOrder: 3,
         },
         {
-          id: 'menu-h-4',
-          menuId: 'header',
-          location: 'header',
-          label: isEn ? 'Scan QR' : 'Quét QR',
-          href: '/scan',
-          linkType: 'internal',
-          parentId: null,
-          openInNewTab: false,
-          sortOrder: 4,
-        },
-        {
           id: 'menu-h-5',
           menuId: 'header',
           location: 'header',

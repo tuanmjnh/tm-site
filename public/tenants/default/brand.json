@@ -1,0 +1,13 @@
+{
+  "name": "TM-Admin",
+  "shortName": "TM-Admin",
+  "tagline": "Quản trị doanh nghiệp & nội dung tập trung",
+  "description": "Hệ thống quản trị doanh nghiệp, bán hàng POS, kho vận và nội dung đa ngôn ngữ tập trung.",
+  "primaryColor": "#4f46e5",
+  "accentColor": "#38bdf8",
+  "backgroundColor": "#0b101d",
+  "themeColor": "#0b101d",
+  "gradientFrom": "#0f172a",
+  "gradientTo": "#312e81",
+  "monogram": "TM"
+}

@@ -100,6 +100,7 @@ export const PublicProductCardSchema = z.object({
   category: PublicCategoryRefSchema,
   availability: AvailabilitySchema.optional(),
   highlightLabel: z.string().max(48).optional(),
+  matchedHint: z.string().max(96).optional(),
   canonicalPath: z.string().startsWith('/'),
   updatedAt: z.string().optional(),
 });
@@ -134,9 +135,24 @@ export const BreadcrumbItemSchema = z.object({
 });
 export type BreadcrumbItemDTO = z.infer<typeof BreadcrumbItemSchema>;
 
+export const PublicProductModel3DSchema = z.object({
+  url: SafeUrlSchema,
+  format: z.enum(['glb', 'gltf']).default('glb'),
+  posterUrl: SafeUrlSchema.optional(),
+  usdzUrl: SafeUrlSchema.optional(),
+  autoRotate: z.boolean().default(false),
+  cameraControls: z.boolean().default(true),
+  autoPlayAnimation: z.boolean().default(false),
+  fileSizeBytes: z.number().int().positive().optional(),
+});
+export type PublicProductModel3DDTO = z.infer<
+  typeof PublicProductModel3DSchema
+>;
+
 export const PublicProductDetailSchema = PublicProductCardSchema.extend({
   descriptionHtml: z.string().optional(),
   gallery: z.array(PublicMediaSchema).default([]),
+  model3d: PublicProductModel3DSchema.optional(),
   variants: z.array(PublicProductVariantSchema).default([]),
   attributes: z.array(PublicProductAttributeSchema).default([]),
   breadcrumbs: z.array(BreadcrumbItemSchema).default([]),
@@ -185,12 +201,29 @@ export type PublicProductListResponseDTO = z.infer<
   typeof PublicProductListResponseSchema
 >;
 
-export const NavLinkSchema = z.object({
-  label: z.string(),
-  href: SafeUrlSchema,
-  description: z.string().optional(),
-});
-export type NavLinkDTO = z.infer<typeof NavLinkSchema>;
+export interface NavLinkDTO {
+  id?: string;
+  label: string;
+  href: string;
+  description?: string;
+  sortOrder?: number;
+  linkType?: 'internal' | 'category' | 'external';
+  openInNewTab?: boolean;
+  children?: NavLinkDTO[];
+}
+
+export const NavLinkSchema: z.ZodType<NavLinkDTO> = z.lazy(() =>
+  z.object({
+    id: z.string().optional(),
+    label: z.string(),
+    href: SafeUrlSchema,
+    description: z.string().optional(),
+    sortOrder: z.number().int().optional(),
+    linkType: z.enum(['internal', 'category', 'external']).optional(),
+    openInNewTab: z.boolean().optional(),
+    children: z.array(NavLinkSchema).optional(),
+  })
+);
 
 export const FooterColumnSchema = z.object({
   title: z.string(),
@@ -205,6 +238,19 @@ export const PublicNavigationSchema = z.object({
   bottomQuick: z.array(NavLinkSchema).default([]),
 });
 export type PublicNavigationDTO = z.infer<typeof PublicNavigationSchema>;
+
+export const CompanyLocationSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  address: z.string(),
+  phone: z.string().optional(),
+  email: z.string().optional(),
+  mapEmbedUrl: SafeUrlSchema.optional(),
+  externalMapUrl: SafeUrlSchema,
+  isDefault: z.boolean().default(false),
+  sortOrder: z.number().int().default(0),
+});
+export type CompanyLocationDTO = z.infer<typeof CompanyLocationSchema>;
 
 export const PublicBootstrapSchema = z.object({
   brand: z.object({
@@ -231,6 +277,7 @@ export const PublicBootstrapSchema = z.object({
     phone: z.string(),
     address: z.string(),
     hours: z.string(),
+    locations: z.array(CompanyLocationSchema).default([]),
   }),
   features: z.object({
     accountEnabled: z.boolean().default(true),
@@ -393,3 +440,37 @@ export const ContactInquiryInputSchema = z.object({
   productSlug: z.string().trim().max(120).optional(),
 });
 export type ContactInquiryInput = z.infer<typeof ContactInquiryInputSchema>;
+
+export interface SearchQuickPageDTO {
+  id: string;
+  kind: 'contact' | 'about' | 'page' | 'utility';
+  title: string;
+  subtitle: string;
+  href: string;
+  badge?: string;
+  meta?: {
+    phone?: string;
+    email?: string;
+    address?: string;
+    hours?: string;
+  };
+}
+
+export interface SearchArticleCategoryDTO {
+  id: string;
+  kind: 'format' | 'category';
+  label: string;
+  href: string;
+  count: number;
+  format?: ArticleFormat;
+}
+
+export interface UniversalSearchResultDTO {
+  query: string;
+  products: PublicProductCardDTO[];
+  articles: PublicContentSummaryDTO[];
+  categories: PublicCategoryDTO[];
+  articleCategories: SearchArticleCategoryDTO[];
+  pages: SearchQuickPageDTO[];
+}
+

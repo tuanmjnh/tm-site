@@ -22,6 +22,8 @@ export async function GET(req: NextRequest) {
         items: result.data.products.slice(0, limit),
         articles: result.data.articles.slice(0, limit),
         categories: result.data.categories.slice(0, limit),
+        articleCategories: result.data.articleCategories.slice(0, limit),
+        pages: result.data.pages.slice(0, limit),
       },
       {
         status: 200,

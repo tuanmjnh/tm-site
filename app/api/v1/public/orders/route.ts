@@ -37,6 +37,7 @@ const CreateOrderRequestSchema = z.object({
   paymentMethod: z.enum(['cod', 'bank_transfer']),
   promoCode: z.string().trim().max(32).optional().default(''),
   userId: z.string().trim().max(128).optional().default('guest'),
+  idempotencyKey: z.string().trim().min(8).max(128).optional(),
   items: z.array(CreateOrderItemSchema).min(1).max(25),
 });
 
@@ -75,8 +76,24 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  const headerIdempotencyKey =
+    request.headers.get('idempotency-key')?.trim().slice(0, 128) || undefined;
+  const resolvedIdempotencyKey =
+    parsed.data.idempotencyKey ||
+    (headerIdempotencyKey && headerIdempotencyKey.length >= 8
+      ? headerIdempotencyKey
+      : undefined);
+
   try {
-    const result = await createPublicOrder(parsed.data, requestId);
+    const result = await createPublicOrder(
+      {
+        ...parsed.data,
+        ...(resolvedIdempotencyKey
+          ? { idempotencyKey: resolvedIdempotencyKey }
+          : {}),
+      },
+      requestId
+    );
     return noStoreJson(
       {
         ok: true,

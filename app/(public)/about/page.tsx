@@ -11,7 +11,6 @@ import {
 import { getServerEnv } from '@/lib/config/env';
 import { getServerLocale } from '@/lib/i18n/server-locale';
 import { getDictionary } from '@/lib/i18n/dictionaries';
-import { sanitizeHtmlFragment } from '@/lib/sanitize/html';
 import {
   buildOrganizationJsonLd,
   buildPageMetadata,
@@ -25,6 +24,9 @@ import { SiteContainer } from '@/components/site/site-container';
 import { Breadcrumbs } from '@/components/site/breadcrumbs';
 import { PageHeading } from '@/components/site/page-heading';
 import { ResponsiveImage } from '@/components/site/responsive-image';
+import { ShowcaseGalleryGrid } from '@/components/site/showcase-gallery-grid';
+import { CompanyLocations } from '@/components/site/company-locations';
+import { RichContentRenderer } from '@/components/content/rich-content-renderer';
 import { JsonLd } from '@/components/site/json-ld';
 import { Button } from '@/components/ui/button';
 
@@ -45,7 +47,7 @@ export async function generateMetadata(): Promise<Metadata> {
       title: dict.common.about,
       description: bootstrap.brand.description,
       canonicalPath: '/about',
-      ogImage: showcase?.bannerUrl || '/images/editorial-showroom-about.jpg',
+      ogImage: showcase?.bannerUrl || '/tenants/default/pwa-512.png',
     });
   } catch {
     return { title: dict.common.about };
@@ -69,13 +71,10 @@ export default async function AboutPage() {
     ]);
 
   const isLiveBrand = source === 'mongo' || source === 'live';
-  const sanitizedAboutHtml =
-    isLiveBrand && aboutContent?.bodyHtml
-      ? sanitizeHtmlFragment(aboutContent.bodyHtml)
-      : '';
+  const aboutBodyHtml =
+    isLiveBrand && aboutContent?.bodyHtml ? aboutContent.bodyHtml : '';
 
-  const bannerUrl =
-    (isLiveBrand && showcase?.bannerUrl) || '/images/editorial-showroom-about.jpg';
+  const bannerUrl = isLiveBrand ? showcase?.bannerUrl : undefined;
 
   const fixtureMetrics = isEn
     ? [
@@ -186,6 +185,7 @@ export default async function AboutPage() {
               placeholderKind: 'brand',
               accentTone: 'slate',
             }}
+            preset="hero"
             aspectClass="aspect-[16/9] sm:aspect-[21/9]"
             priority
             sizes="(max-width: 1280px) 100vw, 1216px"
@@ -211,14 +211,14 @@ export default async function AboutPage() {
       {/* Brand story / static page + Showroom info split */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <div className="tm-bento-surface p-6 sm:p-8 space-y-4 lg:col-span-7">
-          {sanitizedAboutHtml ? (
+          {aboutBodyHtml ? (
             <>
               <h2 className="text-xl font-semibold tracking-tight text-foreground">
                 {aboutContent?.title || bootstrap.brand.name}
               </h2>
-              <div
-                className="tm-prose text-sm leading-relaxed text-text-secondary space-y-3"
-                dangerouslySetInnerHTML={{ __html: sanitizedAboutHtml }}
+              <RichContentRenderer
+                html={aboutBodyHtml}
+                className="tm-prose text-sm leading-relaxed text-text-secondary"
               />
             </>
           ) : isLiveBrand ? (
@@ -346,39 +346,10 @@ export default async function AboutPage() {
           <h2 className="text-xl font-semibold tracking-tight text-foreground">
             {isEn ? 'Featured Spaces & Showcase' : 'Không gian & Bộ sưu tập tiêu biểu'}
           </h2>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {showcase.gallery.map((item, idx) => (
-              <div
-                key={`${item.url}-${idx}`}
-                className="tm-bento-surface overflow-hidden p-3 space-y-3"
-              >
-                <ResponsiveImage
-                  media={{
-                    url: item.url,
-                    alt: item.title || `${bootstrap.brand.name} ${idx + 1}`,
-                    placeholderKind: 'workspace',
-                    accentTone: 'slate',
-                  }}
-                  aspectClass="aspect-[4/3]"
-                  sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 384px"
-                />
-                {(item.badge || item.title) && (
-                  <div className="px-1 pb-1 space-y-1">
-                    {item.badge && (
-                      <p className="font-mono text-[11px] uppercase tracking-wider text-primary">
-                        {item.badge}
-                      </p>
-                    )}
-                    {item.title && (
-                      <p className="text-sm font-semibold text-foreground">
-                        {item.title}
-                      </p>
-                    )}
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
+          <ShowcaseGalleryGrid
+            items={showcase.gallery}
+            brandName={bootstrap.brand.name}
+          />
         </section>
       )}
 
@@ -404,6 +375,15 @@ export default async function AboutPage() {
             ))}
           </div>
         </section>
+      )}
+
+      {/* Showroom & Branch Locations with Google Maps */}
+      {bootstrap.contact.locations.length > 0 && (
+        <CompanyLocations
+          locations={bootstrap.contact.locations}
+          compact
+          className="border-t border-border pt-8"
+        />
       )}
 
       {/* CTA */}

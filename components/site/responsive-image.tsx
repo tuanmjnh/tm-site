@@ -12,6 +12,11 @@ import {
   Waves,
 } from 'lucide-react';
 import type { PublicMediaDTO } from '@/lib/api/schemas';
+import {
+  IMAGE_SIZE_PRESETS,
+  getSizedImageUrl,
+  type ImageSizePreset,
+} from '@/lib/media/image-sizing';
 import { cn } from '@/lib/utils';
 
 const TONE_MAP = {
@@ -53,20 +58,28 @@ function PlaceholderIcon({
 export function ResponsiveImage({
   media,
   aspectClass = 'aspect-[4/3]',
+  preset = 'card',
   priority = false,
-  sizes = '(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw',
+  sizes,
+  quality,
+  objectFit = 'cover',
   className,
   caption,
 }: {
   media?: PublicMediaDTO | null;
   aspectClass?: string;
+  preset?: ImageSizePreset;
   priority?: boolean;
   sizes?: string;
+  quality?: number;
+  objectFit?: 'cover' | 'contain';
   className?: string;
   caption?: string;
 }) {
-  const [hasError, setHasError] = React.useState(false);
-  const src = media?.url;
+  const [failedSrc, setFailedSrc] = React.useState<string | null>(null);
+  const presetConfig = IMAGE_SIZE_PRESETS[preset];
+  const src = getSizedImageUrl(media?.url, preset);
+  const hasError = Boolean(src && failedSrc === src);
   const alt = media?.alt ?? 'Hình ảnh sản phẩm';
   const tone = TONE_MAP[media?.accentTone ?? 'slate'];
 
@@ -83,11 +96,17 @@ export function ResponsiveImage({
           src={src}
           alt={alt}
           fill
-          sizes={sizes}
+          sizes={sizes ?? presetConfig.sizes}
+          quality={quality ?? presetConfig.quality}
           priority={priority}
+          loading={priority ? undefined : 'lazy'}
+          decoding="async"
           referrerPolicy="no-referrer"
-          onError={() => setHasError(true)}
-          className="object-cover transition-transform duration-200 ease-out"
+          onError={() => setFailedSrc(src)}
+          className={cn(
+            objectFit === 'contain' ? 'object-contain' : 'object-cover',
+            'transition-transform duration-200 ease-out'
+          )}
         />
       ) : (
         <div

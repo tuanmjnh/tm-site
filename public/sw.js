@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tm-site-v3';
+const CACHE_NAME = 'tm-site-v4';
 const STATIC_ASSETS = [
   '/',
   '/products',
@@ -7,9 +7,10 @@ const STATIC_ASSETS = [
   '/contact',
   '/scan',
   '/icon.svg',
-  '/pwa-192x192.png',
-  '/pwa-512x512.png',
-  '/apple-touch-icon.png',
+  '/tenants/default/logo.svg',
+  '/tenants/default/pwa-192.png',
+  '/tenants/default/pwa-512.png',
+  '/tenants/default/apple-touch-icon.png',
 ];
 
 const NEVER_CACHE_PREFIXES = [
@@ -30,7 +31,9 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE_NAME)
-      .then((cache) => cache.addAll(STATIC_ASSETS))
+      .then((cache) =>
+        Promise.allSettled(STATIC_ASSETS.map((asset) => cache.add(asset)))
+      )
       .catch(() => undefined)
   );
   self.skipWaiting();
@@ -79,11 +82,14 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Stale-while-revalidate for static images and immutable bundles
+  // Stale-while-revalidate for tenant branding assets, static images, and immutable bundles
   if (
-    url.pathname.startsWith('/images/') ||
+    url.pathname.startsWith('/tenants/') ||
     url.pathname.startsWith('/_next/static/') ||
+    url.pathname.startsWith('/_next/image') ||
     url.pathname.endsWith('.png') ||
+    url.pathname.endsWith('.webp') ||
+    url.pathname.endsWith('.avif') ||
     url.pathname.endsWith('.svg')
   ) {
     event.respondWith(

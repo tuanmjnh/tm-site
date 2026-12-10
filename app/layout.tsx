@@ -11,6 +11,7 @@ import {
   ServiceWorkerRegistrar,
 } from '@/components/pwa/pwa-controls';
 import { Toaster } from '@/components/ui/sonner';
+import { resolvePublicTenantBranding } from '@/lib/branding/tenant-assets';
 import { getServerEnv } from '@/lib/config/env';
 import { getServerLocale } from '@/lib/i18n/server-locale';
 import { loadBootstrap, loadNavigation } from '@/server/loaders/storefront';
@@ -31,7 +32,8 @@ const FALLBACK_BOOTSTRAP: PublicBootstrapDTO = {
     tagline: 'Thiết bị kiến trúc & không gian làm việc tinh gọn',
     description:
       'Cửa hàng trực tuyến chiếu sáng kiến trúc, hệ bàn làm việc nhôm CNC, tiêu âm và phần cứng chính xác.',
-    ogImageUrl: '/images/hero-studio-lighting.jpg',
+    logoUrl: '/tenants/default/logo.svg',
+    ogImageUrl: '/tenants/default/pwa-512.png',
   },
   locale: 'vi',
   supportedLocales: ['vi', 'en'],
@@ -41,6 +43,7 @@ const FALLBACK_BOOTSTRAP: PublicBootstrapDTO = {
     phone: '+84 28 3890 1200',
     address: 'TP. Hồ Chí Minh, Việt Nam',
     hours: 'Thứ 2 – Thứ 7 · 08:30 – 18:30',
+    locations: [],
   },
   features: {
     accountEnabled: true,
@@ -54,7 +57,6 @@ const FALLBACK_NAVIGATION: PublicNavigationDTO = {
     { label: 'Sản phẩm', href: '/products' },
     { label: 'Bài viết', href: '/articles' },
     { label: 'Giới thiệu', href: '/about' },
-    { label: 'Quét QR', href: '/scan' },
     { label: 'Liên hệ', href: '/contact' },
   ],
   footerColumns: [
@@ -81,14 +83,19 @@ export async function generateMetadata(): Promise<Metadata> {
   const env = getServerEnv();
   const locale = await getServerLocale();
   const isEn = locale === 'en';
+  const tenantBranding = resolvePublicTenantBranding(env.mongo?.tenantCode);
 
-  let brandName = 'TM-Site';
-  let tagline = isEn
-    ? 'Architectural Lighting & Workspace Hardware'
-    : 'Thiết bị kiến trúc & không gian làm việc';
-  let description = isEn
-    ? 'Official online storefront synchronized with TM-Admin public catalog.'
-    : 'Cửa hàng trực tuyến chính hãng đồng bộ dữ liệu danh mục từ TM-Admin.';
+  let brandName = tenantBranding.brand.name || 'TM-Site';
+  let tagline =
+    tenantBranding.brand.tagline ||
+    (isEn
+      ? 'Architectural Lighting & Workspace Hardware'
+      : 'Thiết bị kiến trúc & không gian làm việc');
+  let description =
+    tenantBranding.brand.description ||
+    (isEn
+      ? 'Official online storefront synchronized with TM-Admin public catalog.'
+      : 'Cửa hàng trực tuyến chính hãng đồng bộ dữ liệu danh mục từ TM-Admin.');
 
   try {
     const { data: bootstrap } = await loadBootstrap(locale);
@@ -96,7 +103,7 @@ export async function generateMetadata(): Promise<Metadata> {
     if (bootstrap.brand.tagline) tagline = bootstrap.brand.tagline;
     if (bootstrap.brand.description) description = bootstrap.brand.description;
   } catch {
-    // Keep TM-Site defaults if upstream is temporarily unavailable
+    // Keep tenant defaults if upstream is temporarily unavailable
   }
 
   const titleDefault = `${brandName} — ${tagline}`;
@@ -115,10 +122,16 @@ export async function generateMetadata(): Promise<Metadata> {
     },
     icons: {
       icon: [
-        { url: '/icon.svg', type: 'image/svg+xml' },
-        { url: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' },
+        { url: tenantBranding.assets.logo, type: 'image/svg+xml' },
+        { url: tenantBranding.assets.pwa192, sizes: '192x192', type: 'image/png' },
       ],
-      apple: [{ url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
+      apple: [
+        {
+          url: tenantBranding.assets.appleTouchIcon,
+          sizes: '180x180',
+          type: 'image/png',
+        },
+      ],
     },
     openGraph: {
       title: titleDefault,
@@ -127,9 +140,9 @@ export async function generateMetadata(): Promise<Metadata> {
       siteName: brandName,
       images: [
         {
-          url: '/images/hero-studio-lighting.jpg',
-          width: 1200,
-          height: 675,
+          url: tenantBranding.assets.pwa512,
+          width: 512,
+          height: 512,
           alt: titleDefault,
         },
       ],
@@ -138,7 +151,7 @@ export async function generateMetadata(): Promise<Metadata> {
       card: 'summary_large_image',
       title: titleDefault,
       description,
-      images: ['/images/hero-studio-lighting.jpg'],
+      images: [tenantBranding.assets.pwa512],
     },
   };
 }
