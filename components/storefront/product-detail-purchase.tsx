@@ -4,33 +4,46 @@ import * as React from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
+  ArrowLeftRight,
   ArrowUpRight,
+  Check,
   Heart,
   Minus,
   Plus,
+  Share2,
   ShieldCheck,
   ShoppingBag,
   Zap,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import type { PublicProductDetailDTO } from '@/lib/api/schemas';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { PriceDisplay } from '@/components/site/price-display';
 import { AvailabilityBadge } from '@/components/site/availability-badge';
 import { ProductQrDialog } from '@/components/qr/product-qr-dialog';
+import { ProductSpecSheetDialog } from '@/components/storefront/product-spec-sheet-dialog';
 import { useCart } from '@/components/commerce/cart-provider';
+import { useCompare } from '@/components/storefront/compare-provider';
+import { useConsultationContext } from '@/components/site/consultation-context';
 import { useLocale } from '@/components/i18n/locale-provider';
 import { cn } from '@/lib/utils';
 
 export function ProductDetailPurchase({
   product,
+  brandName,
 }: {
   product: PublicProductDetailDTO;
+  brandName?: string;
   commerceEnabled?: boolean;
 }) {
   const router = useRouter();
   const { addItem, toggleWishlist, isWishlisted } = useCart();
-  const { dict } = useLocale();
+  const { toggleCompare, isCompared } = useCompare();
+  const { setActiveProduct } = useConsultationContext();
+  const { dict, locale } = useLocale();
+  const isEn = locale === 'en';
+  const [sharedCopied, setSharedCopied] = React.useState(false);
 
   const [selectedVariantId, setSelectedVariantId] = React.useState<string | null>(
     product.variants[0]?.id ?? null
@@ -48,6 +61,37 @@ export function ProductDetailPurchase({
   const canPurchase =
     unitPrice > 0 && activeAvailability !== 'out_of_stock';
   const saved = isWishlisted(product.id);
+  const compared = isCompared(product.id);
+
+  const activeVariantLabel = selectedVariant?.label;
+  const activeCurrency = activePrice?.currency ?? 'VND';
+  const activePriceText =
+    unitPrice > 0
+      ? activeCurrency === 'VND'
+        ? `${unitPrice.toLocaleString(isEn ? 'en-US' : 'vi-VN')} ₫`
+        : `${unitPrice.toLocaleString(isEn ? 'en-US' : 'vi-VN')} ${activeCurrency}`
+      : undefined;
+
+  // Publish active product & variant into floating Quick Consultation bar
+  React.useEffect(() => {
+    setActiveProduct({
+      productName: product.name,
+      productSlug: product.slug,
+      sku: activeSku,
+      variantLabel: activeVariantLabel,
+      priceText: activePriceText,
+    });
+    return () => {
+      setActiveProduct(null);
+    };
+  }, [
+    setActiveProduct,
+    product.name,
+    product.slug,
+    activeSku,
+    activeVariantLabel,
+    activePriceText,
+  ]);
 
   const variantOptionName =
     product.variants[0]?.optionName ?? dict.product.variantLabel;
@@ -78,6 +122,47 @@ export function ProductDetailPurchase({
     if (!canPurchase) return;
     await handleAddToCart(false);
     router.push('/checkout');
+  }
+
+  async function handleShareProduct() {
+    if (typeof window === 'undefined') return;
+    const shareUrl = `${window.location.origin}${product.canonicalPath}`;
+    try {
+      if (typeof navigator.share === 'function') {
+        await navigator.share({
+          title: product.name,
+          text: activeVariantLabel
+            ? `${product.name} (${activeVariantLabel})`
+            : product.name,
+          url: shareUrl,
+        });
+        return;
+      }
+      await navigator.clipboard.writeText(shareUrl);
+      setSharedCopied(true);
+      toast.success(
+        isEn
+          ? 'Product link copied to clipboard.'
+          : 'Đã sao chép đường dẫn sản phẩm.'
+      );
+      window.setTimeout(() => setSharedCopied(false), 2000);
+    } catch {
+      // User dismissed native share dialog or clipboard blocked
+      try {
+        await navigator.clipboard.writeText(shareUrl);
+        setSharedCopied(true);
+        toast.success(
+          isEn
+            ? 'Product link copied to clipboard.'
+            : 'Đã sao chép đường dẫn sản phẩm.'
+        );
+        window.setTimeout(() => setSharedCopied(false), 2000);
+      } catch {
+        toast.error(
+          isEn ? 'Could not copy link.' : 'Không thể sao chép đường dẫn.'
+        );
+      }
+    }
   }
 
   return (
@@ -255,6 +340,72 @@ export function ProductDetailPurchase({
             />
             <span>
               {saved ? dict.product.savedWishlist : dict.product.saveWishlist}
+            </span>
+          </Button>
+
+          <Button
+            type="button"
+            variant={compared ? 'secondary' : 'outline'}
+            size="sm"
+            onClick={() =>
+              toggleCompare({
+                id: product.id,
+                slug: product.slug,
+                name: product.name,
+                sku: activeSku,
+                thumbnailUrl: product.thumbnail.url,
+                priceAmount: unitPrice > 0 ? unitPrice : undefined,
+                currency: activeCurrency,
+                categoryName: product.category.name,
+                canonicalPath: product.canonicalPath,
+              })
+            }
+            className="gap-1.5"
+          >
+            <ArrowLeftRight
+              className={cn('size-3.5', compared && 'text-primary')}
+              aria-hidden="true"
+            />
+            <span>
+              {compared
+                ? isEn
+                  ? 'Comparing'
+                  : 'Đang so sánh'
+                : isEn
+                  ? 'Compare'
+                  : 'So sánh'}
+            </span>
+          </Button>
+
+          <ProductSpecSheetDialog
+            product={product}
+            brandName={brandName}
+            activeSku={activeSku}
+            activeVariantLabel={activeVariantLabel}
+            activePrice={activePrice}
+            activeAvailability={activeAvailability}
+          />
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void handleShareProduct()}
+            className="gap-1.5"
+          >
+            {sharedCopied ? (
+              <Check className="size-3.5 text-status-success" aria-hidden="true" />
+            ) : (
+              <Share2 className="size-3.5" aria-hidden="true" />
+            )}
+            <span>
+              {sharedCopied
+                ? isEn
+                  ? 'Copied'
+                  : 'Đã chép'
+                : isEn
+                  ? 'Share'
+                  : 'Chia sẻ'}
             </span>
           </Button>
 

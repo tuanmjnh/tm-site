@@ -17,6 +17,7 @@ import { SiteContainer } from '@/components/site/site-container';
 import { SearchOverlay } from '@/components/site/search-overlay';
 import { AppearanceCustomizerSheet } from '@/components/site/appearance-customizer-sheet';
 import { CartDrawer } from '@/components/commerce/cart-drawer';
+import { WishlistDrawer } from '@/components/commerce/wishlist-drawer';
 import { MobileNavSheet } from '@/components/layout/mobile-nav-sheet';
 import { useFirebaseAuth } from '@/components/firebase/firebase-provider';
 import { useLocale } from '@/components/i18n/locale-provider';
@@ -485,7 +486,8 @@ export function SiteHeader({
             aria-hidden="true"
           />
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1">
+            <WishlistDrawer />
             <CartDrawer />
 
             <Link

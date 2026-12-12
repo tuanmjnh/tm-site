@@ -270,8 +270,9 @@ export function CompanyLocations({
 
   return (
     <section
+      id="locations"
       aria-label={heading}
-      className={cn('space-y-5', className)}
+      className={cn('scroll-mt-24 space-y-5', className)}
     >
       <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
         <div>

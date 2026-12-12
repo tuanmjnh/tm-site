@@ -16,7 +16,7 @@ export function HeroSection({
 }) {
   return (
     <section className="border-b border-border py-12 sm:py-16 lg:py-20">
-      <SiteContainer className="space-y-10">
+      <SiteContainer>
         <div className="grid grid-cols-1 items-stretch gap-8 lg:grid-cols-12 lg:gap-10">
           {/* Primary typographic column with staggered architectural reveal */}
           <div className="flex flex-col justify-between gap-8 lg:col-span-7">
@@ -111,29 +111,6 @@ export function HeroSection({
             </div>
           </motion.div>
         </div>
-
-        {/* Full-width technical highlights strip below hero split */}
-        {hero.highlights.length > 0 && (
-          <motion.dl
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{
-              duration: 0.45,
-              delay: 0.28,
-              ease: ARCHITECTURAL_EASE,
-            }}
-            className="grid grid-cols-1 gap-4 border-t border-border pt-6 sm:grid-cols-3"
-          >
-            {hero.highlights.map((item) => (
-              <div key={item.label} className="space-y-1">
-                <dt className="text-xs text-text-muted">{item.label}</dt>
-                <dd className="font-mono text-base font-semibold text-foreground tm-tabular">
-                  {item.value}
-                </dd>
-              </div>
-            ))}
-          </motion.dl>
-        )}
       </SiteContainer>
     </section>
   );

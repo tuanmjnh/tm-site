@@ -30,12 +30,54 @@ const remotePatterns: NonNullable<NextConfig["images"]>["remotePatterns"] = [
     port: "",
     pathname: "/**",
   },
+  {
+    protocol: "https",
+    hostname: "images.pexels.com",
+    port: "",
+    pathname: "/**",
+  },
+  {
+    protocol: "https",
+    hostname: "down-vn.img.susercontent.com",
+    port: "",
+    pathname: "/**",
+  },
+  {
+    protocol: "https",
+    hostname: "product.hstatic.net",
+    port: "",
+    pathname: "/**",
+  },
+  {
+    protocol: "https",
+    hostname: "hanvico.com.vn",
+    port: "",
+    pathname: "/**",
+  },
+  {
+    protocol: "https",
+    hostname: "hanvico.net",
+    port: "",
+    pathname: "/**",
+  },
+  {
+    protocol: "https",
+    hostname: "nemkimcuong.vn",
+    port: "",
+    pathname: "/**",
+  },
   ...configuredMediaHosts.map((hostname) => ({
     protocol: "https" as const,
     hostname,
     port: "",
     pathname: "/**",
   })),
+  {
+    protocol: "https",
+    hostname: "**",
+    port: "",
+    pathname: "/**",
+  },
 ];
 
 const nextConfig: NextConfig = {

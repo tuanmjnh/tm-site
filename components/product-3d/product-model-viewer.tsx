@@ -3,6 +3,7 @@
 import * as React from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
@@ -11,6 +12,8 @@ import {
   ChevronDown,
   ChevronUp,
   Loader2,
+  Maximize2,
+  Minimize2,
   Pause,
   Play,
   RotateCcw,
@@ -136,6 +139,7 @@ export function ProductModelViewer({
   const { locale } = useLocale();
   const isEn = locale === 'en';
 
+  const containerRef = React.useRef<HTMLDivElement | null>(null);
   const canvasHostRef = React.useRef<HTMLDivElement | null>(null);
   const viewerActionsRef = React.useRef<{
     resetView: () => void;
@@ -175,6 +179,29 @@ export function ProductModelViewer({
     () => Boolean(model3d.autoRotate) && !reducedMotion
   );
   const [dockCollapsed, setDockCollapsed] = React.useState(false);
+  const [isExpanded, setIsExpanded] = React.useState(false);
+
+  // Sync native fullscreen exit (e.g. pressing Esc) back to expanded state
+  React.useEffect(() => {
+    const onFullscreenChange = () => {
+      if (!document.fullscreenElement) {
+        setIsExpanded(false);
+      }
+    };
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    return () =>
+      document.removeEventListener('fullscreenchange', onFullscreenChange);
+  }, []);
+
+  // Lock body scroll when using viewport-expanded fallback mode
+  React.useEffect(() => {
+    if (!isExpanded || document.fullscreenElement) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isExpanded]);
 
   // Sync reduced-motion changes to active OrbitControls without calling setState
   React.useEffect(() => {
@@ -443,9 +470,14 @@ export function ProductModelViewer({
       },
     };
 
-    // Load GLB/GLTF via GLTFLoader (never USDZ!)
+    // Load GLB/GLTF via GLTFLoader + DRACOLoader (never USDZ!)
+    const dracoLoader = new DRACOLoader();
+    dracoLoader.setDecoderPath(
+      'https://www.gstatic.com/draco/versioned/decoders/1.5.7/'
+    );
     const loader = new GLTFLoader();
     loader.setCrossOrigin('anonymous');
+    loader.setDRACOLoader(dracoLoader);
 
     loader.load(
       safeGltfUrl,
@@ -578,6 +610,7 @@ export function ProductModelViewer({
       (contactPlane.material as THREE.Material).dispose();
       contactTexture.dispose();
       envTarget.dispose();
+      dracoLoader.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === host) {
         host.removeChild(renderer.domElement);
@@ -602,7 +635,39 @@ export function ProductModelViewer({
     });
   }
 
+  async function handleToggleFullscreen() {
+    const el = containerRef.current;
+    if (!el) return;
+    if (isExpanded) {
+      if (document.fullscreenElement) {
+        try {
+          await document.exitFullscreen();
+        } catch {
+          // ignore
+        }
+      }
+      setIsExpanded(false);
+      return;
+    }
+
+    if (typeof el.requestFullscreen === 'function') {
+      try {
+        await el.requestFullscreen();
+        setIsExpanded(true);
+        return;
+      } catch {
+        // Sandboxed iframe fallback: expand cleanly to fixed viewport overlay
+      }
+    }
+    setIsExpanded(true);
+  }
+
   function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (event.key === 'Escape' && isExpanded) {
+      event.preventDefault();
+      void handleToggleFullscreen();
+      return;
+    }
     if (status !== 'ready') return;
     if (event.key === 'ArrowLeft') {
       event.preventDefault();
@@ -625,6 +690,9 @@ export function ProductModelViewer({
     } else if (event.key === 'r' || event.key === 'R') {
       event.preventDefault();
       viewerActionsRef.current?.resetView();
+    } else if (event.key === 'f' || event.key === 'F') {
+      event.preventDefault();
+      void handleToggleFullscreen();
     }
   }
 
@@ -635,16 +703,20 @@ export function ProductModelViewer({
 
   return (
     <div
+      ref={containerRef}
       tabIndex={0}
       onKeyDown={handleKeyDown}
       role="region"
       aria-label={
         isEn
-          ? `3D product viewer for ${productName}. Use arrow keys to rotate, plus and minus to zoom, R to reset.`
-          : `Trình xem 3D cho ${productName}. Dùng phím mũi tên để xoay, cộng/trừ để thu phóng, phím R để đặt lại góc nhìn.`
+          ? `3D product viewer for ${productName}. Use arrow keys to rotate, plus and minus to zoom, R to reset, F for fullscreen.`
+          : `Trình xem 3D cho ${productName}. Dùng phím mũi tên để xoay, cộng/trừ để thu phóng, phím R đặt lại góc nhìn, phím F toàn màn hình.`
       }
       className={cn(
-        'relative aspect-[4/3] w-full overflow-hidden rounded-lg border border-border bg-[#f4f5f7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+        'overflow-hidden border border-border bg-[#f4f5f7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+        isExpanded
+          ? 'fixed inset-0 z-50 h-screen w-screen rounded-none'
+          : 'relative aspect-[4/3] w-full rounded-lg',
         className
       )}
     >
@@ -799,6 +871,29 @@ export function ProductModelViewer({
                     )}
                   </Button>
                 )}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={() => void handleToggleFullscreen()}
+                  aria-pressed={isExpanded}
+                  aria-label={
+                    isExpanded
+                      ? isEn
+                        ? 'Exit fullscreen 3D'
+                        : 'Thoát toàn màn hình 3D'
+                      : isEn
+                        ? 'View 3D fullscreen'
+                        : 'Xem 3D toàn màn hình'
+                  }
+                  className="size-7 text-text-secondary hover:text-foreground"
+                >
+                  {isExpanded ? (
+                    <Minimize2 className="size-3.5" aria-hidden="true" />
+                  ) : (
+                    <Maximize2 className="size-3.5" aria-hidden="true" />
+                  )}
+                </Button>
               </>
             )}
           </div>

@@ -114,6 +114,17 @@ export function getSizedImageUrl(
       parsed.searchParams.set('fit', 'max');
       parsed.searchParams.set('w', String(maxWidth));
       parsed.searchParams.set('q', String(quality));
+      if (preset !== 'thumb') {
+        parsed.searchParams.delete('h');
+      }
+      return parsed.toString();
+    }
+
+    // Pexels delivery URLs (avoid downloading raw 4K/6K originals)
+    if (parsed.hostname === 'images.pexels.com') {
+      parsed.searchParams.set('auto', 'compress');
+      parsed.searchParams.set('cs', 'tinysrgb');
+      parsed.searchParams.set('w', String(maxWidth));
       return parsed.toString();
     }
   } catch {

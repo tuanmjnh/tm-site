@@ -2,12 +2,14 @@
 
 import Link from 'next/link';
 import { motion } from 'motion/react';
-import { Heart, ShoppingBag } from 'lucide-react';
+import { ArrowLeftRight, Box, Eye, Heart, ShoppingBag } from 'lucide-react';
 import type { PublicProductCardDTO } from '@/lib/api/schemas';
 import { ResponsiveImage } from '@/components/site/responsive-image';
 import { PriceDisplay } from '@/components/site/price-display';
 import { AvailabilityBadge } from '@/components/site/availability-badge';
 import { useCart } from '@/components/commerce/cart-provider';
+import { useCompare } from '@/components/storefront/compare-provider';
+import { useQuickView } from '@/components/storefront/quick-view-provider';
 import { useLocale } from '@/components/i18n/locale-provider';
 import { SPRING_SNAPPY } from '@/components/motion/motion-primitives';
 import { cn } from '@/lib/utils';
@@ -22,9 +24,13 @@ export function ProductCard({
   className?: string;
 }) {
   const { addItem, toggleWishlist, isWishlisted } = useCart();
-  const { dict } = useLocale();
+  const { toggleCompare, isCompared } = useCompare();
+  const { openQuickView } = useQuickView();
+  const { dict, locale } = useLocale();
+  const isEn = locale === 'en';
 
   const saved = isWishlisted(product.id);
+  const compared = isCompared(product.id);
   const canQuickAdd =
     typeof product.price?.amount === 'number' &&
     product.price.amount > 0 &&
@@ -63,6 +69,28 @@ export function ProductCard({
     });
   }
 
+  function handleToggleCompare(e: React.MouseEvent) {
+    e.preventDefault();
+    e.stopPropagation();
+    toggleCompare({
+      id: product.id,
+      slug: product.slug,
+      name: product.name,
+      sku: product.sku,
+      thumbnailUrl: product.thumbnail.url,
+      priceAmount: product.price?.amount,
+      currency: product.price?.currency,
+      categoryName: product.category.name,
+      canonicalPath: product.canonicalPath,
+    });
+  }
+
+  function handleQuickView(e: React.MouseEvent) {
+    e.preventDefault();
+    e.stopPropagation();
+    openQuickView(product);
+  }
+
   return (
     <article
       className={cn(
@@ -70,29 +98,77 @@ export function ProductCard({
         className
       )}
     >
-      {/* Floating wishlist button with spring pop */}
-      <motion.button
-        type="button"
-        whileTap={{ scale: 0.85 }}
-        animate={saved ? { scale: [1, 1.24, 1] } : { scale: 1 }}
-        transition={SPRING_SNAPPY}
-        onClick={handleToggleWishlist}
-        aria-label={
-          saved ? dict.product.savedWishlist : dict.product.saveWishlist
-        }
-        aria-pressed={saved}
-        className={cn(
-          'absolute right-6 top-6 z-10 inline-flex size-8 items-center justify-center rounded-lg border backdrop-blur-md transition-colors cursor-pointer',
-          saved
-            ? 'border-primary/40 bg-primary text-primary-foreground'
-            : 'border-border bg-elevated/85 text-text-secondary hover:text-foreground'
-        )}
-      >
-        <Heart
-          className={cn('size-4', saved && 'fill-current')}
-          aria-hidden="true"
-        />
-      </motion.button>
+      {/* Floating wishlist & compare buttons */}
+      <div className="absolute right-6 top-6 z-10 flex flex-col gap-1.5">
+        <motion.button
+          type="button"
+          whileTap={{ scale: 0.85 }}
+          animate={saved ? { scale: [1, 1.24, 1] } : { scale: 1 }}
+          transition={SPRING_SNAPPY}
+          onClick={handleToggleWishlist}
+          aria-label={
+            saved ? dict.product.savedWishlist : dict.product.saveWishlist
+          }
+          aria-pressed={saved}
+          className={cn(
+            'inline-flex size-8 items-center justify-center rounded-lg border backdrop-blur-md transition-colors cursor-pointer',
+            saved
+              ? 'border-primary/40 bg-primary text-primary-foreground'
+              : 'border-border bg-elevated/85 text-text-secondary hover:text-foreground'
+          )}
+        >
+          <Heart
+            className={cn('size-4', saved && 'fill-current')}
+            aria-hidden="true"
+          />
+        </motion.button>
+
+        <motion.button
+          type="button"
+          whileTap={{ scale: 0.85 }}
+          onClick={handleToggleCompare}
+          title={
+            compared
+              ? isEn
+                ? 'Remove from comparison'
+                : 'Bỏ khỏi so sánh'
+              : isEn
+                ? 'Compare specs'
+                : 'So sánh thông số'
+          }
+          aria-label={
+            compared
+              ? isEn
+                ? `Remove ${product.name} from comparison`
+                : `Bỏ ${product.name} khỏi so sánh`
+              : isEn
+                ? `Compare ${product.name}`
+                : `Thêm ${product.name} vào so sánh`
+          }
+          aria-pressed={compared}
+          className={cn(
+            'inline-flex size-8 items-center justify-center rounded-lg border backdrop-blur-md transition-colors cursor-pointer',
+            compared
+              ? 'border-primary/40 bg-primary text-primary-foreground'
+              : 'border-border bg-elevated/85 text-text-secondary hover:text-foreground'
+          )}
+        >
+          <ArrowLeftRight className="size-3.5" aria-hidden="true" />
+        </motion.button>
+
+        <motion.button
+          type="button"
+          whileTap={{ scale: 0.85 }}
+          onClick={handleQuickView}
+          title={isEn ? 'Quick view' : 'Xem nhanh'}
+          aria-label={
+            isEn ? `Quick view ${product.name}` : `Xem nhanh ${product.name}`
+          }
+          className="inline-flex size-8 items-center justify-center rounded-lg border border-border bg-elevated/85 text-text-secondary backdrop-blur-md transition-colors hover:text-foreground cursor-pointer"
+        >
+          <Eye className="size-3.5" aria-hidden="true" />
+        </motion.button>
+      </div>
 
       <Link
         href={product.canonicalPath}
@@ -123,6 +199,18 @@ export function ProductCard({
                   <span aria-hidden="true">·</span>
                   <span className="font-mono text-text-secondary">
                     {product.highlightLabel}
+                  </span>
+                </>
+              )}
+              {product.hasModel3d && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span
+                    className="inline-flex items-center gap-0.5 font-mono font-medium text-primary"
+                    title="Hỗ trợ xem mô hình 3D 360°"
+                  >
+                    <Box className="size-3" aria-hidden="true" />
+                    <span>3D</span>
                   </span>
                 </>
               )}

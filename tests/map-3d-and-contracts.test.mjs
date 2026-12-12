@@ -294,3 +294,226 @@ test('normalizeMongoValue converts raw BSON ObjectIds so tm-data-contracts@0.2.0
   assert.equal(typeof parsedModel3d.data?.assetId, 'string');
 });
 
+test('SEO JSON-LD builders emit Product images/AggregateOffer and multi-branch LocalBusiness schemas cleanly', async () => {
+  const { buildLocalBusinessJsonLd, buildProductJsonLd } = await import(
+    '../lib/seo/metadata.ts'
+  );
+
+  const productSchema = buildProductJsonLd('https://tm-site.example', {
+    id: 'p1',
+    slug: 'den-ban-3d',
+    sku: 'LAMP-3D',
+    barcode: '8931234567890',
+    name: 'Đèn bàn kiến trúc',
+    shortDescription: 'Đèn bàn nhôm CNC Ra 97+',
+    thumbnail: { url: '/images/lamp-main.webp', alt: 'Đèn bàn' },
+    gallery: [
+      { url: '/images/lamp-main.webp', alt: 'Đèn bàn 1' },
+      { url: 'https://cdn.example.com/lamp-side.webp', alt: 'Đèn bàn 2' },
+    ],
+    price: { amount: 2_500_000, currency: 'VND' },
+    category: { id: 'c1', slug: 'chieu-sang', name: 'Chiếu sáng' },
+    availability: 'in_stock',
+    canonicalPath: '/products/den-ban-3d',
+    variants: [
+      {
+        id: 'v1',
+        label: 'Bản tiêu chuẩn',
+        optionName: 'Phiên bản',
+        price: { amount: 2_500_000, currency: 'VND' },
+        availability: 'in_stock',
+      },
+      {
+        id: 'v2',
+        label: 'Bản Pro',
+        optionName: 'Phiên bản',
+        price: { amount: 3_200_000, currency: 'VND' },
+        availability: 'in_stock',
+      },
+    ],
+    attributes: [],
+    breadcrumbs: [],
+    relatedProducts: [],
+  });
+
+  assert.deepEqual(productSchema.image, [
+    'https://tm-site.example/images/lamp-main.webp',
+    'https://cdn.example.com/lamp-side.webp',
+  ]);
+  assert.equal(productSchema.gtin, '8931234567890');
+  assert.equal(productSchema.offers['@type'], 'AggregateOffer');
+  assert.equal(productSchema.offers.lowPrice, 2_500_000);
+  assert.equal(productSchema.offers.highPrice, 3_200_000);
+
+  const localBusiness = buildLocalBusinessJsonLd('https://tm-site.example', {
+    brand: {
+      name: 'Sen Tuấn',
+      tagline: 'Showroom chính hãng',
+      description: 'Thiết bị cao cấp',
+      logoUrl: '/tenants/default/logo.svg',
+    },
+    locale: 'vi',
+    supportedLocales: ['vi', 'en'],
+    currency: 'VND',
+    contact: {
+      email: 'hello@example.com',
+      phone: '0909123456',
+      address: '42 Nguyễn Đình Chiểu, Q1',
+      hours: '08:30 - 18:30',
+      locations: [
+        {
+          id: 'hcm',
+          label: 'Showroom Quận 1',
+          address: '42 Nguyễn Đình Chiểu, Q1',
+          phone: '0909123456',
+          externalMapUrl: 'https://www.google.com/maps/search/?api=1&query=42',
+          isDefault: true,
+          sortOrder: 0,
+        },
+        {
+          id: 'hn',
+          label: 'Chi nhánh Hà Nội',
+          address: '18 Tràng Tiền, Hà Nội',
+          phone: '0909654321',
+          externalMapUrl: 'https://www.google.com/maps/search/?api=1&query=18',
+          isDefault: false,
+          sortOrder: 1,
+        },
+      ],
+    },
+    features: {
+      accountEnabled: true,
+      commerceEnabled: true,
+      searchEnabled: true,
+    },
+  });
+
+  assert.ok(Array.isArray(localBusiness['@graph']));
+  assert.equal(localBusiness['@graph'].length, 2);
+  assert.equal(localBusiness['@graph'][0]['@type'], 'Store');
+  assert.equal(
+    localBusiness['@graph'][0].address.streetAddress,
+    '42 Nguyễn Đình Chiểu, Q1'
+  );
+});
+
+test('catalog filter helpers parse price bounds, normalize swapped min/max, and handle attribute tokens', async () => {
+  const {
+    encodeAttrFilter,
+    parseAttrFilters,
+    parsePriceParam,
+    normalizePriceRange,
+    buildAdaptivePricePresets,
+  } = await import('../lib/storefront/catalog-filters.ts');
+
+  const encoded = encodeAttrFilter('Chất liệu', 'Nhôm 6063-T5');
+  assert.equal(encoded, 'Chất liệu::Nhôm 6063-T5');
+
+  const parsed = parseAttrFilters([
+    encoded,
+    'chất liệu::nhôm 6063-t5', // duplicate case-insensitive
+    'CRI::Ra 97+',
+    'invalid-without-separator',
+    '::empty-key',
+  ]);
+  assert.equal(parsed.length, 2);
+  assert.deepEqual(parsed[0], { key: 'Chất liệu', value: 'Nhôm 6063-T5' });
+  assert.deepEqual(parsed[1], { key: 'CRI', value: 'Ra 97+' });
+
+  assert.equal(parsePriceParam('2.500.000'), 2500000);
+  assert.equal(parsePriceParam(''), undefined);
+
+  const normalized = normalizePriceRange(5_000_000, 1_500_000);
+  assert.deepEqual(normalized, { minPrice: 1_500_000, maxPrice: 5_000_000 });
+
+  const presets = buildAdaptivePricePresets(
+    { min: 800_000, max: 18_000_000, currency: 'VND' },
+    'vi'
+  );
+  assert.ok(presets.length >= 2);
+  assert.equal(presets[0].minPrice, undefined);
+  assert.ok(typeof presets[0].maxPrice === 'number');
+  assert.equal(presets[presets.length - 1].maxPrice, undefined);
+  assert.ok(typeof presets[presets.length - 1].minPrice === 'number');
+});
+
+test('tag-based server TTL cache evicts selectively by tag and maps revalidation paths safely', async () => {
+  const {
+    withServerTtlCache,
+    invalidateServerTtlCacheByTags,
+    invalidateServerTtlCache,
+  } = await import('../lib/cache/server-memory-cache.ts');
+  const { CACHE_TAGS, resolveRevalidationPathsForTags } = await import(
+    '../lib/cache/policy.ts'
+  );
+
+  invalidateServerTtlCache();
+
+  let productLoads = 0;
+  let bootstrapLoads = 0;
+
+  const p1 = await withServerTtlCache(
+    'test:prod:lamp',
+    60_000,
+    async () => {
+      productLoads += 1;
+      return { id: 'lamp', v: productLoads };
+    },
+    { tags: [CACHE_TAGS.products, CACHE_TAGS.product('lamp')] }
+  );
+  const b1 = await withServerTtlCache(
+    'test:boot:vi',
+    60_000,
+    async () => {
+      bootstrapLoads += 1;
+      return { brand: 'TM', v: bootstrapLoads };
+    },
+    { tags: [CACHE_TAGS.bootstrap] }
+  );
+
+  assert.equal(p1.v, 1);
+  assert.equal(b1.v, 1);
+
+  // Evicting only product:lamp must NOT evict bootstrap
+  const evicted1 = invalidateServerTtlCacheByTags([CACHE_TAGS.product('lamp')]);
+  assert.equal(evicted1, 1);
+
+  const p2 = await withServerTtlCache(
+    'test:prod:lamp',
+    60_000,
+    async () => {
+      productLoads += 1;
+      return { id: 'lamp', v: productLoads };
+    },
+    { tags: [CACHE_TAGS.products, CACHE_TAGS.product('lamp')] }
+  );
+  const b2 = await withServerTtlCache(
+    'test:boot:vi',
+    60_000,
+    async () => {
+      bootstrapLoads += 1;
+      return { brand: 'TM', v: bootstrapLoads };
+    },
+    { tags: [CACHE_TAGS.bootstrap] }
+  );
+  assert.equal(p2.v, 2);
+  assert.equal(b2.v, 1); // Bootstrap remained cached!
+
+  // tm:all clears everything
+  const evictedAll = invalidateServerTtlCacheByTags([CACHE_TAGS.all]);
+  assert.ok(evictedAll >= 2);
+
+  // Path resolver maps valid tags and ignores unsafe slugs
+  const paths = resolveRevalidationPathsForTags([
+    'tm:product:den-ban-cnc',
+    'tm:category:chieu-sang',
+    'tm:content:huong-dan-chon-den',
+    'tm:product:../evil',
+  ]);
+  assert.ok(paths.includes('/products/den-ban-cnc'));
+  assert.ok(paths.includes('/categories/chieu-sang'));
+  assert.ok(paths.includes('/articles/huong-dan-chon-den'));
+  assert.ok(paths.includes('/content/huong-dan-chon-den'));
+  assert.ok(!paths.some((p) => p.includes('..')));
+});
+

@@ -13,6 +13,20 @@ export function buildCanonicalUrl(baseUrl: string, pathname: string): string {
   return `${cleanBase}${cleanPath === '/' ? '' : cleanPath}`;
 }
 
+export function resolveAbsoluteMediaUrl(
+  baseUrl: string,
+  url?: string
+): string | undefined {
+  if (!url || typeof url !== 'string') return undefined;
+  const trimmed = url.trim();
+  if (!trimmed) return undefined;
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+    return buildCanonicalUrl(baseUrl, trimmed);
+  }
+  return undefined;
+}
+
 export function buildPageMetadata(options: {
   baseUrl: string;
   brandName: string;
@@ -22,6 +36,9 @@ export function buildPageMetadata(options: {
   canonicalPath: string;
   noindex?: boolean;
   ogImage?: string;
+  ogImageWidth?: number;
+  ogImageHeight?: number;
+  secondaryOgImage?: string;
   type?: 'website' | 'article';
 }): Metadata {
   const canonicalUrl = buildCanonicalUrl(options.baseUrl, options.canonicalPath);
@@ -30,6 +47,38 @@ export function buildPageMetadata(options: {
     options.titleTemplate,
     options.brandName
   );
+  const resolvedOgImage = resolveAbsoluteMediaUrl(
+    options.baseUrl,
+    options.ogImage
+  );
+  const resolvedSecondaryOgImage = resolveAbsoluteMediaUrl(
+    options.baseUrl,
+    options.secondaryOgImage
+  );
+
+  const ogImages: {
+    url: string;
+    width?: number;
+    height?: number;
+    alt?: string;
+  }[] = [];
+  if (resolvedOgImage) {
+    ogImages.push({
+      url: resolvedOgImage,
+      ...(options.ogImageWidth ? { width: options.ogImageWidth } : {}),
+      ...(options.ogImageHeight ? { height: options.ogImageHeight } : {}),
+      alt: fullTitle,
+    });
+  }
+  if (
+    resolvedSecondaryOgImage &&
+    resolvedSecondaryOgImage !== resolvedOgImage
+  ) {
+    ogImages.push({
+      url: resolvedSecondaryOgImage,
+      alt: fullTitle,
+    });
+  }
 
   return {
     title: fullTitle,
@@ -46,12 +95,13 @@ export function buildPageMetadata(options: {
       title: fullTitle,
       description: options.description,
       url: canonicalUrl,
-      ...(options.ogImage ? { images: [{ url: options.ogImage }] } : {}),
+      ...(ogImages.length > 0 ? { images: ogImages } : {}),
     },
     twitter: {
       card: 'summary_large_image',
       title: fullTitle,
       description: options.description,
+      ...(resolvedOgImage ? { images: [resolvedOgImage] } : {}),
     },
   };
 }
@@ -60,18 +110,91 @@ export function buildOrganizationJsonLd(
   baseUrl: string,
   bootstrap: PublicBootstrapDTO
 ) {
+  const logoUrl = resolveAbsoluteMediaUrl(baseUrl, bootstrap.brand.logoUrl);
+  const primaryLocation =
+    bootstrap.contact.locations.find((l) => l.isDefault) ??
+    bootstrap.contact.locations[0];
+  const streetAddress = primaryLocation?.address || bootstrap.contact.address;
+
   return {
     '@context': 'https://schema.org',
     '@type': 'Organization',
     name: bootstrap.brand.legalName ?? bootstrap.brand.name,
     url: baseUrl,
     description: bootstrap.brand.description,
+    ...(logoUrl ? { logo: logoUrl } : {}),
+    ...(streetAddress
+      ? {
+          address: {
+            '@type': 'PostalAddress',
+            streetAddress,
+            addressCountry: 'VN',
+          },
+        }
+      : {}),
     contactPoint: {
       '@type': 'ContactPoint',
       email: bootstrap.contact.email,
       telephone: bootstrap.contact.phone,
       contactType: 'customer support',
     },
+  };
+}
+
+/**
+ * Emits Schema.org `LocalBusiness` / `Store` structured data for company showrooms
+ * and branch locations (including `PostalAddress` and verified `hasMap` link).
+ */
+export function buildLocalBusinessJsonLd(
+  baseUrl: string,
+  bootstrap: PublicBootstrapDTO
+) {
+  const logoUrl = resolveAbsoluteMediaUrl(baseUrl, bootstrap.brand.logoUrl);
+  const locations =
+    bootstrap.contact.locations.length > 0
+      ? bootstrap.contact.locations
+      : [
+          {
+            id: 'primary',
+            label: bootstrap.brand.name,
+            address: bootstrap.contact.address,
+            phone: bootstrap.contact.phone,
+            email: bootstrap.contact.email,
+            externalMapUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(bootstrap.contact.address)}`,
+            isDefault: true,
+            sortOrder: 0,
+          },
+        ];
+
+  const nodes = locations.map((loc) => ({
+    '@type': 'Store',
+    name:
+      loc.label && !loc.label.toLowerCase().includes(bootstrap.brand.name.toLowerCase())
+        ? `${bootstrap.brand.name} — ${loc.label}`
+        : loc.label || bootstrap.brand.name,
+    url: buildCanonicalUrl(baseUrl, '/contact'),
+    ...(logoUrl ? { image: logoUrl } : {}),
+    telephone: loc.phone || bootstrap.contact.phone,
+    email: loc.email || bootstrap.contact.email,
+    address: {
+      '@type': 'PostalAddress',
+      streetAddress: loc.address,
+      addressCountry: 'VN',
+    },
+    ...(loc.externalMapUrl ? { hasMap: loc.externalMapUrl } : {}),
+    ...(bootstrap.contact.hours ? { openingHours: bootstrap.contact.hours } : {}),
+  }));
+
+  if (nodes.length === 1) {
+    return {
+      '@context': 'https://schema.org',
+      ...nodes[0],
+    };
+  }
+
+  return {
+    '@context': 'https://schema.org',
+    '@graph': nodes,
   };
 }
 
@@ -120,25 +243,72 @@ export function buildProductJsonLd(
   product: PublicProductDetailDTO
 ) {
   const url = buildCanonicalUrl(baseUrl, product.canonicalPath);
+
+  // Collect clean, deduplicated absolute image URLs (never 3D binaries)
+  const rawImages = [
+    product.thumbnail?.url,
+    ...product.gallery.map((g) => g.url),
+  ];
+  const images = Array.from(
+    new Set(
+      rawImages
+        .map((imgUrl) => resolveAbsoluteMediaUrl(baseUrl, imgUrl))
+        .filter((imgUrl): imgUrl is string => Boolean(imgUrl))
+    )
+  );
+
   const schema: Record<string, unknown> = {
     '@context': 'https://schema.org',
     '@type': 'Product',
     name: product.name,
     url,
     description: product.shortDescription ?? product.seo?.description,
+    ...(images.length > 0 ? { image: images } : {}),
     ...(product.sku ? { sku: product.sku } : {}),
+    ...(product.barcode && /^\d{8,14}$/.test(product.barcode.trim())
+      ? { gtin: product.barcode.trim() }
+      : {}),
     ...(product.brand
       ? { brand: { '@type': 'Brand', name: product.brand.name } }
       : {}),
     category: product.category.name,
   };
 
-  if (product.price) {
+  // Use AggregateOffer when variants span multiple distinct prices; otherwise single Offer
+  const variantPrices = product.variants
+    .map((v) => v.price?.amount)
+    .filter((n): n is number => typeof n === 'number' && n > 0);
+  const uniqueVariantPrices = Array.from(new Set(variantPrices));
+
+  if (uniqueVariantPrices.length > 1) {
+    const lowPrice = Math.min(...uniqueVariantPrices);
+    const highPrice = Math.max(...uniqueVariantPrices);
+    const currency =
+      product.variants.find((v) => v.price?.currency)?.price?.currency ??
+      product.price?.currency ??
+      'VND';
+    const anyInStock = product.variants.some(
+      (v) => v.availability === 'in_stock' || v.availability === 'low_stock'
+    );
+    schema.offers = {
+      '@type': 'AggregateOffer',
+      url,
+      priceCurrency: currency,
+      lowPrice,
+      highPrice,
+      offerCount: product.variants.length,
+      availability: anyInStock
+        ? 'https://schema.org/InStock'
+        : SCHEMA_AVAILABILITY[product.availability ?? ''] ??
+          'https://schema.org/OutOfStock',
+    };
+  } else if (product.price) {
     schema.offers = {
       '@type': 'Offer',
       url,
       priceCurrency: product.price.currency,
       price: product.price.amount,
+      itemCondition: 'https://schema.org/NewCondition',
       ...(product.availability && SCHEMA_AVAILABILITY[product.availability]
         ? { availability: SCHEMA_AVAILABILITY[product.availability] }
         : {}),
@@ -153,11 +323,13 @@ export function buildArticleJsonLd(
   article: PublicContentPageDTO,
   brandName: string
 ) {
+  const coverUrl = resolveAbsoluteMediaUrl(baseUrl, article.cover?.url);
   return {
     '@context': 'https://schema.org',
     '@type': 'Article',
     headline: article.title,
     description: article.excerpt,
+    ...(coverUrl ? { image: [coverUrl] } : {}),
     datePublished: article.publishedAt,
     ...(article.updatedAt ? { dateModified: article.updatedAt } : {}),
     url: buildCanonicalUrl(baseUrl, article.canonicalPath),

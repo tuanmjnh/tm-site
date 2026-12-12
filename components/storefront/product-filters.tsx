@@ -2,8 +2,25 @@
 
 import * as React from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { SlidersHorizontal, RotateCcw, Search } from 'lucide-react';
-import type { PublicFacetGroupDTO } from '@/lib/api/schemas';
+import {
+  ChevronDown,
+  ChevronUp,
+  RotateCcw,
+  Search,
+  SlidersHorizontal,
+  X,
+} from 'lucide-react';
+import type {
+  PublicFacetGroupDTO,
+  PublicPriceRangeDTO,
+} from '@/lib/api/schemas';
+import {
+  buildAdaptivePricePresets,
+  encodeAttrFilter,
+  normalizePriceRange,
+  parseAttrFilters,
+  parsePriceParam,
+} from '@/lib/storefront/catalog-filters';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
@@ -25,8 +42,17 @@ import {
 import { useLocale } from '@/components/i18n/locale-provider';
 import { cn } from '@/lib/utils';
 
+function formatMoney(amount: number, currency: string, isEn: boolean): string {
+  const cur = (currency || 'VND').toUpperCase();
+  if (cur === 'VND') {
+    return `${amount.toLocaleString(isEn ? 'en-US' : 'vi-VN')} ₫`;
+  }
+  return `${amount.toLocaleString(isEn ? 'en-US' : 'vi-VN')} ${cur}`;
+}
+
 export function ProductFiltersBar({
   facets,
+  priceRange,
   availableSorts,
   appliedSort,
   totalCount,
@@ -34,6 +60,7 @@ export function ProductFiltersBar({
   showSearchInput = true,
 }: {
   facets: PublicFacetGroupDTO[];
+  priceRange?: PublicPriceRangeDTO;
   availableSorts: { value: string; label: string }[];
   appliedSort: string;
   totalCount: number;
@@ -45,16 +72,50 @@ export function ProductFiltersBar({
   const searchParams = useSearchParams();
   const { locale } = useLocale();
   const isEn = locale === 'en';
-
-  const [searchText, setSearchText] = React.useState(
-    searchParams.get('q') ?? ''
-  );
-  const [drawerOpen, setDrawerOpen] = React.useState(false);
+  const currency = priceRange?.currency ?? 'VND';
 
   const urlQuery = searchParams.get('q') ?? '';
+  const urlMinPrice = searchParams.get('minPrice') ?? '';
+  const urlMaxPrice = searchParams.get('maxPrice') ?? '';
+
+  const [searchText, setSearchText] = React.useState(urlQuery);
+  const [minPriceInput, setMinPriceInput] = React.useState(urlMinPrice);
+  const [maxPriceInput, setMaxPriceInput] = React.useState(urlMaxPrice);
+  const [drawerOpen, setDrawerOpen] = React.useState(false);
+  const [expandedGroups, setExpandedGroups] = React.useState<
+    Record<string, boolean>
+  >({});
+
   React.useEffect(() => {
     setSearchText(urlQuery);
   }, [urlQuery]);
+
+  React.useEffect(() => {
+    setMinPriceInput(urlMinPrice);
+  }, [urlMinPrice]);
+
+  React.useEffect(() => {
+    setMaxPriceInput(urlMaxPrice);
+  }, [urlMaxPrice]);
+
+  const activeAttrs = React.useMemo(
+    () => parseAttrFilters(searchParams.getAll('attr')),
+    [searchParams]
+  );
+
+  const activeMinPrice = parsePriceParam(urlMinPrice);
+  const activeMaxPrice = parsePriceParam(urlMaxPrice);
+
+  const pricePresets = React.useMemo(
+    () => buildAdaptivePricePresets(priceRange, locale),
+    [priceRange, locale]
+  );
+
+  function pushParams(next: URLSearchParams) {
+    next.delete('page');
+    const qs = next.toString();
+    router.push(qs ? `${pathname}?${qs}` : pathname);
+  }
 
   function updateParam(key: string, value: string | null) {
     const next = new URLSearchParams(searchParams.toString());
@@ -63,14 +124,72 @@ export function ProductFiltersBar({
     } else {
       next.set(key, value);
     }
-    next.delete('page');
-    const qs = next.toString();
-    router.push(qs ? `${pathname}?${qs}` : pathname);
+    pushParams(next);
+  }
+
+  function applyPriceRange(minVal?: number, maxVal?: number) {
+    const { minPrice, maxPrice } = normalizePriceRange(minVal, maxVal);
+    const next = new URLSearchParams(searchParams.toString());
+    if (typeof minPrice === 'number' && minPrice > 0) {
+      next.set('minPrice', String(minPrice));
+    } else {
+      next.delete('minPrice');
+    }
+    if (typeof maxPrice === 'number' && maxPrice > 0) {
+      next.set('maxPrice', String(maxPrice));
+    } else {
+      next.delete('maxPrice');
+    }
+    pushParams(next);
+    setDrawerOpen(false);
+  }
+
+  function handlePriceSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    applyPriceRange(
+      parsePriceParam(minPriceInput),
+      parsePriceParam(maxPriceInput)
+    );
+  }
+
+  function toggleAttrFilter(attrKey: string, attrValue: string) {
+    const next = new URLSearchParams(searchParams.toString());
+    const current = parseAttrFilters(next.getAll('attr'));
+    const exists = current.some(
+      (item) =>
+        item.key.toLowerCase() === attrKey.toLowerCase() &&
+        item.value.toLowerCase() === attrValue.toLowerCase()
+    );
+    next.delete('attr');
+    if (exists) {
+      for (const item of current) {
+        if (
+          !(
+            item.key.toLowerCase() === attrKey.toLowerCase() &&
+            item.value.toLowerCase() === attrValue.toLowerCase()
+          )
+        ) {
+          next.append('attr', encodeAttrFilter(item.key, item.value));
+        }
+      }
+    } else {
+      // Allow single active value per attribute group so selecting another value swaps cleanly
+      for (const item of current) {
+        if (item.key.toLowerCase() !== attrKey.toLowerCase()) {
+          next.append('attr', encodeAttrFilter(item.key, item.value));
+        }
+      }
+      next.append('attr', encodeAttrFilter(attrKey, attrValue));
+    }
+    pushParams(next);
+    setDrawerOpen(false);
   }
 
   function resetAll() {
     router.push(pathname);
     setSearchText('');
+    setMinPriceInput('');
+    setMaxPriceInput('');
     setDrawerOpen(false);
   }
 
@@ -83,16 +202,80 @@ export function ProductFiltersBar({
     ? facets.filter((f) => f.key !== 'category')
     : facets;
 
-  const activeFilterCount = visibleFacets.reduce((acc, group) => {
-    return acc + (searchParams.get(group.key) ? 1 : 0);
-  }, 0);
+  const standardFacets = visibleFacets.filter(
+    (f) => f.kind !== 'attribute' && !f.key.startsWith('attr:')
+  );
+  const attributeFacets = visibleFacets.filter(
+    (f) => f.kind === 'attribute' || f.key.startsWith('attr:')
+  );
 
-  const hasAnyActive =
-    activeFilterCount > 0 || Boolean(searchParams.get('q'));
+  const hasPriceFilter =
+    typeof activeMinPrice === 'number' || typeof activeMaxPrice === 'number';
+
+  const activeFilterCount =
+    standardFacets.reduce(
+      (acc, group) => acc + (searchParams.get(group.key) ? 1 : 0),
+      0
+    ) +
+    (hasPriceFilter ? 1 : 0) +
+    activeAttrs.length;
+
+  const hasAnyActive = activeFilterCount > 0 || Boolean(urlQuery);
+
+  // Build removable active-filter chips for the top strip
+  const activeTokens: Array<{
+    id: string;
+    label: string;
+    onRemove: () => void;
+  }> = [];
+
+  if (urlQuery) {
+    activeTokens.push({
+      id: 'q',
+      label: `${isEn ? 'Search' : 'Từ khóa'}: "${urlQuery}"`,
+      onRemove: () => updateParam('q', null),
+    });
+  }
+
+  for (const group of standardFacets) {
+    const selectedVal = searchParams.get(group.key);
+    if (!selectedVal) continue;
+    const matchOpt = group.options.find((opt) => opt.value === selectedVal);
+    activeTokens.push({
+      id: `${group.key}:${selectedVal}`,
+      label: `${group.label}: ${matchOpt?.label ?? selectedVal}`,
+      onRemove: () => updateParam(group.key, null),
+    });
+  }
+
+  if (hasPriceFilter) {
+    let rangeLabel = '';
+    if (typeof activeMinPrice === 'number' && typeof activeMaxPrice === 'number') {
+      rangeLabel = `${formatMoney(activeMinPrice, currency, isEn)} – ${formatMoney(activeMaxPrice, currency, isEn)}`;
+    } else if (typeof activeMinPrice === 'number') {
+      rangeLabel = `${isEn ? 'From' : 'Từ'} ${formatMoney(activeMinPrice, currency, isEn)}`;
+    } else if (typeof activeMaxPrice === 'number') {
+      rangeLabel = `${isEn ? 'Up to' : 'Đến'} ${formatMoney(activeMaxPrice, currency, isEn)}`;
+    }
+    activeTokens.push({
+      id: 'price-range',
+      label: `${isEn ? 'Price' : 'Giá'}: ${rangeLabel}`,
+      onRemove: () => applyPriceRange(undefined, undefined),
+    });
+  }
+
+  for (const pair of activeAttrs) {
+    activeTokens.push({
+      id: `attr:${pair.key}:${pair.value}`,
+      label: `${pair.key}: ${pair.value}`,
+      onRemove: () => toggleAttrFilter(pair.key, pair.value),
+    });
+  }
 
   const filterListContent = (
     <div className="space-y-6">
-      {visibleFacets.map((group) => {
+      {/* Standard facets: Category & Availability */}
+      {standardFacets.map((group) => {
         const selected = searchParams.get(group.key);
         return (
           <div key={group.key} className="space-y-2.5">
@@ -129,6 +312,161 @@ export function ProductFiltersBar({
         );
       })}
 
+      {/* Price range filter */}
+      <div className="space-y-3 border-t border-border pt-5">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-xs font-semibold tracking-wide text-text-muted">
+            {isEn ? 'Price range' : 'Khoảng giá'}
+          </h3>
+          {hasPriceFilter && (
+            <button
+              type="button"
+              onClick={() => applyPriceRange(undefined, undefined)}
+              className="text-xs font-medium text-primary hover:underline cursor-pointer"
+            >
+              {isEn ? 'Clear' : 'Bỏ chọn'}
+            </button>
+          )}
+        </div>
+
+        {pricePresets.length > 0 && (
+          <div className="grid grid-cols-2 gap-1.5">
+            {pricePresets.map((preset) => {
+              const isSelected =
+                (preset.minPrice ?? undefined) === activeMinPrice &&
+                (preset.maxPrice ?? undefined) === activeMaxPrice;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() =>
+                    isSelected
+                      ? applyPriceRange(undefined, undefined)
+                      : applyPriceRange(preset.minPrice, preset.maxPrice)
+                  }
+                  className={cn(
+                    'rounded-lg border px-2.5 py-2 text-left text-xs font-medium transition-colors cursor-pointer whitespace-nowrap truncate',
+                    isSelected
+                      ? 'border-primary bg-[var(--accent-selected)] text-primary'
+                      : 'border-border bg-elevated text-text-secondary hover:border-[var(--border-strong)] hover:text-foreground'
+                  )}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        <form onSubmit={handlePriceSubmit} className="space-y-2 pt-1">
+          <div className="grid grid-cols-2 gap-2">
+            <Input
+              type="number"
+              inputMode="numeric"
+              min={0}
+              step={100000}
+              value={minPriceInput}
+              onChange={(e) => setMinPriceInput(e.target.value)}
+              placeholder={isEn ? 'Min' : 'Từ (₫)'}
+              aria-label={isEn ? 'Minimum price' : 'Giá tối thiểu'}
+              className="h-9 font-mono text-xs tm-tabular"
+            />
+            <Input
+              type="number"
+              inputMode="numeric"
+              min={0}
+              step={100000}
+              value={maxPriceInput}
+              onChange={(e) => setMaxPriceInput(e.target.value)}
+              placeholder={isEn ? 'Max' : 'Đến (₫)'}
+              aria-label={isEn ? 'Maximum price' : 'Giá tối đa'}
+              className="h-9 font-mono text-xs tm-tabular"
+            />
+          </div>
+          <Button
+            type="submit"
+            variant="outline"
+            size="sm"
+            className="w-full h-8 text-xs"
+          >
+            {isEn ? 'Apply price' : 'Áp dụng mức giá'}
+          </Button>
+        </form>
+      </div>
+
+      {/* Dynamic Technical Attribute Facets */}
+      {attributeFacets.length > 0 && (
+        <div className="space-y-4 border-t border-border pt-5">
+          <p className="text-xs font-semibold tracking-wide text-text-muted">
+            {isEn ? 'Technical specifications' : 'Thông số kỹ thuật'}
+          </p>
+          {attributeFacets.map((group, idx) => {
+            const attrKey = group.key.startsWith('attr:')
+              ? group.key.slice(5)
+              : group.key;
+            const activeForGroup = activeAttrs.find(
+              (a) => a.key.toLowerCase() === attrKey.toLowerCase()
+            );
+            const isExpanded =
+              expandedGroups[group.key] ?? (idx < 2 || Boolean(activeForGroup));
+
+            return (
+              <div key={group.key} className="space-y-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setExpandedGroups((prev) => ({
+                      ...prev,
+                      [group.key]: !isExpanded,
+                    }))
+                  }
+                  aria-expanded={isExpanded}
+                  className="flex w-full items-center justify-between gap-2 text-left text-xs font-medium text-foreground hover:text-primary transition-colors cursor-pointer"
+                >
+                  <span className="truncate">
+                    {group.label}
+                    {activeForGroup ? ` · ${activeForGroup.value}` : ''}
+                  </span>
+                  {isExpanded ? (
+                    <ChevronUp className="size-3.5 shrink-0 text-text-muted" aria-hidden="true" />
+                  ) : (
+                    <ChevronDown className="size-3.5 shrink-0 text-text-muted" aria-hidden="true" />
+                  )}
+                </button>
+
+                {isExpanded && (
+                  <div className="flex flex-col gap-1">
+                    {group.options.map((opt) => {
+                      const isSelected =
+                        activeForGroup?.value.toLowerCase() ===
+                        opt.value.toLowerCase();
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => toggleAttrFilter(attrKey, opt.value)}
+                          className={cn(
+                            'flex items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors cursor-pointer',
+                            isSelected
+                              ? 'bg-[var(--accent-selected)] font-medium text-primary'
+                              : 'text-text-secondary hover:bg-subtle hover:text-foreground'
+                          )}
+                        >
+                          <span className="truncate">{opt.label}</span>
+                          <span className="font-mono text-[11px] text-text-muted tm-tabular">
+                            {opt.count}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       {hasAnyActive && (
         <>
           <Separator />
@@ -149,38 +487,38 @@ export function ProductFiltersBar({
 
   return {
     toolbar: (
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-1 flex-wrap items-center gap-3">
-          {showSearchInput && (
-            <form
-              onSubmit={handleSearchSubmit}
-              className="relative w-full sm:max-w-xs"
-            >
-              <Search
-                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-muted"
-                aria-hidden="true"
-              />
-              <Input
-                value={searchText}
-                onChange={(e) => setSearchText(e.target.value)}
-                placeholder={
-                  isEn
-                    ? 'Filter by name or SKU...'
-                    : 'Lọc theo tên hoặc SKU...'
-                }
-                aria-label={isEn ? 'Filter products' : 'Lọc danh sách sản phẩm'}
-                className="pl-9"
-              />
-            </form>
-          )}
-          <p className="text-xs text-text-muted tm-tabular">
-            {totalCount} {isEn ? 'products' : 'sản phẩm'}
-          </p>
-        </div>
+      <div className="space-y-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-1 flex-wrap items-center gap-3">
+            {showSearchInput && (
+              <form
+                onSubmit={handleSearchSubmit}
+                className="relative w-full sm:max-w-xs"
+              >
+                <Search
+                  className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-muted"
+                  aria-hidden="true"
+                />
+                <Input
+                  value={searchText}
+                  onChange={(e) => setSearchText(e.target.value)}
+                  placeholder={
+                    isEn
+                      ? 'Filter by name, SKU, or spec...'
+                      : 'Lọc theo tên, SKU hoặc thông số...'
+                  }
+                  aria-label={isEn ? 'Filter products' : 'Lọc danh sách sản phẩm'}
+                  className="pl-9"
+                />
+              </form>
+            )}
+            <p className="text-xs text-text-muted tm-tabular">
+              {totalCount} {isEn ? 'products' : 'sản phẩm'}
+            </p>
+          </div>
 
-        <div className="flex items-center gap-2.5">
-          {/* Mobile filter sheet trigger */}
-          {visibleFacets.length > 0 && (
+          <div className="flex items-center gap-2.5">
+            {/* Mobile filter sheet trigger */}
             <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
               <SheetTrigger asChild>
                 <Button variant="outline" size="sm" className="lg:hidden">
@@ -198,45 +536,72 @@ export function ProductFiltersBar({
                   </SheetTitle>
                   <SheetDescription>
                     {isEn
-                      ? 'Filter products by category and availability.'
-                      : 'Lọc sản phẩm theo danh mục và tình trạng sẵn hàng.'}
+                      ? 'Filter products by category, price range, and technical specifications.'
+                      : 'Lọc sản phẩm theo danh mục, khoảng giá và thông số kỹ thuật.'}
                   </SheetDescription>
                 </SheetHeader>
                 <Separator />
                 {filterListContent}
               </SheetContent>
             </Sheet>
-          )}
 
-          {availableSorts.length > 0 && (
-            <Select
-              value={appliedSort}
-              onValueChange={(value) => updateParam('sort', value)}
-            >
-              <SelectTrigger
-                aria-label={isEn ? 'Sort products' : 'Sắp xếp sản phẩm'}
-                className="h-9 w-[170px] text-xs sm:text-sm"
+            {availableSorts.length > 0 && (
+              <Select
+                value={appliedSort}
+                onValueChange={(value) => updateParam('sort', value)}
               >
-                <SelectValue placeholder={isEn ? 'Sort' : 'Sắp xếp'} />
-              </SelectTrigger>
-              <SelectContent>
-                {availableSorts.map((sort) => (
-                  <SelectItem key={sort.value} value={sort.value}>
-                    {sort.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
+                <SelectTrigger
+                  aria-label={isEn ? 'Sort products' : 'Sắp xếp sản phẩm'}
+                  className="h-9 w-[170px] text-xs sm:text-sm"
+                >
+                  <SelectValue placeholder={isEn ? 'Sort' : 'Sắp xếp'} />
+                </SelectTrigger>
+                <SelectContent>
+                  {availableSorts.map((sort) => (
+                    <SelectItem key={sort.value} value={sort.value}>
+                      {sort.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          </div>
         </div>
+
+        {/* Interactive active filter bar for fast clearing */}
+        {activeTokens.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
+            {activeTokens.map((token) => (
+              <button
+                key={token.id}
+                type="button"
+                onClick={token.onRemove}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-primary/35 bg-[var(--accent-selected)] px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:border-primary cursor-pointer"
+              >
+                <span className="max-w-[220px] truncate">{token.label}</span>
+                <X className="size-3 shrink-0 text-primary" aria-hidden="true" />
+              </button>
+            ))}
+            {activeTokens.length >= 2 && (
+              <button
+                type="button"
+                onClick={resetAll}
+                className="px-2 py-1 text-xs font-medium text-text-secondary hover:text-foreground transition-colors cursor-pointer"
+              >
+                {isEn ? 'Clear all' : 'Xóa tất cả'}
+              </button>
+            )}
+          </div>
+        )}
       </div>
     ),
-    sidebar: visibleFacets.length > 0 ? filterListContent : null,
+    sidebar: filterListContent,
   };
 }
 
 export function ProductCatalogControls(props: {
   facets: PublicFacetGroupDTO[];
+  priceRange?: PublicPriceRangeDTO;
   availableSorts: { value: string; label: string }[];
   appliedSort: string;
   totalCount: number;
@@ -256,7 +621,9 @@ export function ProductCatalogControls(props: {
             aria-label={locale === 'en' ? 'Product filters' : 'Bộ lọc sản phẩm'}
             className="hidden lg:block lg:col-span-3"
           >
-            <div className="tm-bento-surface sticky top-20 p-5">{sidebar}</div>
+            <div className="tm-bento-surface sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto p-5">
+              {sidebar}
+            </div>
           </aside>
         )}
         <div className={sidebar ? 'lg:col-span-9' : 'lg:col-span-12'}>

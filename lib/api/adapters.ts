@@ -30,6 +30,7 @@ import type {
   PublicProductModel3DDTO,
 } from '@/lib/api/schemas';
 import { buildExternalGoogleMapsUrl } from '@/lib/maps/validate-embed-url';
+import { mergeDetailGalleryUrls } from '@/lib/media/extract-media';
 
 function inferPlaceholderMeta(
   categorySlugOrName: string
@@ -440,7 +441,8 @@ export function adaptCategoriesFromBootstrap(
   rawCategories: readonly ContractPublicCategory[],
   products: readonly PublicProduct[] = [],
   locale: 'vi' | 'en' = 'vi',
-  productCountByCategoryId?: ReadonlyMap<string, number>
+  productCountByCategoryId?: ReadonlyMap<string, number>,
+  categoryThumbnails?: Readonly<Record<string, string>>
 ): PublicCategoryDTO[] {
   const isEn = locale === 'en';
   const tree = buildPublicCategoryTree(rawCategories, 'product');
@@ -460,6 +462,10 @@ export function adaptCategoriesFromBootstrap(
   return tree.map((cat) => {
     const resolvedCount =
       productCountByCategoryId?.get(cat.id) ?? countByCatId.get(cat.id);
+    const resolvedThumb =
+      categoryThumbnails?.[cat.id] ||
+      categoryThumbnails?.[cat.slug] ||
+      thumbByCatId.get(cat.id);
     return {
       id: cat.id,
       slug: cat.slug,
@@ -469,11 +475,7 @@ export function adaptCategoriesFromBootstrap(
         : `Khám phá các sản phẩm nổi bật thuộc nhóm ${cat.name.toLowerCase()}.`,
       productCount: resolvedCount,
       featured: true,
-      image: toSafeMedia(
-        thumbByCatId.get(cat.id),
-        cat.name,
-        cat.slug || cat.name
-      ),
+      image: toSafeMedia(resolvedThumb, cat.name, cat.slug || cat.name),
     };
   });
 }
@@ -531,7 +533,8 @@ export function adaptProductToCard(
   product: PublicProduct,
   categoriesById: Map<string, ContractPublicCategory>,
   currency = 'VND',
-  searchQuery?: string
+  searchQuery?: string,
+  hasModel3d?: boolean
 ): PublicProductCardDTO {
   const cat = categoriesById.get(product.categoryId);
   const categorySlug = cat?.slug ?? product.categoryId;
@@ -570,6 +573,7 @@ export function adaptProductToCard(
     ),
     highlightLabel: product.tags[0]?.slice(0, 48),
     ...(matchedHint ? { matchedHint } : {}),
+    ...(hasModel3d ? { hasModel3d: true } : {}),
     canonicalPath: `/products/${product.slug}`,
   };
 }
@@ -586,10 +590,10 @@ export function adaptProductToDetail(
   const baseCard = adaptProductToCard(product, categoriesById, currency);
   const hint = `${baseCard.category.slug} ${product.name}`;
 
-  const gallerySources = [
-    ...(product.thumbnail ? [product.thumbnail] : []),
-    ...product.gallery.filter((img) => img && img !== product.thumbnail),
-  ];
+  const gallerySources = mergeDetailGalleryUrls(
+    product.thumbnail,
+    product.gallery
+  );
 
   const gallery: PublicMediaDTO[] =
     gallerySources.length > 0

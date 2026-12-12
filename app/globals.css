@@ -360,3 +360,36 @@
     font-variant-numeric: tabular-nums;
   }
 }
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+
+  header,
+  footer,
+  nav,
+  .print\:hidden {
+    display: none !important;
+  }
+
+  .tm-spec-sheet-dialog {
+    position: static !important;
+    transform: none !important;
+    max-width: 100% !important;
+    max-height: none !important;
+    width: 100% !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+
+  .tm-spec-sheet-printable {
+    border: none !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+  }
+}
+

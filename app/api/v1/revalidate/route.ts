@@ -1,8 +1,9 @@
 import crypto from 'node:crypto';
-import { revalidateTag } from 'next/cache';
+import { revalidatePath, revalidateTag } from 'next/cache';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { invalidateServerTtlCache } from '@/lib/cache/server-memory-cache';
+import { resolveRevalidationPathsForTags } from '@/lib/cache/policy';
+import { invalidateServerTtlCacheByTags } from '@/lib/cache/server-memory-cache';
 import { getServerEnv } from '@/lib/config/env';
 
 const RevalidateBodySchema = z.object({
@@ -10,10 +11,19 @@ const RevalidateBodySchema = z.object({
     .array(
       z
         .string()
-        .regex(/^tm:[a-z0-9:_-]{2,80}$/, 'Invalid cache tag format')
+        .regex(/^tm:[a-z0-9:_-]{2,120}$/i, 'Invalid cache tag format')
     )
     .min(1)
-    .max(20),
+    .max(25),
+  paths: z
+    .array(
+      z
+        .string()
+        .regex(/^\/[a-z0-9/_.-]{0,160}$/i, 'Invalid revalidation path')
+        .refine((p) => !p.includes('..') && !p.startsWith('//'), 'Unsafe path')
+    )
+    .max(20)
+    .optional(),
 });
 
 function timingSafeCompare(expected: string, actual: string): boolean {
@@ -59,7 +69,13 @@ export async function POST(req: NextRequest) {
     body = await req.json();
   } catch {
     return NextResponse.json(
-      { error: { code: 'VALIDATION_ERROR', message: 'Invalid JSON body.', requestId } },
+      {
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: 'Invalid JSON body.',
+          requestId,
+        },
+      },
       { status: 400 }
     );
   }
@@ -78,13 +94,32 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  for (const tag of parsed.data.tags) {
+  const { tags, paths: explicitPaths } = parsed.data;
+  const resolvedPaths = Array.from(
+    new Set([
+      ...resolveRevalidationPathsForTags(tags),
+      ...(explicitPaths ?? []),
+    ])
+  );
+
+  for (const tag of tags) {
     revalidateTag(tag);
   }
-  invalidateServerTtlCache();
+  for (const routePath of resolvedPaths) {
+    revalidatePath(routePath);
+  }
+
+  // Selective in-memory eviction: only entries matching the revalidated tags are cleared
+  const evictedMemoryEntries = invalidateServerTtlCacheByTags(tags);
 
   return NextResponse.json(
-    { ok: true, revalidated: parsed.data.tags, requestId },
+    {
+      ok: true,
+      revalidated: tags,
+      revalidatedPaths: resolvedPaths,
+      evictedMemoryEntries,
+      requestId,
+    },
     { status: 200 }
   );
 }

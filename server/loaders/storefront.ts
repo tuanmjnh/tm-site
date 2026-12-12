@@ -64,7 +64,9 @@ import {
   loadAllSitemapRecordsFromMongo,
   loadBootstrapFromMongo,
   loadBrandingFromMongo,
+  loadCategoryThumbnailsFromMongo,
   loadCompanyShowcaseFromMongo,
+  loadModel3dProductIdsFromMongo,
   loadPagesFromMongo,
   loadPostsFromMongo,
   loadProductBySlugFromMongo,
@@ -88,6 +90,9 @@ export interface ProductQueryParams {
   q?: string;
   category?: string;
   availability?: string;
+  minPrice?: number;
+  maxPrice?: number;
+  attrs?: Array<{ key: string; value: string }>;
   sort?: string;
   page?: number;
   limit?: number;
@@ -180,7 +185,11 @@ const fetchRawBootstrap = cache(
       const raw = await withServerTtlCache(
         `mongo:bootstrap:${activeLocale}`,
         BOOTSTRAP_TTL_MS,
-        () => loadBootstrapFromMongo(activeLocale)
+        () => loadBootstrapFromMongo(activeLocale),
+        {
+          tags: [CACHE_TAGS.bootstrap, CACHE_TAGS.navigation],
+          staleWhileRevalidateMs: BOOTSTRAP_TTL_MS * 2,
+        }
       );
       return { raw, source: 'mongo' };
     }
@@ -208,7 +217,11 @@ const fetchRawBranding = cache(
         return await withServerTtlCache(
           `mongo:branding:${activeLocale}`,
           BOOTSTRAP_TTL_MS,
-          () => loadBrandingFromMongo(activeLocale)
+          () => loadBrandingFromMongo(activeLocale),
+          {
+            tags: [CACHE_TAGS.bootstrap],
+            staleWhileRevalidateMs: BOOTSTRAP_TTL_MS * 2,
+          }
         );
       } catch {
         return null;
@@ -230,10 +243,52 @@ const fetchRawBranding = cache(
   }
 );
 
-const fetchMongoProductFacets = cache(async () =>
-  withServerTtlCache('mongo:product-facets', CONTENT_TTL_MS, () =>
-    loadProductFacetsFromMongo()
-  )
+const fetchMongoProductFacets = cache(
+  async (categoryScopeKey = 'all', categoryIds?: string[], locale: 'vi' | 'en' = 'vi') =>
+    withServerTtlCache(
+      `mongo:product-facets:${locale}:${categoryScopeKey}`,
+      CONTENT_TTL_MS,
+      () => loadProductFacetsFromMongo({ categoryIds, locale }),
+      {
+        tags: [CACHE_TAGS.products, CACHE_TAGS.categories],
+        staleWhileRevalidateMs: CONTENT_TTL_MS * 2,
+      }
+    )
+);
+
+const fetchMongoModel3dIds = cache(async (): Promise<Set<string>> => {
+  try {
+    const ids = await withServerTtlCache(
+      'mongo:product-model3d-ids',
+      BOOTSTRAP_TTL_MS,
+      () => loadModel3dProductIdsFromMongo(),
+      {
+        tags: [CACHE_TAGS.products],
+        staleWhileRevalidateMs: BOOTSTRAP_TTL_MS * 2,
+      }
+    );
+    return new Set(ids);
+  } catch {
+    return new Set<string>();
+  }
+});
+
+const fetchMongoCategoryThumbnails = cache(
+  async (locale: 'vi' | 'en'): Promise<Record<string, string>> => {
+    try {
+      return await withServerTtlCache(
+        `mongo:category-thumbnails:${locale}`,
+        BOOTSTRAP_TTL_MS,
+        () => loadCategoryThumbnailsFromMongo(locale),
+        {
+          tags: [CACHE_TAGS.categories],
+          staleWhileRevalidateMs: BOOTSTRAP_TTL_MS * 2,
+        }
+      );
+    } catch {
+      return {};
+    }
+  }
 );
 
 async function fetchRawProducts(options: {
@@ -257,7 +312,11 @@ async function fetchRawProducts(options: {
           categoryId: options.categoryId,
           page,
           limit,
-        })
+        }),
+      {
+        tags: [CACHE_TAGS.products, CACHE_TAGS.categories, CACHE_TAGS.home],
+        staleWhileRevalidateMs: CONTENT_TTL_MS * 2,
+      }
     );
     return { raw, source: 'mongo' };
   }
@@ -311,7 +370,13 @@ async function fetchRawPosts(options: {
           slug: options.slug,
           page,
           limit,
-        })
+        }),
+      {
+        tags: options.slug
+          ? [CACHE_TAGS.content, CACHE_TAGS.contentItem(options.slug)]
+          : [CACHE_TAGS.content, CACHE_TAGS.home],
+        staleWhileRevalidateMs: CONTENT_TTL_MS * 2,
+      }
     );
     return { raw, source: 'mongo' };
   }
@@ -355,7 +420,13 @@ async function fetchRawPages(options: {
         loadPagesFromMongo({
           locale: activeLocale,
           slug: options.slug,
-        })
+        }),
+      {
+        tags: options.slug
+          ? [CACHE_TAGS.content, CACHE_TAGS.contentItem(options.slug)]
+          : [CACHE_TAGS.content],
+        staleWhileRevalidateMs: BOOTSTRAP_TTL_MS * 2,
+      }
     );
     return { raw, source: 'mongo' };
   }
@@ -453,7 +524,11 @@ export const loadCompanyShowcase = cache(
         const data = await withServerTtlCache(
           `mongo:showcase:${activeLocale}`,
           BOOTSTRAP_TTL_MS,
-          () => loadCompanyShowcaseFromMongo(activeLocale)
+          () => loadCompanyShowcaseFromMongo(activeLocale),
+          {
+            tags: [CACHE_TAGS.bootstrap, CACHE_TAGS.showcase],
+            staleWhileRevalidateMs: BOOTSTRAP_TTL_MS * 2,
+          }
         );
         return { data, source: 'mongo' };
       } catch {
@@ -514,6 +589,8 @@ export async function loadHome(
     postsRes,
     mongoFacets,
     showcaseRes,
+    model3dIds,
+    categoryThumbnails,
   ] = await Promise.all([
     fetchRawBootstrap(activeLocale),
     fetchRawBranding(activeLocale),
@@ -521,6 +598,8 @@ export async function loadHome(
     fetchRawPosts({ locale: activeLocale, page: 1, limit: 4 }),
     mode === 'mongo' ? fetchMongoProductFacets() : Promise.resolve(null),
     loadCompanyShowcase(activeLocale),
+    mode === 'mongo' ? fetchMongoModel3dIds() : Promise.resolve(new Set<string>()),
+    mode === 'mongo' ? fetchMongoCategoryThumbnails(activeLocale) : Promise.resolve(undefined),
   ]);
 
   const categoriesById = mapCategoriesById(bootstrap.categories);
@@ -533,11 +612,14 @@ export async function loadHome(
     bootstrap.categories,
     productsRes.raw.items,
     activeLocale,
-    rolledCategoryCounts
+    rolledCategoryCounts,
+    categoryThumbnails
   );
   const featuredProducts = productsRes.raw.items
     .slice(0, 6)
-    .map((p) => adaptProductToCard(p, categoriesById, currency));
+    .map((p) =>
+      adaptProductToCard(p, categoriesById, currency, undefined, model3dIds.has(p.id))
+    );
   const editorialArticles = postsRes.raw.items
     .slice(0, 3)
     .map(adaptPostToSummary);
@@ -550,11 +632,6 @@ export async function loadHome(
 
   const isLiveBrand = source === 'mongo' || source === 'live';
   const showcase = showcaseRes.data;
-  const totalCatalogProducts = productsRes.raw.total;
-  const totalProductCategories = bootstrap.categories.filter(
-    (c) => c.type === 'product'
-  ).length;
-
   const heroHeadline = isLiveBrand
     ? showcase?.slogan ||
       branding?.brand.tagline ||
@@ -574,39 +651,7 @@ export async function loadHome(
 
   const heroVisualUrl = isLiveBrand ? showcase?.bannerUrl : undefined;
 
-  const highlights = isLiveBrand
-    ? [
-        {
-          label: isEn ? 'Active Catalog' : 'Danh mục chính hãng',
-          value: isEn
-            ? `${totalCatalogProducts}+ Products`
-            : `${totalCatalogProducts}+ sản phẩm`,
-        },
-        {
-          label: isEn ? 'Product Lines' : 'Nhóm danh mục',
-          value: isEn
-            ? `${totalProductCategories} Categories`
-            : `${totalProductCategories} danh mục`,
-        },
-        {
-          label: isEn ? 'Free Shipping' : 'Miễn phí vận chuyển',
-          value: isEn ? 'Orders ≥ 3M ₫' : 'Đơn từ 3.000.000 ₫',
-        },
-      ]
-    : [
-        {
-          label: isEn ? 'Color Fidelity' : 'Chuẩn hoàn màu',
-          value: 'Ra 97+ / R9 > 92',
-        },
-        {
-          label: isEn ? 'Official Warranty' : 'Bảo hành chính hãng',
-          value: isEn ? '24 Months' : '24 tháng theo SKU',
-        },
-        {
-          label: isEn ? 'Free Shipping' : 'Miễn phí vận chuyển',
-          value: isEn ? 'Orders ≥ 3M ₫' : 'Đơn từ 3.000.000 ₫',
-        },
-      ];
+  const highlights: Array<{ label: string; value: string }> = [];
 
   const brandStory = isLiveBrand
     ? {
@@ -740,11 +785,20 @@ export async function loadProducts(
   });
 
   const appliedSort = params.sort ?? 'featured';
+  const activeAttrs = Array.isArray(params.attrs) ? params.attrs : [];
+  const hasMinPrice = typeof params.minPrice === 'number' && Number.isFinite(params.minPrice);
+  const hasMaxPrice = typeof params.maxPrice === 'number' && Number.isFinite(params.maxPrice);
 
   if (source === 'mongo') {
     const matchedCategoryIds = matchedCategory
       ? collectDescendantCategoryIds(productCategories, matchedCategory.id)
       : undefined;
+
+    const attrCacheKey =
+      activeAttrs.length > 0
+        ? activeAttrs.map((a) => `${a.key}=${a.value}`).join('|')
+        : 'none';
+    const priceCacheKey = `${hasMinPrice ? params.minPrice : ''}-${hasMaxPrice ? params.maxPrice : ''}`;
 
     const fetchProductsList = () =>
       loadProductsFromMongo({
@@ -752,20 +806,38 @@ export async function loadProducts(
         categoryIds: matchedCategoryIds,
         q: params.q,
         availability: params.availability,
+        minPrice: params.minPrice,
+        maxPrice: params.maxPrice,
+        attrs: activeAttrs,
         sort: appliedSort,
         page: clamped.page,
         limit: clamped.limit,
       });
 
-    const [productsRaw, mongoFacets] = await Promise.all([
-      params.q
+    const [productsRaw, mongoFacets, model3dIds] = await Promise.all([
+      params.q || activeAttrs.length > 0 || hasMinPrice || hasMaxPrice
         ? fetchProductsList()
         : withServerTtlCache(
-            `mongo:catalog:${activeLocale}:${matchedCategory?.id ?? 'all'}:${params.availability ?? 'all'}:${appliedSort}:${clamped.page}:${clamped.limit}`,
+            `mongo:catalog:${activeLocale}:${matchedCategory?.id ?? 'all'}:${params.availability ?? 'all'}:${priceCacheKey}:${attrCacheKey}:${appliedSort}:${clamped.page}:${clamped.limit}`,
             CONTENT_TTL_MS,
-            fetchProductsList
+            fetchProductsList,
+            {
+              tags: matchedCategory
+                ? [
+                    CACHE_TAGS.products,
+                    CACHE_TAGS.categories,
+                    CACHE_TAGS.category(matchedCategory.slug),
+                  ]
+                : [CACHE_TAGS.products, CACHE_TAGS.categories],
+              staleWhileRevalidateMs: CONTENT_TTL_MS * 2,
+            }
           ),
-      fetchMongoProductFacets(),
+      fetchMongoProductFacets(
+        matchedCategory?.id ?? 'all',
+        matchedCategoryIds,
+        activeLocale
+      ),
+      fetchMongoModel3dIds(),
     ]);
 
     const rolledCounts = buildRolledUpCategoryCounts(
@@ -773,7 +845,13 @@ export async function loadProducts(
       mongoFacets.byCategoryId
     );
     const pagedItems = productsRaw.items.map((item) =>
-      adaptProductToCard(item, categoriesById, currency, params.q)
+      adaptProductToCard(
+        item,
+        categoriesById,
+        currency,
+        params.q,
+        model3dIds.has(item.id)
+      )
     );
     const total = productsRaw.total;
     const totalPages = total === 0 ? 0 : Math.ceil(total / clamped.limit);
@@ -791,6 +869,13 @@ export async function loadProducts(
           contact_for_price: 'Liên hệ báo giá',
         };
 
+    const attributeFacetGroups = mongoFacets.attributeFacets.map((group) => ({
+      key: `attr:${group.key}`,
+      label: group.label,
+      kind: 'attribute' as const,
+      options: group.options,
+    }));
+
     return {
       source,
       data: {
@@ -800,6 +885,13 @@ export async function loadProducts(
         limit: clamped.limit,
         totalPages,
         appliedSort,
+        priceRange: mongoFacets.priceRange
+          ? {
+              min: mongoFacets.priceRange.min,
+              max: mongoFacets.priceRange.max,
+              currency,
+            }
+          : undefined,
         availableSorts: isEn
           ? [
               { value: 'featured', label: 'Featured' },
@@ -815,6 +907,7 @@ export async function loadProducts(
           {
             key: 'category',
             label: isEn ? 'Category' : 'Danh mục',
+            kind: 'standard' as const,
             options: productCategories
               .map((cat) => ({
                 value: cat.slug,
@@ -827,6 +920,7 @@ export async function loadProducts(
           {
             key: 'availability',
             label: isEn ? 'Availability' : 'Tình trạng',
+            kind: 'standard' as const,
             options: Object.entries(availabilityLabels)
               .map(([value, label]) => ({
                 value,
@@ -835,6 +929,7 @@ export async function loadProducts(
               }))
               .filter((opt) => opt.count > 0),
           },
+          ...attributeFacetGroups,
         ],
       },
     };
@@ -866,6 +961,41 @@ export async function loadProducts(
       }
       if (params.availability && item.availability !== params.availability) {
         return false;
+      }
+      if (hasMinPrice || hasMaxPrice) {
+        const amount = item.price?.amount ?? 0;
+        if (amount <= 0) return false;
+        if (hasMinPrice && amount < (params.minPrice ?? 0)) return false;
+        if (hasMaxPrice && amount > (params.maxPrice ?? Number.MAX_SAFE_INTEGER)) {
+          return false;
+        }
+      }
+      if (activeAttrs.length > 0) {
+        const matchesAllAttrs = activeAttrs.every(({ key, value }) => {
+          const targetKey = key.trim().toLowerCase();
+          const targetVal = value.trim().toLowerCase();
+          const inAttrs = rawItem.attributes.some(
+            (a) =>
+              a.k.trim().toLowerCase() === targetKey &&
+              a.v.trim().toLowerCase() === targetVal
+          );
+          if (inAttrs) return true;
+          const inOptions = rawItem.options.some(
+            (o) =>
+              (o.title.trim().toLowerCase() === targetKey ||
+                o.code.trim().toLowerCase() === targetKey) &&
+              o.values.some((ov) => ov.trim().toLowerCase() === targetVal)
+          );
+          if (inOptions) return true;
+          return rawItem.variants.some((v) =>
+            v.attributes.some(
+              (va) =>
+                va.k.trim().toLowerCase() === targetKey &&
+                va.v.trim().toLowerCase() === targetVal
+            )
+          );
+        });
+        if (!matchesAllAttrs) return false;
       }
       if (queryText) {
         const attrText = rawItem.attributes
@@ -925,6 +1055,9 @@ export async function loadProducts(
 
   const countByCatSlug = new Map<string, number>();
   const countByAvail = new Map<string, number>();
+  let minObservedPrice = Number.POSITIVE_INFINITY;
+  let maxObservedPrice = 0;
+
   for (const card of allCards) {
     countByCatSlug.set(
       card.category.slug,
@@ -936,7 +1069,71 @@ export async function loadProducts(
         (countByAvail.get(card.availability) ?? 0) + 1
       );
     }
+    const amt = card.price?.amount ?? 0;
+    if (amt > 0) {
+      if (amt < minObservedPrice) minObservedPrice = amt;
+      if (amt > maxObservedPrice) maxObservedPrice = amt;
+    }
   }
+
+  // Build technical attribute facets for fixture / live mode
+  const fixtureAttrMap = new Map<
+    string,
+    { label: string; values: Map<string, { label: string; productIds: Set<string> }> }
+  >();
+  const recordFixtureAttr = (pid: string, rawKey: string, rawVal: string) => {
+    const k = rawKey.trim();
+    const v = rawVal.trim();
+    if (!k || !v || k.length > 60 || v.length > 80) return;
+    const nk = k.toLowerCase();
+    const nv = v.toLowerCase();
+    let group = fixtureAttrMap.get(nk);
+    if (!group) {
+      group = { label: k, values: new Map() };
+      fixtureAttrMap.set(nk, group);
+    }
+    let bucket = group.values.get(nv);
+    if (!bucket) {
+      bucket = { label: v, productIds: new Set() };
+      group.values.set(nv, bucket);
+    }
+    bucket.productIds.add(pid);
+  };
+
+  for (const { raw: rawItem } of allRawWithCards) {
+    for (const a of rawItem.attributes) {
+      recordFixtureAttr(rawItem.id, a.k, a.v);
+    }
+    for (const o of rawItem.options) {
+      for (const v of o.values) {
+        recordFixtureAttr(rawItem.id, o.title, v);
+      }
+    }
+  }
+
+  const fixtureAttributeFacets = Array.from(fixtureAttrMap.values())
+    .map((group) => {
+      const options = Array.from(group.values.values())
+        .map((entry) => ({
+          value: entry.label,
+          label: entry.label,
+          count: entry.productIds.size,
+        }))
+        .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+        .slice(0, 10);
+      const totalCoverage = options.reduce((sum, opt) => sum + opt.count, 0);
+      return {
+        key: `attr:${group.label}`,
+        label: group.label,
+        kind: 'attribute' as const,
+        options,
+        totalCoverage,
+      };
+    })
+    .filter((group) => group.options.length >= 2)
+    .sort((a, b) => b.totalCoverage - a.totalCoverage || a.label.localeCompare(b.label))
+    .slice(0, 5)
+    .map(({ key, label, kind, options }) => ({ key, label, kind, options }));
 
   const availabilityLabels: Record<string, string> = isEn
     ? {
@@ -959,6 +1156,14 @@ export async function loadProducts(
       limit: clamped.limit,
       totalPages,
       appliedSort,
+      priceRange:
+        maxObservedPrice > 0 && Number.isFinite(minObservedPrice)
+          ? {
+              min: minObservedPrice,
+              max: maxObservedPrice,
+              currency,
+            }
+          : undefined,
       availableSorts: isEn
         ? [
             { value: 'featured', label: 'Featured' },
@@ -974,6 +1179,7 @@ export async function loadProducts(
         {
           key: 'category',
           label: isEn ? 'Category' : 'Danh mục',
+          kind: 'standard' as const,
           options: productCategories.map((cat) => ({
             value: cat.slug,
             label: cat.name,
@@ -983,6 +1189,7 @@ export async function loadProducts(
         {
           key: 'availability',
           label: isEn ? 'Availability' : 'Tình trạng',
+          kind: 'standard' as const,
           options: Object.entries(availabilityLabels)
             .map(([value, label]) => ({
               value,
@@ -991,6 +1198,7 @@ export async function loadProducts(
             }))
             .filter((opt) => opt.count > 0),
         },
+        ...fixtureAttributeFacets,
       ],
     },
   };
@@ -1394,7 +1602,11 @@ export async function loadProductBySlug(
     const { product, related, model3d } = await withServerTtlCache(
       `mongo:product:${activeLocale}:${slug}`,
       CONTENT_TTL_MS,
-      () => loadProductBySlugFromMongo(slug, activeLocale)
+      () => loadProductBySlugFromMongo(slug, activeLocale),
+      {
+        tags: [CACHE_TAGS.products, CACHE_TAGS.product(slug)],
+        staleWhileRevalidateMs: CONTENT_TTL_MS * 2,
+      }
     );
     if (!product) return { data: null, source };
     return {
@@ -1440,12 +1652,19 @@ export async function loadCategories(
 ): Promise<LoaderResult<PublicCategoryDTO[]>> {
   const activeLocale = locale ?? getServerEnv().defaultLocale;
   const mode = assertConfiguredOrFixture();
-  const [{ raw: bootstrap, source }, { raw: productsRaw }, mongoFacets] =
-    await Promise.all([
-      fetchRawBootstrap(activeLocale),
-      fetchRawProducts({ locale: activeLocale, page: 1, limit: 50 }),
-      mode === 'mongo' ? fetchMongoProductFacets() : Promise.resolve(null),
-    ]);
+  const [
+    { raw: bootstrap, source },
+    { raw: productsRaw },
+    mongoFacets,
+    categoryThumbnails,
+  ] = await Promise.all([
+    fetchRawBootstrap(activeLocale),
+    fetchRawProducts({ locale: activeLocale, page: 1, limit: 50 }),
+    mode === 'mongo' ? fetchMongoProductFacets() : Promise.resolve(null),
+    mode === 'mongo'
+      ? fetchMongoCategoryThumbnails(activeLocale)
+      : Promise.resolve(undefined),
+  ]);
 
   const rolledCounts = mongoFacets
     ? buildRolledUpCategoryCounts(bootstrap.categories, mongoFacets.byCategoryId)
@@ -1457,7 +1676,8 @@ export async function loadCategories(
       bootstrap.categories,
       productsRaw.items,
       activeLocale,
-      rolledCounts
+      rolledCounts,
+      categoryThumbnails
     ),
   };
 }
@@ -1469,10 +1689,14 @@ export async function loadCategoryBySlug(
   const activeLocale = locale ?? getServerEnv().defaultLocale;
   const isEn = activeLocale === 'en';
   const mode = assertConfiguredOrFixture();
-  const [{ raw: bootstrap, source }, mongoFacets] = await Promise.all([
-    fetchRawBootstrap(activeLocale),
-    mode === 'mongo' ? fetchMongoProductFacets() : Promise.resolve(null),
-  ]);
+  const [{ raw: bootstrap, source }, mongoFacets, categoryThumbnails] =
+    await Promise.all([
+      fetchRawBootstrap(activeLocale),
+      mode === 'mongo' ? fetchMongoProductFacets() : Promise.resolve(null),
+      mode === 'mongo'
+        ? fetchMongoCategoryThumbnails(activeLocale)
+        : Promise.resolve(undefined),
+    ]);
 
   const productCategories = bootstrap.categories.filter(
     (c) => c.type === 'product'
@@ -1487,6 +1711,8 @@ export async function loadCategoryBySlug(
   const rolledCounts = mongoFacets
     ? buildRolledUpCategoryCounts(productCategories, mongoFacets.byCategoryId)
     : undefined;
+  const thumbUrl =
+    categoryThumbnails?.[found.id] || categoryThumbnails?.[found.slug];
 
   return {
     source,
@@ -1499,6 +1725,16 @@ export async function loadCategoryBySlug(
         : `Khám phá các sản phẩm nổi bật thuộc nhóm ${found.name.toLowerCase()}.`,
       productCount: rolledCounts?.get(found.id),
       featured: !found.parentId,
+      ...(thumbUrl
+        ? {
+            image: {
+              url: thumbUrl,
+              alt: found.name,
+              placeholderKind: 'workspace',
+              accentTone: 'slate',
+            },
+          }
+        : {}),
     },
   };
 }

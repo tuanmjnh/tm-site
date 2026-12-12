@@ -2,12 +2,18 @@ import type { Metadata } from 'next';
 import { getServerEnv } from '@/lib/config/env';
 import { getServerLocale } from '@/lib/i18n/server-locale';
 import { buildPageMetadata } from '@/lib/seo/metadata';
+import {
+  normalizePriceRange,
+  parseAttrFilters,
+  parsePriceParam,
+} from '@/lib/storefront/catalog-filters';
 import { loadBootstrap, loadProducts } from '@/server/loaders/storefront';
 import { SiteContainer } from '@/components/site/site-container';
 import { PageHeading } from '@/components/site/page-heading';
 import { Breadcrumbs } from '@/components/site/breadcrumbs';
 import { ProductCatalogControls } from '@/components/storefront/product-filters';
 import { ProductGrid } from '@/components/storefront/product-grid';
+import { RecentlyViewedStrip } from '@/components/storefront/recently-viewed-strip';
 import { ProductPagination } from '@/components/storefront/product-pagination';
 import { EmptyState, ErrorState } from '@/components/site/states';
 
@@ -18,6 +24,9 @@ type SearchParams = Promise<{
   category?: string;
   brand?: string;
   availability?: string;
+  minPrice?: string;
+  maxPrice?: string;
+  attr?: string | string[];
   sort?: string;
   page?: string;
 }>;
@@ -31,7 +40,15 @@ export async function generateMetadata({
   const { appUrl } = getServerEnv();
   const locale = await getServerLocale();
   const hasFilters = Boolean(
-    sp.q || sp.category || sp.brand || sp.availability || sp.sort || sp.page
+    sp.q ||
+      sp.category ||
+      sp.brand ||
+      sp.availability ||
+      sp.minPrice ||
+      sp.maxPrice ||
+      sp.attr ||
+      sp.sort ||
+      sp.page
   );
 
   try {
@@ -61,6 +78,11 @@ export default async function ProductsPage({
   const locale = await getServerLocale();
   const isEn = locale === 'en';
   const page = Number.parseInt(sp.page ?? '1', 10);
+  const { minPrice, maxPrice } = normalizePriceRange(
+    parsePriceParam(sp.minPrice),
+    parsePriceParam(sp.maxPrice)
+  );
+  const attrs = parseAttrFilters(sp.attr);
 
   let listing;
   try {
@@ -68,6 +90,9 @@ export default async function ProductsPage({
       q: sp.q,
       category: sp.category,
       availability: sp.availability,
+      minPrice,
+      maxPrice,
+      attrs,
       sort: sp.sort,
       page: Number.isFinite(page) && page > 0 ? page : 1,
       limit: 9,
@@ -117,6 +142,7 @@ export default async function ProductsPage({
 
       <ProductCatalogControls
         facets={listing.facets}
+        priceRange={listing.priceRange}
         availableSorts={listing.availableSorts}
         appliedSort={listing.appliedSort}
         totalCount={listing.total}
@@ -146,6 +172,7 @@ export default async function ProductsPage({
           </>
         )}
       </ProductCatalogControls>
+      <RecentlyViewedStrip className="mt-14" />
     </SiteContainer>
   );
 }

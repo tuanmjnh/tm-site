@@ -2,10 +2,11 @@ import type { Metadata } from 'next';
 import { Clock, Mail, MapPin, Phone } from 'lucide-react';
 import { getServerEnv } from '@/lib/config/env';
 import { getServerLocale } from '@/lib/i18n/server-locale';
-import { buildPageMetadata } from '@/lib/seo/metadata';
+import { buildLocalBusinessJsonLd, buildPageMetadata } from '@/lib/seo/metadata';
 import { loadBootstrap } from '@/server/loaders/storefront';
 import { SiteContainer } from '@/components/site/site-container';
 import { Breadcrumbs } from '@/components/site/breadcrumbs';
+import { JsonLd } from '@/components/site/json-ld';
 import { PageHeading } from '@/components/site/page-heading';
 import { ContactForm } from '@/components/sections/contact-form';
 import { CompanyLocations } from '@/components/site/company-locations';
@@ -38,12 +39,14 @@ export default async function ContactPage({
   searchParams: Promise<{ product?: string; slug?: string }>;
 }) {
   const sp = await searchParams;
+  const { appUrl } = getServerEnv();
   const locale = await getServerLocale();
   const isEn = locale === 'en';
   const { data: bootstrap } = await loadBootstrap(locale);
 
   return (
     <SiteContainer className="py-10 sm:py-12 space-y-10">
+      <JsonLd data={buildLocalBusinessJsonLd(appUrl, bootstrap)} />
       <div>
         <Breadcrumbs
           items={[

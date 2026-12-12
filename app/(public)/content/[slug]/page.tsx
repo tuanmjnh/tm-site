@@ -8,6 +8,7 @@ import {
   buildBreadcrumbJsonLd,
   buildPageMetadata,
 } from '@/lib/seo/metadata';
+import { buildDynamicOgImageUrl } from '@/lib/seo/og-url';
 import {
   loadArticles,
   loadBootstrap,
@@ -44,7 +45,14 @@ export async function generateMetadata({
       description: page.seo?.description ?? page.excerpt,
       canonicalPath: page.canonicalPath,
       type: 'article',
-      ogImage: page.cover?.url,
+      ogImage: buildDynamicOgImageUrl(appUrl, {
+        type: 'article',
+        slug: page.slug,
+        locale,
+      }),
+      ogImageWidth: 1200,
+      ogImageHeight: 630,
+      secondaryOgImage: page.cover?.url,
     });
   } catch {
     return { title: 'Journal' };

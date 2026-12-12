@@ -103,6 +103,8 @@ interface CartContextValue {
   ordersLoading: boolean;
   drawerOpen: boolean;
   setDrawerOpen: (open: boolean) => void;
+  wishlistOpen: boolean;
+  setWishlistOpen: (open: boolean) => void;
   promoCode: string;
   subtotal: number;
   shippingFee: number;
@@ -122,6 +124,7 @@ interface CartContextValue {
   removePromo: () => void;
   syncServerPreview: () => Promise<ServerOrderPreview | null>;
   toggleWishlist: (item: WishlistItem) => Promise<void>;
+  clearWishlist: () => Promise<void>;
   isWishlisted: (productId: string) => boolean;
   placeOrder: (input: {
     customerName: string;
@@ -167,6 +170,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const [orders, setOrders] = React.useState<CustomerOrder[]>([]);
   const [ordersLoading] = React.useState(false);
   const [drawerOpen, setDrawerOpen] = React.useState(false);
+  const [wishlistOpen, setWishlistOpen] = React.useState(false);
   const [promoCode, setPromoCode] = React.useState('');
   const [serverPreview, setServerPreview] =
     React.useState<ServerOrderPreview | null>(null);
@@ -429,6 +433,11 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     [wishlist, dict.product.savedWishlist]
   );
 
+  const clearWishlist = React.useCallback(async () => {
+    setWishlist([]);
+    writeLocalJson(GUEST_WISHLIST_KEY, []);
+  }, []);
+
   const isWishlisted = React.useCallback(
     (productId: string) => {
       const safePid = sanitizeId(productId).slice(0, 80);
@@ -566,6 +575,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       ordersLoading,
       drawerOpen,
       setDrawerOpen,
+      wishlistOpen,
+      setWishlistOpen,
       promoCode,
       subtotal,
       shippingFee,
@@ -581,6 +592,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       removePromo,
       syncServerPreview,
       toggleWishlist,
+      clearWishlist,
       isWishlisted,
       placeOrder,
       cancelOrder,
@@ -592,6 +604,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       orders,
       ordersLoading,
       drawerOpen,
+      wishlistOpen,
       promoCode,
       subtotal,
       shippingFee,
@@ -607,6 +620,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       removePromo,
       syncServerPreview,
       toggleWishlist,
+      clearWishlist,
       isWishlisted,
       placeOrder,
       cancelOrder,

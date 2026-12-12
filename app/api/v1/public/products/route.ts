@@ -1,6 +1,11 @@
 import crypto from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { toSafeErrorPayload } from '@/lib/api/errors';
+import {
+  normalizePriceRange,
+  parseAttrFilters,
+  parsePriceParam,
+} from '@/lib/storefront/catalog-filters';
 import { loadProducts } from '@/server/loaders/storefront';
 
 export async function GET(req: NextRequest) {
@@ -9,6 +14,11 @@ export async function GET(req: NextRequest) {
   const page = Number.parseInt(sp.get('page') ?? '1', 10);
   const limit = Number.parseInt(sp.get('limit') ?? '9', 10);
   const locale = sp.get('locale') === 'en' ? 'en' : 'vi';
+  const { minPrice, maxPrice } = normalizePriceRange(
+    parsePriceParam(sp.get('minPrice')),
+    parsePriceParam(sp.get('maxPrice'))
+  );
+  const attrs = parseAttrFilters(sp.getAll('attr'));
 
   try {
     const result = await loadProducts(
@@ -16,6 +26,9 @@ export async function GET(req: NextRequest) {
         q: sp.get('q')?.slice(0, 120) ?? undefined,
         category: sp.get('category')?.slice(0, 80) ?? undefined,
         availability: sp.get('availability')?.slice(0, 40) ?? undefined,
+        minPrice,
+        maxPrice,
+        attrs,
         sort: sp.get('sort')?.slice(0, 40) ?? undefined,
         page: Number.isFinite(page) && page > 0 ? page : 1,
         limit: Number.isFinite(limit) && limit > 0 ? Math.min(limit, 24) : 9,

@@ -28,7 +28,6 @@ export function ProductGallery({
 }) {
   const { locale } = useLocale();
   const isEn = locale === 'en';
-  const [activeIndex, setActiveIndex] = React.useState(0);
   const [lightboxOpen, setLightboxOpen] = React.useState(false);
   const [viewMode, setViewMode] = React.useState<'photos' | '3d'>('photos');
 
@@ -38,6 +37,37 @@ export function ProductGallery({
         ? images
         : [{ alt: isEn ? 'Product image' : 'Hình ảnh sản phẩm' }],
     [images, isEn]
+  );
+
+  const gallerySignature = safeImages
+    .map((img) => img.url ?? img.alt)
+    .join('|');
+  const [selection, setSelection] = React.useState<{
+    sig: string;
+    index: number;
+  }>(() => ({ sig: gallerySignature, index: 0 }));
+
+  const activeIndex =
+    selection.sig === gallerySignature &&
+    selection.index >= 0 &&
+    selection.index < safeImages.length
+      ? selection.index
+      : 0;
+
+  const setActiveIndex = React.useCallback(
+    (next: number | ((prev: number) => number)) => {
+      setSelection((prev) => {
+        const currentIdx =
+          prev.sig === gallerySignature &&
+          prev.index >= 0 &&
+          prev.index < safeImages.length
+            ? prev.index
+            : 0;
+        const resolved = typeof next === 'function' ? next(currentIdx) : next;
+        return { sig: gallerySignature, index: resolved };
+      });
+    },
+    [gallerySignature, safeImages.length]
   );
 
   const lightboxSlides = React.useMemo<LightboxSlide[]>(

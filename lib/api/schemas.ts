@@ -101,6 +101,7 @@ export const PublicProductCardSchema = z.object({
   availability: AvailabilitySchema.optional(),
   highlightLabel: z.string().max(48).optional(),
   matchedHint: z.string().max(96).optional(),
+  hasModel3d: z.boolean().optional(),
   canonicalPath: z.string().startsWith('/'),
   updatedAt: z.string().optional(),
 });
@@ -176,9 +177,17 @@ export const PublicFacetOptionSchema = z.object({
 export const PublicFacetGroupSchema = z.object({
   key: z.string(),
   label: z.string(),
+  kind: z.enum(['standard', 'attribute']).optional(),
   options: z.array(PublicFacetOptionSchema),
 });
 export type PublicFacetGroupDTO = z.infer<typeof PublicFacetGroupSchema>;
+
+export const PublicPriceRangeSchema = z.object({
+  min: z.number().nonnegative(),
+  max: z.number().nonnegative(),
+  currency: z.string().min(3).max(6).default('VND'),
+});
+export type PublicPriceRangeDTO = z.infer<typeof PublicPriceRangeSchema>;
 
 export const PublicProductListResponseSchema = z.object({
   items: z.array(PublicProductCardSchema),
@@ -187,6 +196,7 @@ export const PublicProductListResponseSchema = z.object({
   limit: z.number().int().positive(),
   totalPages: z.number().int().nonnegative(),
   facets: z.array(PublicFacetGroupSchema).default([]),
+  priceRange: PublicPriceRangeSchema.optional(),
   appliedSort: z.string().default('featured'),
   availableSorts: z
     .array(

@@ -7,6 +7,11 @@ import {
   buildPageMetadata,
 } from '@/lib/seo/metadata';
 import {
+  normalizePriceRange,
+  parseAttrFilters,
+  parsePriceParam,
+} from '@/lib/storefront/catalog-filters';
+import {
   loadBootstrap,
   loadCategoryBySlug,
   loadProducts,
@@ -26,6 +31,9 @@ type SearchParams = Promise<{
   q?: string;
   brand?: string;
   availability?: string;
+  minPrice?: string;
+  maxPrice?: string;
+  attr?: string | string[];
   sort?: string;
   page?: string;
 }>;
@@ -42,7 +50,14 @@ export async function generateMetadata({
   const { appUrl } = getServerEnv();
   const locale = await getServerLocale();
   const hasFilters = Boolean(
-    sp.q || sp.brand || sp.availability || sp.sort || sp.page
+    sp.q ||
+      sp.brand ||
+      sp.availability ||
+      sp.minPrice ||
+      sp.maxPrice ||
+      sp.attr ||
+      sp.sort ||
+      sp.page
   );
 
   try {
@@ -86,6 +101,11 @@ export default async function CategoryPage({
   const locale = await getServerLocale();
   const isEn = locale === 'en';
   const page = Number.parseInt(sp.page ?? '1', 10);
+  const { minPrice, maxPrice } = normalizePriceRange(
+    parsePriceParam(sp.minPrice),
+    parsePriceParam(sp.maxPrice)
+  );
+  const attrs = parseAttrFilters(sp.attr);
 
   const [catRes, listRes] = await Promise.all([
     loadCategoryBySlug(slug, locale),
@@ -93,6 +113,9 @@ export default async function CategoryPage({
       category: slug,
       q: sp.q,
       availability: sp.availability,
+      minPrice,
+      maxPrice,
+      attrs,
       sort: sp.sort,
       page: Number.isFinite(page) && page > 0 ? page : 1,
       limit: 9,
@@ -126,6 +149,7 @@ export default async function CategoryPage({
 
       <ProductCatalogControls
         facets={listing.facets}
+        priceRange={listing.priceRange}
         availableSorts={listing.availableSorts}
         appliedSort={listing.appliedSort}
         totalCount={listing.total}

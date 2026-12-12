@@ -7,6 +7,7 @@ import {
   buildPageMetadata,
   buildProductJsonLd,
 } from '@/lib/seo/metadata';
+import { buildDynamicOgImageUrl } from '@/lib/seo/og-url';
 import { loadBootstrap, loadProductBySlug } from '@/server/loaders/storefront';
 import { SiteContainer } from '@/components/site/site-container';
 import { Breadcrumbs } from '@/components/site/breadcrumbs';
@@ -15,6 +16,10 @@ import { ProductGallery } from '@/components/storefront/product-gallery';
 import { ProductDetailPurchase } from '@/components/storefront/product-detail-purchase';
 import { ProductAttributeList } from '@/components/storefront/product-attribute-list';
 import { ProductGrid } from '@/components/storefront/product-grid';
+import {
+  RecentlyViewedStrip,
+  RecentlyViewedTracker,
+} from '@/components/storefront/recently-viewed-strip';
 import { RichContentRenderer } from '@/components/content/rich-content-renderer';
 import { SectionHeading } from '@/components/site/page-heading';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -50,7 +55,14 @@ export async function generateMetadata({
         product.shortDescription ??
         product.name,
       canonicalPath: product.seo?.canonicalPath ?? product.canonicalPath,
-      ogImage: product.thumbnail.url,
+      ogImage: buildDynamicOgImageUrl(appUrl, {
+        type: 'product',
+        slug: product.slug,
+        locale,
+      }),
+      ogImageWidth: 1200,
+      ogImageHeight: 630,
+      secondaryOgImage: product.thumbnail.url,
     });
   } catch {
     return { title: locale === 'en' ? 'Product Details' : 'Chi tiết sản phẩm' };
@@ -97,6 +109,19 @@ export default async function ProductDetailPage({
     <SiteContainer className="py-10 sm:py-12 space-y-14">
       <JsonLd data={buildProductJsonLd(appUrl, product)} />
       <JsonLd data={buildBreadcrumbJsonLd(appUrl, breadcrumbs)} />
+      <RecentlyViewedTracker
+        item={{
+          id: product.id,
+          slug: product.slug,
+          sku: product.sku,
+          name: product.name,
+          categoryName: product.category.name,
+          thumbnailUrl: product.thumbnail.url,
+          priceAmount: product.price?.amount,
+          currency: product.price?.currency,
+          canonicalPath: product.canonicalPath,
+        }}
+      />
 
       <div>
         <Breadcrumbs items={breadcrumbs} />
@@ -113,6 +138,7 @@ export default async function ProductDetailPage({
           <div className="lg:col-span-5">
             <ProductDetailPurchase
               product={product}
+              brandName={bootRes.data.brand.name}
               commerceEnabled={bootRes.data.features.commerceEnabled}
             />
           </div>
@@ -164,6 +190,9 @@ export default async function ProductDetailPage({
           <ProductGrid products={product.relatedProducts} columns={3} />
         </section>
       )}
+
+      {/* Recently Viewed Products */}
+      <RecentlyViewedStrip excludeProductId={product.id} />
     </SiteContainer>
   );
 }

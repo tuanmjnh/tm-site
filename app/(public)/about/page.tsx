@@ -12,6 +12,7 @@ import { getServerEnv } from '@/lib/config/env';
 import { getServerLocale } from '@/lib/i18n/server-locale';
 import { getDictionary } from '@/lib/i18n/dictionaries';
 import {
+  buildLocalBusinessJsonLd,
   buildOrganizationJsonLd,
   buildPageMetadata,
 } from '@/lib/seo/metadata';
@@ -22,12 +23,12 @@ import {
 } from '@/server/loaders/storefront';
 import { SiteContainer } from '@/components/site/site-container';
 import { Breadcrumbs } from '@/components/site/breadcrumbs';
+import { JsonLd } from '@/components/site/json-ld';
 import { PageHeading } from '@/components/site/page-heading';
 import { ResponsiveImage } from '@/components/site/responsive-image';
 import { ShowcaseGalleryGrid } from '@/components/site/showcase-gallery-grid';
 import { CompanyLocations } from '@/components/site/company-locations';
 import { RichContentRenderer } from '@/components/content/rich-content-renderer';
-import { JsonLd } from '@/components/site/json-ld';
 import { Button } from '@/components/ui/button';
 
 export const dynamic = 'force-dynamic';
@@ -150,9 +151,12 @@ export default async function AboutPage() {
       ? 'Quiet precision for spaces where thoughtful work happens.'
       : 'Kỹ thuật chính xác cho những không gian làm việc tập trung.';
 
+  const localBusinessJsonLd = buildLocalBusinessJsonLd(appUrl, bootstrap);
+
   return (
     <SiteContainer className="py-8 sm:py-12 space-y-14">
       <JsonLd data={buildOrganizationJsonLd(appUrl, bootstrap)} />
+      {localBusinessJsonLd ? <JsonLd data={localBusinessJsonLd} /> : null}
 
       <div>
         <Breadcrumbs

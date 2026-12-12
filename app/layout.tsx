@@ -5,6 +5,9 @@ import { LocaleProvider } from '@/components/i18n/locale-provider';
 import { AppearanceProvider } from '@/components/site/appearance-provider';
 import { FirebaseAuthProvider } from '@/components/firebase/firebase-provider';
 import { CartProvider } from '@/components/commerce/cart-provider';
+import { CompareProvider } from '@/components/storefront/compare-provider';
+import { QuickViewProvider } from '@/components/storefront/quick-view-provider';
+import { ConsultationProvider } from '@/components/site/consultation-context';
 import { SiteShell } from '@/components/layout/site-shell';
 import {
   OfflineIndicator,
@@ -14,6 +17,7 @@ import { Toaster } from '@/components/ui/sonner';
 import { resolvePublicTenantBranding } from '@/lib/branding/tenant-assets';
 import { getServerEnv } from '@/lib/config/env';
 import { getServerLocale } from '@/lib/i18n/server-locale';
+import { buildDynamicOgImageUrl } from '@/lib/seo/og-url';
 import { loadBootstrap, loadNavigation } from '@/server/loaders/storefront';
 import type { PublicBootstrapDTO, PublicNavigationDTO } from '@/lib/api/schemas';
 
@@ -107,6 +111,10 @@ export async function generateMetadata(): Promise<Metadata> {
   }
 
   const titleDefault = `${brandName} — ${tagline}`;
+  const dynamicBrandOgUrl = buildDynamicOgImageUrl(env.appUrl, {
+    type: 'brand',
+    locale,
+  });
 
   return {
     metadataBase: new URL(env.appUrl),
@@ -140,9 +148,9 @@ export async function generateMetadata(): Promise<Metadata> {
       siteName: brandName,
       images: [
         {
-          url: tenantBranding.assets.pwa512,
-          width: 512,
-          height: 512,
+          url: dynamicBrandOgUrl,
+          width: 1200,
+          height: 630,
           alt: titleDefault,
         },
       ],
@@ -151,7 +159,7 @@ export async function generateMetadata(): Promise<Metadata> {
       card: 'summary_large_image',
       title: titleDefault,
       description,
-      images: [tenantBranding.assets.pwa512],
+      images: [dynamicBrandOgUrl],
     },
   };
 }
@@ -197,12 +205,18 @@ export default async function RootLayout({
             <AppearanceProvider>
               <FirebaseAuthProvider>
                 <CartProvider>
-                  <ServiceWorkerRegistrar />
-                  <SiteShell bootstrap={bootstrap} navigation={navigation}>
-                    {children}
-                  </SiteShell>
-                  <OfflineIndicator />
-                  <Toaster position="bottom-right" />
+                  <CompareProvider>
+                    <QuickViewProvider>
+                      <ConsultationProvider>
+                        <ServiceWorkerRegistrar />
+                        <SiteShell bootstrap={bootstrap} navigation={navigation}>
+                          {children}
+                        </SiteShell>
+                        <OfflineIndicator />
+                        <Toaster position="bottom-right" />
+                      </ConsultationProvider>
+                    </QuickViewProvider>
+                  </CompareProvider>
                 </CartProvider>
               </FirebaseAuthProvider>
             </AppearanceProvider>
