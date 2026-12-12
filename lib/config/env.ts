@@ -72,7 +72,10 @@ function clampInt(
 export function getServerEnv(): ServerEnvConfig {
   const adminApiUrl = normalizeHttpUrl(process.env.TM_ADMIN_API_URL);
   const appUrl =
-    normalizeHttpUrl(process.env.APP_URL) ?? 'http://localhost:3000';
+    normalizeHttpUrl(process.env.APP_URL) ??
+    normalizeHttpUrl(process.env.URL) ??
+    normalizeHttpUrl(process.env.DEPLOY_PRIME_URL) ??
+    'http://localhost:3000';
   const adminApiToken = process.env.TM_ADMIN_API_TOKEN?.trim() || null;
   const revalidateSecret =
     process.env.TM_ADMIN_REVALIDATE_SECRET?.trim() || null;
