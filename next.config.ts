@@ -103,12 +103,10 @@ const remotePatterns: NonNullable<NextConfig["images"]>["remotePatterns"] = [
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   devIndicators: false,
-  eslint: {
-    ignoreDuringBuilds: true,
-  },
   typescript: {
     ignoreBuildErrors: false,
   },
+  turbopack: {},
   images: {
     dangerouslyAllowSVG: true,
     contentSecurityPolicy: "default-src 'self'; script-src 'none'; sandbox;",

@@ -103,7 +103,7 @@ export async function POST(req: NextRequest) {
   );
 
   for (const tag of tags) {
-    revalidateTag(tag);
+    revalidateTag(tag, { expire: 0 });
   }
   for (const routePath of resolvedPaths) {
     revalidatePath(routePath);
