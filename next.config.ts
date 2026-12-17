@@ -1,24 +1,7 @@
-import fs from "node:fs";
-import path from "node:path";
 import type { NextConfig } from "next";
 
-function resolveFirebaseProjectId(): string {
-  const fromEnv = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID?.trim();
-  if (fromEnv) return fromEnv;
-  try {
-    const raw = fs.readFileSync(
-      path.join(process.cwd(), "firebase-applet-config.json"),
-      "utf8"
-    );
-    const parsed = JSON.parse(raw) as { projectId?: string };
-    if (parsed.projectId?.trim()) return parsed.projectId.trim();
-  } catch {
-    // Fallback to provisioned projectId if config cannot be read at load time
-  }
-  return "sage-balancer-kc62s";
-}
-
-const firebaseProjectId = resolveFirebaseProjectId();
+const firebaseProjectId =
+  process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID?.trim() || null;
 
 const configuredMediaHosts = (process.env.TM_ADMIN_MEDIA_HOSTS ?? "")
   .split(",")
@@ -119,10 +102,14 @@ const nextConfig: NextConfig = {
   },
   async rewrites() {
     return [
-      {
-        source: "/__/auth/:path*",
-        destination: `https://${firebaseProjectId}.firebaseapp.com/__/auth/:path*`,
-      },
+      ...(firebaseProjectId
+        ? [
+            {
+              source: "/__/auth/:path*",
+              destination: `https://${firebaseProjectId}.firebaseapp.com/__/auth/:path*`,
+            },
+          ]
+        : []),
       {
         source: "/manifest.json",
         destination: "/manifest.webmanifest",

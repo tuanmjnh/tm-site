@@ -1,9 +1,13 @@
 'use client';
 
-import { initializeApp, getApps, getApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
-import firebaseAppletConfig from '../../firebase-applet-config.json';
+import { initializeApp, getApps, getApp, type FirebaseApp } from 'firebase/app';
+import { getAuth, GoogleAuthProvider, type Auth } from 'firebase/auth';
+import {
+  doc,
+  getDocFromServer,
+  getFirestore,
+  type Firestore,
+} from 'firebase/firestore';
 
 export interface StorefrontAuthUser {
   uid: string;
@@ -39,8 +43,12 @@ export interface FirestoreErrorInfo {
   };
 }
 
+export const firebaseProjectId =
+  process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID?.trim() ?? '';
+
 const defaultAuthDomain =
-  process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN || firebaseAppletConfig.authDomain;
+  process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN?.trim() ||
+  (firebaseProjectId ? `${firebaseProjectId}.firebaseapp.com` : '');
 
 /**
  * In production / preview domains (outside localhost), point `authDomain`
@@ -59,39 +67,53 @@ function resolveAuthDomain(): string {
   return defaultAuthDomain;
 }
 
-export const firebaseProjectId =
-  process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || firebaseAppletConfig.projectId;
+const firestoreDatabaseId =
+  process.env.NEXT_PUBLIC_FIREBASE_FIRESTORE_DATABASE_ID?.trim() || undefined;
+
+const measurementId =
+  process.env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID?.trim() || undefined;
 
 const firebaseConfig = {
-  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY || firebaseAppletConfig.apiKey,
+  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY?.trim() ?? '',
   authDomain: resolveAuthDomain(),
   projectId: firebaseProjectId,
   storageBucket:
-    process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET ||
-    firebaseAppletConfig.storageBucket,
+    process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET?.trim() ?? '',
   messagingSenderId:
-    process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID ||
-    firebaseAppletConfig.messagingSenderId,
-  appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID || firebaseAppletConfig.appId,
+    process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID?.trim() ?? '',
+  appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID?.trim() ?? '',
+  ...(measurementId ? { measurementId } : {}),
 };
 
-const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
-
-export const auth = getAuth(app);
-export const db = getFirestore(app, firebaseAppletConfig.firestoreDatabaseId);
-export const googleProvider = new GoogleAuthProvider();
-googleProvider.setCustomParameters({ prompt: 'select_account' });
-
-export const isGoogleOAuthConfigured = Boolean(
+export const isFirebaseConfigured = Boolean(
   firebaseConfig.apiKey && firebaseConfig.projectId && firebaseConfig.appId
 );
+
+export const isGoogleOAuthConfigured = isFirebaseConfigured;
+
+let app: FirebaseApp | null = null;
+let auth: Auth | null = null;
+let db: Firestore | null = null;
+let googleProvider: GoogleAuthProvider | null = null;
+
+if (isFirebaseConfigured) {
+  app = getApps().length ? getApp() : initializeApp(firebaseConfig);
+  auth = getAuth(app);
+  db = firestoreDatabaseId
+    ? getFirestore(app, firestoreDatabaseId)
+    : getFirestore(app);
+  googleProvider = new GoogleAuthProvider();
+  googleProvider.setCustomParameters({ prompt: 'select_account' });
+}
+
+export { auth, db, googleProvider };
 
 export function handleFirestoreError(
   error: unknown,
   operationType: OperationType,
   path: string | null
 ): never {
-  const currentUser = auth.currentUser;
+  const currentUser = auth?.currentUser ?? null;
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
@@ -116,7 +138,7 @@ export function handleFirestoreError(
 let connectionTested = false;
 
 export async function testFirestoreConnection(): Promise<void> {
-  if (typeof window === 'undefined' || connectionTested) return;
+  if (typeof window === 'undefined' || connectionTested || !db) return;
   connectionTested = true;
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));

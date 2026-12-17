@@ -191,7 +191,7 @@ export function FirebaseAuthProvider({
 }) {
   const [user, setUser] = React.useState<StorefrontAuthUser | null>(null);
   const [profile, setProfile] = React.useState<CustomerProfile | null>(null);
-  const [authReady, setAuthReady] = React.useState(false);
+  const [authReady, setAuthReady] = React.useState(!auth);
   const [signingIn, setSigningIn] = React.useState(false);
   const [redirectResolved, setRedirectResolved] = React.useState(false);
   const { settings } = useAppearance();
@@ -246,6 +246,10 @@ export function FirebaseAuthProvider({
   }, []);
 
   React.useEffect(() => {
+    if (!auth) {
+      return;
+    }
+
     let active = true;
     const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
       if (!active) return;
@@ -265,7 +269,7 @@ export function FirebaseAuthProvider({
       );
 
       // Gate Firestore PII writes on verified email to match firestore.rules
-      if (!mapped.emailVerified || !mapped.email) {
+      if (!mapped.emailVerified || !mapped.email || !db) {
         setProfile(fallbackProfile);
         setAuthReady(true);
         return;
@@ -417,7 +421,7 @@ export function FirebaseAuthProvider({
         return next;
       });
 
-      if (user.emailVerified) {
+      if (user.emailVerified && db) {
         const path = `users/${user.uid}`;
         try {
           await updateDoc(doc(db, 'users', user.uid), {
@@ -442,7 +446,7 @@ export function FirebaseAuthProvider({
     }) => {
       if (!user) return;
       setProfile((prev) => (prev ? { ...prev, ...prefs } : prev));
-      if (user.emailVerified) {
+      if (user.emailVerified && db) {
         const path = `users/${user.uid}`;
         try {
           await updateDoc(doc(db, 'users', user.uid), {

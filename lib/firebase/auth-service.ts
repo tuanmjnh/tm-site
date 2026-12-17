@@ -44,6 +44,10 @@ export function isRedirectingAuth(): boolean {
  *   `signInWithRedirect` if the browser blocks the popup window.
  */
 export async function loginWithGoogle(): Promise<User | null> {
+  if (!auth || !googleProvider) {
+    throw new Error('Firebase Google Auth is not configured.');
+  }
+
   await setPersistence(auth, browserLocalPersistence).catch(() => undefined);
 
   const { shouldUseRedirectAuth } = getPlatformInfo();
@@ -91,6 +95,11 @@ export async function loginWithGoogle(): Promise<User | null> {
  * after returning from `accounts.google.com` -> `/__/auth/handler`.
  */
 export async function handleGoogleRedirectResult(): Promise<User | null> {
+  if (!auth) {
+    setRedirectFlag(false);
+    return null;
+  }
+
   try {
     const result = await getRedirectResult(auth);
     setRedirectFlag(false);
@@ -103,5 +112,6 @@ export async function handleGoogleRedirectResult(): Promise<User | null> {
 
 export async function logoutFirebase(): Promise<void> {
   setRedirectFlag(false);
+  if (!auth) return;
   await signOut(auth);
 }
