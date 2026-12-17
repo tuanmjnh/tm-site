@@ -29,6 +29,12 @@ import {
   mergeDetailGalleryUrls,
 } from '../lib/media/extract-media.ts';
 import { getSizedImageUrl } from '../lib/media/image-sizing.ts';
+import { prepareEditorialHtml } from '../lib/content/html-headings.ts';
+import {
+  adaptBootstrapResponse,
+  adaptProductToDetail,
+  adaptStaticPageToContentPage,
+} from '../lib/api/adapters.ts';
 
 test('Dynamic OG URL builder produces canonical /api/og URLs and safely rejects malformed slugs', () => {
   assert.equal(
@@ -377,3 +383,248 @@ test('getSizedImageUrl upgrades Unsplash crop params and adds Pexels compression
   assert.ok(pexelsCard?.includes('auto=compress'));
   assert.ok(pexelsCard?.includes('w=680'));
 });
+
+test('prepareEditorialHtml injects deterministic IDs and extracts nested h2/h3 headings', () => {
+  const { html, headings } = prepareEditorialHtml(
+    '<h2>Giới thiệu chung</h2><p>Đoạn văn</p><h3>Chi tiết kỹ thuật</h3><h2 id="custom-id">Bảo hành</h2>'
+  );
+  assert.equal(headings.length, 3);
+  assert.equal(headings[0].level, 2);
+  assert.equal(headings[1].level, 3);
+  assert.equal(headings[2].id, 'custom-id');
+  assert.ok(html.includes(`id="${headings[0].id}"`));
+  assert.ok(html.includes(`id="${headings[1].id}"`));
+});
+
+test('adapters preserve variant thumbnails, barcodes, attributes, options, and static page templates', () => {
+  const sampleProduct = {
+    id: 'prod-1',
+    name: 'Đèn Atelier',
+    slug: 'den-atelier',
+    sku: 'AT-01',
+    barcode: '',
+    price: 0,
+    compareAtPrice: 0,
+    status: 'active',
+    inStock: true,
+    stock: 10,
+    uom: 'bộ',
+    categoryId: 'cat-1',
+    categoryName: 'Chiếu sáng',
+    thumbnail: 'https://product.hstatic.net/100/main.jpg',
+    gallery: [],
+    description: '<p>Đèn bàn kiến trúc</p>',
+    tags: [],
+    attributes: [{ g: 'Chung', k: 'Công suất', v: '12W' }],
+    seo: {},
+    productType: 'variable',
+    options: [{ title: 'Hoàn thiện', code: 'finish', values: ['Đen nhám', 'Đồng thau'] }],
+    variants: [
+      {
+        id: 'v-1',
+        label: 'Đen nhám · 2700K',
+        optionName: 'Hoàn thiện',
+        sku: 'AT-01-BLK',
+        barcode: '8938500000112',
+        price: 2500000,
+        compareAtPrice: 0,
+        stock: 4,
+        inStock: true,
+        thumbnail: 'https://product.hstatic.net/100/black.jpg',
+        attributes: [
+          { k: 'Hoàn thiện', v: 'Đen nhám' },
+          { k: 'Nhiệt màu', v: '2700K' },
+        ],
+      },
+      {
+        id: 'v-2',
+        label: 'Đồng thau · 3000K',
+        optionName: 'Hoàn thiện',
+        sku: 'AT-01-BRS',
+        barcode: '8938500000129',
+        price: 2900000,
+        compareAtPrice: 0,
+        stock: 0,
+        inStock: false,
+        thumbnail: 'https://product.hstatic.net/100/brass.jpg',
+        attributes: [
+          { k: 'Hoàn thiện', v: 'Đồng thau' },
+          { k: 'Nhiệt màu', v: '3000K' },
+        ],
+      },
+    ],
+  };
+
+  const categoriesMap = new Map([
+    [
+      'cat-1',
+      {
+        id: 'cat-1',
+        slug: 'chieu-sang',
+        name: 'Chiếu sáng',
+        description: '',
+        parentId: null,
+        image: '',
+        sortOrder: 1,
+        productCount: 1,
+        children: [],
+      },
+    ],
+  ]);
+
+  const detail = adaptProductToDetail(
+    sampleProduct,
+    [sampleProduct],
+    categoriesMap,
+    'VND',
+    'vi'
+  );
+
+  assert.equal(detail.variantCount, 2);
+  assert.equal(detail.priceRange?.min, 2500000);
+  assert.equal(detail.priceRange?.max, 2900000);
+  assert.equal(detail.options.length, 1);
+  assert.equal(detail.variants[0].barcode, '8938500000112');
+  assert.equal(detail.variants[0].thumbnail?.url, 'https://product.hstatic.net/100/black.jpg');
+  assert.equal(detail.variants[1].availability, 'out_of_stock');
+  assert.ok(detail.gallery.some((img) => img.url === 'https://product.hstatic.net/100/brass.jpg'));
+
+  const staticPage = adaptStaticPageToContentPage({
+    id: 'page-1',
+    title: 'Chính sách bảo hành',
+    slug: 'chinh-sach-bao-hanh',
+    template: 'policy',
+    showInSitemap: true,
+    body: '<p>Nội dung bảo hành 24 tháng chính hãng.</p>',
+    seo: { title: '', description: '' },
+    updatedAt: '2026-12-16T00:00:00.000Z',
+  });
+  assert.equal(staticPage.contentKind, 'page');
+  assert.equal(staticPage.pageTemplate, 'policy');
+  assert.equal(staticPage.showInSitemap, true);
+  assert.ok((staticPage.wordCount ?? 0) >= 6);
+});
+
+test('getPlatformInfo detects iOS, iPadOS, PWA standalone, Desktop, and sw.js/vercel.json preserve /__/auth/ bypass & proxy', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const { getPlatformInfo } = await import('../lib/utils/platform.ts');
+
+  // SSR (no window)
+  assert.deepEqual(getPlatformInfo(), {
+    isIOS: false,
+    isAndroid: false,
+    isMobile: false,
+    isStandalone: false,
+    shouldUseRedirectAuth: false,
+  });
+
+  const origWindow = globalThis.window;
+  const origDocument = globalThis.document;
+  try {
+    const mockEnv = ({ ua, platform = 'MacIntel', maxTouchPoints = 0, standalone = false, displayStandalone = false, referrer = '' }) => {
+      globalThis.window = {
+        navigator: { userAgent: ua, platform, maxTouchPoints, standalone },
+        matchMedia: () => ({ matches: displayStandalone }),
+      };
+      globalThis.document = { referrer };
+    };
+
+    // Desktop Safari / Chrome -> popup allowed
+    mockEnv({ ua: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36' });
+    assert.equal(getPlatformInfo().shouldUseRedirectAuth, false);
+
+    // Desktop installed PWA standalone -> must use redirect
+    mockEnv({ ua: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0.0.0', displayStandalone: true });
+    assert.equal(getPlatformInfo().isStandalone, true);
+    assert.equal(getPlatformInfo().shouldUseRedirectAuth, true);
+
+    // iPhone Safari -> must use redirect
+    mockEnv({ ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1', platform: 'iPhone', maxTouchPoints: 5 });
+    assert.equal(getPlatformInfo().isIOS, true);
+    assert.equal(getPlatformInfo().shouldUseRedirectAuth, true);
+
+    // iPadOS 13+ MacIntel spoofing -> must detect iOS and use redirect
+    mockEnv({ ua: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Safari/605.1.15', platform: 'MacIntel', maxTouchPoints: 5 });
+    assert.equal(getPlatformInfo().isIOS, true);
+    assert.equal(getPlatformInfo().shouldUseRedirectAuth, true);
+  } finally {
+    globalThis.window = origWindow;
+    globalThis.document = origDocument;
+  }
+
+  const swSource = fs.readFileSync(path.join(process.cwd(), 'public/sw.js'), 'utf8');
+  assert.ok(swSource.includes('/__/auth/'), 'Service worker must bypass /__/auth/');
+  assert.ok(swSource.includes('accounts.google.com'), 'Service worker must bypass accounts.google.com');
+
+  const vercelJson = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'vercel.json'), 'utf8'));
+  assert.ok(
+    Array.isArray(vercelJson.rewrites) &&
+      vercelJson.rewrites.some((r) => r.source === '/__/auth/:path*' && r.destination.includes('.firebaseapp.com/__/auth/:path*'))
+  );
+});
+
+test('adaptBootstrapResponse drives announcement and commerce config solely from supplied data', () => {
+  const baseRaw = {
+    locale: 'vi',
+    defaultLocale: 'vi',
+    languages: [{ code: 'vi', name: 'Vietnamese', nativeName: 'Tiếng Việt', isDefault: true }],
+    company: {
+      companyName: 'Sen Tuấn Studio',
+      brandName: 'Sen Tuấn',
+      email: 'contact@sentuan.vn',
+      phone: '0900000000',
+      address: 'TP. Hồ Chí Minh',
+      about: 'Nội thất thủ công',
+    },
+    seo: { titleTemplate: '%s — Sen Tuấn', siteShortName: 'Sen Tuấn' },
+    localization: {
+      fallbackLocale: 'vi',
+      autoDetectLocale: false,
+      urlStrategy: 'prefix_except_default',
+      country: 'VN',
+      measurementUnit: 'metric',
+    },
+    dateTime: {
+      timezone: 'Asia/Ho_Chi_Minh',
+      dateFormat: 'DD/MM/YYYY',
+      timeFormat: '24h',
+      firstDayOfWeek: 'monday',
+      numberFormat: 'vi-VN',
+    },
+    currency: {
+      baseCurrency: 'VND',
+      currencyPosition: 'suffix',
+      currencySpace: true,
+      decimalPlaces: 0,
+      taxEnabled: false,
+      taxRate: 0,
+      taxInclusive: true,
+      currencies: [{ code: 'VND', name: 'Vietnamese Dong', symbol: '₫', exchangeRate: 1, decimalPlaces: 0 }],
+    },
+    menus: { header: [], footer: [], quick: [] },
+    categories: [],
+  };
+
+  const withoutPromo = adaptBootstrapResponse(baseRaw, null, {});
+  assert.equal(withoutPromo.announcement, undefined);
+  assert.equal(withoutPromo.commerce, undefined);
+
+  const withDataDrivenPromo = adaptBootstrapResponse(baseRaw, null, {
+    announcement: {
+      id: 'promo-1',
+      message: 'Nhập mã SENTUAN15 giảm 15%',
+      href: '/products',
+      actionLabel: 'Mua sắm ngay',
+    },
+    commerce: {
+      freeShippingThreshold: 2_000_000,
+      standardShippingFee: 35_000,
+    },
+  });
+  assert.equal(withDataDrivenPromo.announcement?.message, 'Nhập mã SENTUAN15 giảm 15%');
+  assert.equal(withDataDrivenPromo.commerce?.freeShippingThreshold, 2_000_000);
+  assert.equal(withDataDrivenPromo.commerce?.standardShippingFee, 35_000);
+});
+
+

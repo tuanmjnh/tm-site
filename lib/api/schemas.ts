@@ -87,11 +87,23 @@ export const PublicCategorySchema = z.object({
 });
 export type PublicCategoryDTO = z.infer<typeof PublicCategorySchema>;
 
+export const PublicProductPriceRangeSchema = z.object({
+  min: z.number().nonnegative(),
+  max: z.number().nonnegative(),
+  currency: z.string().min(3).max(6).default('VND'),
+});
+
 export const PublicProductCardSchema = z.object({
   id: z.string(),
   slug: z.string(),
   sku: z.string().optional(),
   barcode: z.string().optional(),
+  uom: z.string().optional(),
+  stock: z.number().int().nonnegative().optional(),
+  productType: z.enum(['simple', 'variable']).optional(),
+  variantCount: z.number().int().nonnegative().optional(),
+  variantPreviewLabels: z.array(z.string()).default([]),
+  priceRange: PublicProductPriceRangeSchema.optional(),
   name: z.string(),
   shortDescription: z.string().optional(),
   thumbnail: PublicMediaSchema,
@@ -107,15 +119,34 @@ export const PublicProductCardSchema = z.object({
 });
 export type PublicProductCardDTO = z.infer<typeof PublicProductCardSchema>;
 
+export const PublicProductVariantAttrSchema = z.object({
+  k: z.string(),
+  v: z.string(),
+});
+export type PublicProductVariantAttrDTO = z.infer<
+  typeof PublicProductVariantAttrSchema
+>;
+
+export const PublicProductOptionSchema = z.object({
+  title: z.string(),
+  code: z.string(),
+  values: z.array(z.string()).default([]),
+});
+export type PublicProductOptionDTO = z.infer<typeof PublicProductOptionSchema>;
+
 export const PublicProductVariantSchema = z.object({
   id: z.string(),
   sku: z.string().optional(),
+  barcode: z.string().optional(),
   label: z.string(),
   optionName: z.string(),
+  attributes: z.array(PublicProductVariantAttrSchema).default([]),
   swatchHex: z
     .string()
     .regex(/^#[0-9a-fA-F]{6}$/)
     .optional(),
+  thumbnail: PublicMediaSchema.optional(),
+  stock: z.number().int().nonnegative().optional(),
   price: PublicPriceSchema.optional(),
   availability: AvailabilitySchema.optional(),
 });
@@ -154,6 +185,7 @@ export const PublicProductDetailSchema = PublicProductCardSchema.extend({
   descriptionHtml: z.string().optional(),
   gallery: z.array(PublicMediaSchema).default([]),
   model3d: PublicProductModel3DSchema.optional(),
+  options: z.array(PublicProductOptionSchema).default([]),
   variants: z.array(PublicProductVariantSchema).default([]),
   attributes: z.array(PublicProductAttributeSchema).default([]),
   breadcrumbs: z.array(BreadcrumbItemSchema).default([]),
@@ -253,6 +285,13 @@ export const CompanyLocationSchema = z.object({
   id: z.string(),
   label: z.string(),
   address: z.string(),
+  placeName: z.string().max(240).optional(),
+  coordinates: z
+    .object({
+      lat: z.number().min(-90).max(90),
+      lng: z.number().min(-180).max(180),
+    })
+    .optional(),
   phone: z.string().optional(),
   email: z.string().optional(),
   mapEmbedUrl: SafeUrlSchema.optional(),
@@ -294,6 +333,12 @@ export const PublicBootstrapSchema = z.object({
     commerceEnabled: z.boolean().default(true),
     searchEnabled: z.boolean().default(true),
   }),
+  commerce: z
+    .object({
+      freeShippingThreshold: z.number().nonnegative().nullable().optional(),
+      standardShippingFee: z.number().nonnegative().default(0),
+    })
+    .optional(),
 });
 export type PublicBootstrapDTO = z.infer<typeof PublicBootstrapSchema>;
 
@@ -308,17 +353,32 @@ export const ArticleFormatSchema = z.enum([
 ]);
 export type ArticleFormat = z.infer<typeof ArticleFormatSchema>;
 
+export const ContentKindSchema = z.enum(['article', 'page']);
+export type ContentKind = z.infer<typeof ContentKindSchema>;
+
+export const PageTemplateSchema = z.enum([
+  'standard',
+  'landing',
+  'policy',
+  'contact',
+]);
+export type PageTemplate = z.infer<typeof PageTemplateSchema>;
+
 export const PublicContentSummarySchema = z.object({
   id: z.string(),
   slug: z.string(),
+  contentKind: ContentKindSchema.default('article'),
+  pageTemplate: PageTemplateSchema.optional(),
   title: z.string(),
   excerpt: z.string(),
   category: z.string(),
   format: ArticleFormatSchema.default('standard'),
+  author: z.string().optional(),
   tags: z.array(z.string()).default([]),
   publishedAt: z.string(),
   updatedAt: z.string().optional(),
   readingTimeMinutes: z.number().int().positive().optional(),
+  wordCount: z.number().int().nonnegative().optional(),
   cover: PublicMediaSchema.optional(),
   canonicalPath: z.string().startsWith('/'),
 });
@@ -355,6 +415,7 @@ export type CmsBlockDTO = z.infer<typeof CmsBlockSchema>;
 
 export const PublicContentPageSchema = PublicContentSummarySchema.extend({
   author: z.string().optional(),
+  showInSitemap: z.boolean().optional(),
   bodyHtml: z.string(),
   gallery: z.array(PublicMediaSchema).default([]),
   blocks: z.array(z.unknown()).default([]),

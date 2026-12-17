@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import {
   ArrowLeftRight,
@@ -27,15 +28,21 @@ import { useCart } from '@/components/commerce/cart-provider';
 import { useCompare } from '@/components/storefront/compare-provider';
 import { useConsultationContext } from '@/components/site/consultation-context';
 import { useLocale } from '@/components/i18n/locale-provider';
+import { formatCurrency } from '@/lib/i18n/formatters';
+import { getSizedImageUrl } from '@/lib/media/image-sizing';
 import { cn } from '@/lib/utils';
 
 export function ProductDetailPurchase({
   product,
   brandName,
+  selectedVariantId: controlledVariantId,
+  onSelectVariantId,
 }: {
   product: PublicProductDetailDTO;
   brandName?: string;
   commerceEnabled?: boolean;
+  selectedVariantId?: string | null;
+  onSelectVariantId?: (id: string) => void;
 }) {
   const router = useRouter();
   const { addItem, toggleWishlist, isWishlisted } = useCart();
@@ -45,18 +52,38 @@ export function ProductDetailPurchase({
   const isEn = locale === 'en';
   const [sharedCopied, setSharedCopied] = React.useState(false);
 
-  const [selectedVariantId, setSelectedVariantId] = React.useState<string | null>(
-    product.variants[0]?.id ?? null
+  const [internalVariantId, setInternalVariantId] = React.useState<
+    string | null
+  >(product.variants[0]?.id ?? null);
+  const selectedVariantId =
+    controlledVariantId !== undefined ? controlledVariantId : internalVariantId;
+
+  const selectVariant = React.useCallback(
+    (id: string) => {
+      if (onSelectVariantId) {
+        onSelectVariantId(id);
+      } else {
+        setInternalVariantId(id);
+      }
+    },
+    [onSelectVariantId]
   );
+
   const [quantity, setQuantity] = React.useState(1);
 
   const selectedVariant =
-    product.variants.find((v) => v.id === selectedVariantId) ?? null;
+    product.variants.find((v) => v.id === selectedVariantId) ??
+    product.variants[0] ??
+    null;
 
   const activeSku = selectedVariant?.sku ?? product.sku ?? product.slug;
+  const activeBarcode = selectedVariant?.barcode ?? product.barcode;
   const activePrice = selectedVariant?.price ?? product.price;
   const activeAvailability =
     selectedVariant?.availability ?? product.availability;
+  const activeStock = selectedVariant?.stock ?? product.stock;
+  const activeThumbnailUrl =
+    selectedVariant?.thumbnail?.url ?? product.thumbnail.url ?? '';
   const unitPrice = activePrice?.amount ?? 0;
   const canPurchase =
     unitPrice > 0 && activeAvailability !== 'out_of_stock';
@@ -67,9 +94,7 @@ export function ProductDetailPurchase({
   const activeCurrency = activePrice?.currency ?? 'VND';
   const activePriceText =
     unitPrice > 0
-      ? activeCurrency === 'VND'
-        ? `${unitPrice.toLocaleString(isEn ? 'en-US' : 'vi-VN')} ₫`
-        : `${unitPrice.toLocaleString(isEn ? 'en-US' : 'vi-VN')} ${activeCurrency}`
+      ? formatCurrency(unitPrice, activeCurrency, locale)
       : undefined;
 
   // Publish active product & variant into floating Quick Consultation bar
@@ -96,6 +121,41 @@ export function ProductDetailPurchase({
   const variantOptionName =
     product.variants[0]?.optionName ?? dict.product.variantLabel;
 
+  const hasMultiOptionAxes =
+    product.options.length >= 2 &&
+    product.variants.some((v) => v.attributes.length >= 2);
+
+  function selectByOptionAxis(optionTitle: string, optionValue: string) {
+    const currentAttrs = selectedVariant?.attributes ?? [];
+    const desired = new Map<string, string>(
+      currentAttrs.map((a) => [a.k.toLowerCase(), a.v])
+    );
+    desired.set(optionTitle.toLowerCase(), optionValue);
+
+    let bestVariant = product.variants[0];
+    let bestScore = -1;
+    for (const v of product.variants) {
+      const hasClickedValue = v.attributes.some(
+        (a) =>
+          a.k.toLowerCase() === optionTitle.toLowerCase() &&
+          a.v === optionValue
+      );
+      if (!hasClickedValue) continue;
+      let score = 1;
+      for (const a of v.attributes) {
+        if (desired.get(a.k.toLowerCase()) === a.v) score += 2;
+      }
+      if (v.availability !== 'out_of_stock') score += 0.5;
+      if (score > bestScore) {
+        bestScore = score;
+        bestVariant = v;
+      }
+    }
+    if (bestVariant) {
+      selectVariant(bestVariant.id);
+    }
+  }
+
   const contactHref = `/contact?product=${encodeURIComponent(
     activeSku ? `${product.name} (${activeSku})` : product.name
   )}&slug=${encodeURIComponent(product.slug)}`;
@@ -110,7 +170,7 @@ export function ProductDetailPurchase({
         name: product.name,
         variantLabel: selectedVariant?.label ?? product.category.name,
         unitPrice,
-        thumbnailUrl: product.thumbnail.url ?? '',
+        thumbnailUrl: activeThumbnailUrl,
         categoryName: product.category.name,
       },
       quantity,
@@ -147,7 +207,6 @@ export function ProductDetailPurchase({
       );
       window.setTimeout(() => setSharedCopied(false), 2000);
     } catch {
-      // User dismissed native share dialog or clipboard blocked
       try {
         await navigator.clipboard.writeText(shareUrl);
         setSharedCopied(true);
@@ -185,7 +244,17 @@ export function ProductDetailPurchase({
           {activeSku && (
             <>
               <span aria-hidden="true">·</span>
-              <span className="font-mono text-text-secondary">{activeSku}</span>
+              <span className="font-mono text-text-secondary tm-tabular">
+                {activeSku}
+              </span>
+            </>
+          )}
+          {activeBarcode && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono text-text-muted tm-tabular">
+                {activeBarcode}
+              </span>
             </>
           )}
         </div>
@@ -201,21 +270,111 @@ export function ProductDetailPurchase({
         )}
       </div>
 
-      {/* Price & availability */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-y border-border py-4">
-        <PriceDisplay price={activePrice} size="lg" />
-        <AvailabilityBadge status={activeAvailability} />
+      {/* Price, availability & active stock summary */}
+      <div className="space-y-2.5 border-y border-border py-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <PriceDisplay price={activePrice} size="lg" />
+          <AvailabilityBadge status={activeAvailability} />
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-text-muted">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            {typeof activeStock === 'number' && (
+              <span className="tm-tabular">
+                {isEn ? 'Stock' : 'Tồn kho'}:{' '}
+                <strong className="font-medium text-foreground">
+                  {activeStock}
+                </strong>{' '}
+                {product.uom || (isEn ? 'units' : 'sp')}
+              </span>
+            )}
+            {product.uom && typeof activeStock !== 'number' && (
+              <span>
+                {isEn ? 'Unit' : 'Đơn vị'}:{' '}
+                <strong className="font-medium text-foreground">
+                  {product.uom}
+                </strong>
+              </span>
+            )}
+            {selectedVariant && selectedVariant.attributes.length > 0 && (
+              <>
+                {typeof activeStock === 'number' && (
+                  <span aria-hidden="true">·</span>
+                )}
+                <span className="text-text-secondary">
+                  {selectedVariant.attributes
+                    .map((a) => `${a.k}: ${a.v}`)
+                    .join(' · ')}
+                </span>
+              </>
+            )}
+          </div>
+
+          {product.variants.length > 1 && (
+            <a
+              href="#product-variants-matrix"
+              className="font-medium text-primary hover:underline whitespace-nowrap"
+            >
+              {isEn
+                ? `Compare ${product.variants.length} variants`
+                : `So sánh ${product.variants.length} phiên bản`}
+            </a>
+          )}
+        </div>
       </div>
 
-      {/* Variant selector */}
+      {/* Multi-option axes when product has >= 2 distinct configuration dimensions */}
+      {hasMultiOptionAxes && (
+        <div className="space-y-3">
+          {product.options.map((opt) => {
+            const activeVal = selectedVariant?.attributes.find(
+              (a) => a.k.toLowerCase() === opt.title.toLowerCase()
+            )?.v;
+            return (
+              <div key={opt.code || opt.title} className="space-y-1.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-medium text-foreground">{opt.title}</span>
+                  {activeVal && (
+                    <span className="text-text-secondary">{activeVal}</span>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {opt.values.map((val) => {
+                    const isSelected = activeVal === val;
+                    return (
+                      <button
+                        key={val}
+                        type="button"
+                        onClick={() => selectByOptionAxis(opt.title, val)}
+                        className={cn(
+                          'inline-flex h-8 items-center rounded-lg border px-2.5 text-xs transition-colors cursor-pointer whitespace-nowrap',
+                          isSelected
+                            ? 'border-primary bg-[var(--accent-selected)] font-medium text-foreground'
+                            : 'border-border bg-elevated text-text-secondary hover:border-[var(--border-strong)] hover:text-foreground'
+                        )}
+                      >
+                        {val}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Full Variant cards with swatch/thumbnail, price, and stock cue */}
       {product.variants.length > 0 && (
         <div className="space-y-3">
           <div className="flex items-center justify-between text-xs">
             <span className="font-medium text-foreground">
-              {variantOptionName}
+              {variantOptionName} ({product.variants.length})
             </span>
             {selectedVariant && (
-              <span className="text-text-secondary">{selectedVariant.label}</span>
+              <span className="text-text-secondary truncate max-w-[60%]">
+                {selectedVariant.label}
+              </span>
             )}
           </div>
           <div
@@ -225,28 +384,90 @@ export function ProductDetailPurchase({
           >
             {product.variants.map((variant) => {
               const isSelected = variant.id === selectedVariant?.id;
+              const isOutOfStock = variant.availability === 'out_of_stock';
+              const variantThumb = variant.thumbnail?.url;
+              const variantPrice = variant.price ?? product.price;
+
               return (
                 <button
                   key={variant.id}
                   type="button"
                   role="radio"
                   aria-checked={isSelected}
-                  onClick={() => setSelectedVariantId(variant.id)}
+                  onClick={() => selectVariant(variant.id)}
                   className={cn(
-                    'flex items-center gap-2.5 rounded-lg border px-3.5 py-2.5 text-left text-sm transition-colors cursor-pointer',
+                    'flex items-center gap-2.5 rounded-lg border px-3 py-2 text-left text-sm transition-colors cursor-pointer',
                     isSelected
-                      ? 'border-primary bg-[var(--accent-selected)] text-foreground font-medium'
-                      : 'border-border bg-elevated text-text-secondary hover:border-[var(--border-strong)] hover:text-foreground'
+                      ? 'border-primary bg-[var(--accent-selected)] text-foreground'
+                      : 'border-border bg-elevated text-text-secondary hover:border-[var(--border-strong)] hover:text-foreground',
+                    isOutOfStock && !isSelected && 'opacity-70'
                   )}
                 >
-                  {variant.swatchHex && (
+                  {variantThumb ? (
+                    <span className="relative size-9 shrink-0 overflow-hidden rounded-md border border-border bg-subtle">
+                      <Image
+                        src={
+                          getSizedImageUrl(variantThumb, 'thumb') ??
+                          variantThumb
+                        }
+                        alt={variant.label}
+                        fill
+                        sizes="36px"
+                        referrerPolicy="no-referrer"
+                        className="object-cover"
+                      />
+                    </span>
+                  ) : variant.swatchHex ? (
                     <span
                       aria-hidden="true"
-                      className="size-3.5 shrink-0 rounded-full border border-[var(--border-strong)]"
+                      className="size-4 shrink-0 rounded-full border border-[var(--border-strong)]"
                       style={{ backgroundColor: variant.swatchHex }}
                     />
-                  )}
-                  <span className="truncate">{variant.label}</span>
+                  ) : null}
+
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      {variant.swatchHex && variantThumb && (
+                        <span
+                          aria-hidden="true"
+                          className="size-2.5 shrink-0 rounded-full border border-[var(--border-strong)]"
+                          style={{ backgroundColor: variant.swatchHex }}
+                        />
+                      )}
+                      <span
+                        className={cn(
+                          'truncate text-xs sm:text-sm',
+                          isSelected && 'font-semibold text-foreground',
+                          isOutOfStock && 'line-through decoration-text-muted'
+                        )}
+                      >
+                        {variant.label}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-1.5 text-[11px] text-text-muted tm-tabular">
+                      {typeof variantPrice?.amount === 'number' &&
+                      variantPrice.amount > 0 ? (
+                        <span
+                          className={cn(
+                            isSelected ? 'text-foreground font-medium' : ''
+                          )}
+                        >
+                          {formatCurrency(
+                            variantPrice.amount,
+                            variantPrice.currency,
+                            locale
+                          )}
+                        </span>
+                      ) : (
+                        <span>{dict.common.contactForPrice}</span>
+                      )}
+                      {isOutOfStock ? (
+                        <span>· {dict.common.outOfStock}</span>
+                      ) : typeof variant.stock === 'number' ? (
+                        <span>· {variant.stock}</span>
+                      ) : null}
+                    </div>
+                  </div>
                 </button>
               );
             })}
@@ -316,7 +537,7 @@ export function ProductDetailPurchase({
           </Button>
         )}
 
-        {/* Secondary utility row: Wishlist + Product QR */}
+        {/* Secondary utility row */}
         <div className="flex flex-wrap items-center gap-2 pt-1">
           <Button
             type="button"
@@ -328,7 +549,7 @@ export function ProductDetailPurchase({
                 slug: product.slug,
                 name: product.name,
                 price: unitPrice,
-                thumbnailUrl: product.thumbnail.url ?? '',
+                thumbnailUrl: activeThumbnailUrl,
                 categoryName: product.category.name,
               })
             }
@@ -353,7 +574,7 @@ export function ProductDetailPurchase({
                 slug: product.slug,
                 name: product.name,
                 sku: activeSku,
-                thumbnailUrl: product.thumbnail.url,
+                thumbnailUrl: activeThumbnailUrl || undefined,
                 priceAmount: unitPrice > 0 ? unitPrice : undefined,
                 currency: activeCurrency,
                 categoryName: product.category.name,
@@ -381,7 +602,11 @@ export function ProductDetailPurchase({
             product={product}
             brandName={brandName}
             activeSku={activeSku}
+            activeBarcode={activeBarcode}
             activeVariantLabel={activeVariantLabel}
+            activeStock={activeStock}
+            activeAttributes={selectedVariant?.attributes}
+            activeThumbnailUrl={activeThumbnailUrl || undefined}
             activePrice={activePrice}
             activeAvailability={activeAvailability}
           />

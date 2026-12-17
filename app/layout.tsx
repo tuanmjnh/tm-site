@@ -28,6 +28,9 @@ export const viewport: Viewport = {
   ],
   width: 'device-width',
   initialScale: 1,
+  maximumScale: 1,
+  userScalable: false,
+  viewportFit: 'cover',
 };
 
 const FALLBACK_BOOTSTRAP: PublicBootstrapDTO = {
@@ -118,6 +121,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
   return {
     metadataBase: new URL(env.appUrl),
+    manifest: '/manifest.webmanifest',
     title: {
       default: titleDefault,
       template: `%s — ${brandName}`,
@@ -125,18 +129,32 @@ export async function generateMetadata(): Promise<Metadata> {
     description,
     appleWebApp: {
       capable: true,
-      statusBarStyle: 'default',
+      statusBarStyle: 'black-translucent',
       title: brandName,
+    },
+    other: {
+      'mobile-web-app-capable': 'yes',
     },
     icons: {
       icon: [
         { url: tenantBranding.assets.logo, type: 'image/svg+xml' },
+        { url: tenantBranding.assets.pwa192, sizes: '32x32', type: 'image/png' },
         { url: tenantBranding.assets.pwa192, sizes: '192x192', type: 'image/png' },
       ],
       apple: [
         {
           url: tenantBranding.assets.appleTouchIcon,
           sizes: '180x180',
+          type: 'image/png',
+        },
+        {
+          url: tenantBranding.assets.appleTouchIcon,
+          sizes: '167x167',
+          type: 'image/png',
+        },
+        {
+          url: tenantBranding.assets.appleTouchIcon,
+          sizes: '152x152',
           type: 'image/png',
         },
       ],
@@ -185,7 +203,7 @@ export default async function RootLayout({
   }
 
   return (
-    <html lang={locale} suppressHydrationWarning>
+    <html lang={locale} data-scroll-behavior="smooth" suppressHydrationWarning>
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link
@@ -204,7 +222,7 @@ export default async function RootLayout({
           <LocaleProvider initialLocale={locale}>
             <AppearanceProvider>
               <FirebaseAuthProvider>
-                <CartProvider>
+                <CartProvider initialCommerceConfig={bootstrap.commerce}>
                   <CompareProvider>
                     <QuickViewProvider>
                       <ConsultationProvider>

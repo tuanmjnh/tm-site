@@ -41,10 +41,6 @@ export interface PublicOrderLookupResult {
   }[];
 }
 
-function digitsOnly(phone: string): string {
-  return phone.replace(/\D/g, '');
-}
-
 function normalizeStatus(raw: unknown): PublicOrderLookupResult['status'] {
   const s = String(raw ?? '').toLowerCase();
   if (s === 'confirmed' || s === 'processing') return 'confirmed';
@@ -62,37 +58,6 @@ function normalizePaymentStatus(
   if (s === 'refunded') return 'refunded';
   return 'unpaid';
 }
-
-const DEMO_FIXTURE_ORDER: PublicOrderLookupResult = {
-  orderCode: 'TM-2612-DEMO1',
-  status: 'shipping',
-  paymentStatus: 'paid',
-  paymentMethod: 'bank_transfer',
-  customerName: 'Nguyễn Minh Quân',
-  shippingCity: 'TP. Hồ Chí Minh',
-  subtotal: 7_340_000,
-  shippingFee: 0,
-  discountAmount: 734_000,
-  total: 6_606_000,
-  currency: 'VND',
-  createdAtIso: '2026-12-06T09:15:00.000Z',
-  items: [
-    {
-      name: 'Đèn bàn kiến trúc Lumen Bar S1',
-      sku: 'TM-LM-01-BLK',
-      variantLabel: 'Anodized Matte Black',
-      quantity: 1,
-      unitPrice: 4_890_000,
-    },
-    {
-      name: 'Kệ màn hình nhôm Monolith Deck',
-      sku: 'TM-WS-02-ALU',
-      variantLabel: 'Natural Bead-Blasted Aluminum',
-      quantity: 1,
-      unitPrice: 2_450_000,
-    },
-  ],
-};
 
 function noStoreJson(body: unknown, status = 200) {
   return NextResponse.json(body, {
@@ -204,13 +169,6 @@ export async function GET(request: NextRequest) {
   }
 
   if (env.dataSourceMode === 'fixture') {
-    const cleanedPhone = digitsOnly(phone);
-    if (
-      code === DEMO_FIXTURE_ORDER.orderCode &&
-      (cleanedPhone === '0901234567' || cleanedPhone === '84901234567')
-    ) {
-      return noStoreJson({ found: true, order: DEMO_FIXTURE_ORDER }, 200);
-    }
     return noStoreJson({ found: false }, 404);
   }
 

@@ -25,13 +25,17 @@ import {
   normalizeDateFormat,
   normalizeNumberFormat,
   normalizeUrlStrategy,
+  readActiveWebsitePromotions,
   readAllSettingDocs,
   readCategoriesFromDb,
   readCompanyDoc,
   readMenusFromDb,
   resolveAddressText,
   resolveCollection,
+  resolveStorefrontCommerceConfig,
+  type StorefrontCommerceConfig,
 } from '@/server/db/repositories/shared';
+import type { PublicBootstrapDTO } from '@/lib/api/schemas';
 
 export async function loadBootstrapFromMongo(
   locale: 'vi' | 'en'
@@ -464,5 +468,162 @@ export async function loadCompanyShowcaseFromMongo(
       youtube: asSafeNavHref(socialRaw.youtube) || undefined,
       instagram: asSafeNavHref(socialRaw.instagram) || undefined,
     },
+  };
+}
+
+export interface StorefrontCommerceAndAnnouncement {
+  announcement?: PublicBootstrapDTO['announcement'];
+  commerce: StorefrontCommerceConfig;
+}
+
+function formatCompactVnd(amount: number, locale: 'vi' | 'en'): string {
+  const formatted = new Intl.NumberFormat(locale === 'en' ? 'en-US' : 'vi-VN').format(
+    Math.round(amount)
+  );
+  return `${formatted} ₫`;
+}
+
+export async function loadStorefrontCommerceAndAnnouncementFromMongo(
+  locale: 'vi' | 'en'
+): Promise<StorefrontCommerceAndAnnouncement> {
+  const isEn = locale === 'en';
+  const db = await getSiteMongoDb();
+  const [settingDocs, activePromotions] = await Promise.all([
+    readAllSettingDocs(db),
+    readActiveWebsitePromotions(db, locale),
+  ]);
+
+  const commerce = await resolveStorefrontCommerceConfig(db, {
+    settingDocs,
+    activePromotions,
+  });
+
+  const siteSetting = (extractSettingValue(settingDocs, ['site']) ?? {}) as RawDoc;
+  const rawAnnouncement = extractSettingValue(settingDocs, [
+    'announcement',
+    'announcementBar',
+    'siteAnnouncement',
+    'topbar',
+    'banner',
+  ]) ?? siteSetting.announcement;
+
+  if (typeof rawAnnouncement === 'string' && rawAnnouncement.trim()) {
+    return {
+      announcement: {
+        id: 'setting-announcement',
+        message: rawAnnouncement.trim(),
+        href: '/products',
+        actionLabel: isEn ? 'Shop now' : 'Mua sắm ngay',
+      },
+      commerce,
+    };
+  }
+
+  if (rawAnnouncement && typeof rawAnnouncement === 'object') {
+    const annObj = rawAnnouncement as RawDoc;
+    const isEnabled =
+      annObj.enabled !== false &&
+      annObj.isActive !== false &&
+      annObj.active !== false;
+    const msg = asText(
+      annObj.message ?? annObj.text ?? annObj.title ?? annObj.content,
+      locale
+    );
+    if (isEnabled && msg) {
+      const href =
+        asSafeNavHref(annObj.href ?? annObj.url ?? annObj.link) || undefined;
+      const actionLabel =
+        asText(annObj.actionLabel ?? annObj.ctaLabel, locale) || undefined;
+      return {
+        announcement: {
+          id: asId(annObj.id) || 'setting-announcement',
+          message: msg,
+          ...(href ? { href } : {}),
+          ...(actionLabel ? { actionLabel } : {}),
+        },
+        commerce,
+      };
+    }
+    if (!isEnabled) {
+      return { commerce };
+    }
+  }
+
+  const featuredPromo = activePromotions[0];
+  if (!featuredPromo) {
+    return { commerce };
+  }
+
+  const parts: string[] = [];
+  if (
+    typeof commerce.freeShippingThreshold === 'number' &&
+    commerce.freeShippingThreshold > 0
+  ) {
+    const thresholdStr = formatCompactVnd(commerce.freeShippingThreshold, locale);
+    parts.push(
+      isEn
+        ? `Free nationwide shipping over ${thresholdStr}`
+        : `Miễn phí vận chuyển toàn quốc cho đơn từ ${thresholdStr}`
+    );
+  }
+
+  if (featuredPromo.discountType === 'free_shipping') {
+    if (featuredPromo.code) {
+      parts.push(
+        featuredPromo.minOrderValue > 0
+          ? isEn
+            ? `Code ${featuredPromo.code} for free shipping from ${formatCompactVnd(featuredPromo.minOrderValue, locale)}`
+            : `Nhập mã ${featuredPromo.code} miễn phí vận chuyển từ ${formatCompactVnd(featuredPromo.minOrderValue, locale)}`
+          : isEn
+            ? `Code ${featuredPromo.code} for complimentary shipping`
+            : `Nhập mã ${featuredPromo.code} miễn phí vận chuyển`
+      );
+    } else if (featuredPromo.name) {
+      parts.push(featuredPromo.name);
+    }
+  } else if (featuredPromo.discountType === 'percent' && featuredPromo.discountValue > 0) {
+    const pct = Math.min(100, featuredPromo.discountValue);
+    if (featuredPromo.code) {
+      parts.push(
+        isEn
+          ? `Use code ${featuredPromo.code} for ${pct}% off`
+          : `Nhập mã ${featuredPromo.code} giảm ngay ${pct}%`
+      );
+    } else {
+      parts.push(
+        featuredPromo.name ||
+          (isEn ? `${pct}% off promotion` : `Ưu đãi giảm ${pct}%`)
+      );
+    }
+  } else if (featuredPromo.discountType === 'fixed' && featuredPromo.discountValue > 0) {
+    const amt = formatCompactVnd(featuredPromo.discountValue, locale);
+    if (featuredPromo.code) {
+      parts.push(
+        isEn
+          ? `Use code ${featuredPromo.code} for ${amt} off`
+          : `Nhập mã ${featuredPromo.code} giảm ${amt}`
+      );
+    } else {
+      parts.push(
+        featuredPromo.name ||
+          (isEn ? `${amt} off promotion` : `Ưu đãi giảm ${amt}`)
+      );
+    }
+  } else if (featuredPromo.name) {
+    parts.push(featuredPromo.name);
+  }
+
+  if (parts.length === 0) {
+    return { commerce };
+  }
+
+  return {
+    announcement: {
+      id: `promo-${featuredPromo.id}`,
+      message: parts.join(' · '),
+      href: '/products',
+      actionLabel: isEn ? 'Shop now' : 'Mua sắm ngay',
+    },
+    commerce,
   };
 }

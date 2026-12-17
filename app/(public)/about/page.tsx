@@ -3,6 +3,7 @@ import Link from 'next/link';
 import {
   ArrowRight,
   Clock,
+  ExternalLink,
   Globe,
   Mail,
   MapPin,
@@ -11,6 +12,7 @@ import {
 import { getServerEnv } from '@/lib/config/env';
 import { getServerLocale } from '@/lib/i18n/server-locale';
 import { getDictionary } from '@/lib/i18n/dictionaries';
+import { buildExternalGoogleMapsUrl } from '@/lib/maps/validate-embed-url';
 import {
   buildLocalBusinessJsonLd,
   buildOrganizationJsonLd,
@@ -151,6 +153,13 @@ export default async function AboutPage() {
       ? 'Quiet precision for spaces where thoughtful work happens.'
       : 'Kỹ thuật chính xác cho những không gian làm việc tập trung.';
 
+  const primaryLocation =
+    bootstrap.contact.locations.find((loc) => loc.isDefault) ??
+    bootstrap.contact.locations[0];
+  const primaryMapsUrl =
+    primaryLocation?.externalMapUrl ||
+    buildExternalGoogleMapsUrl(bootstrap.contact.address);
+
   const localBusinessJsonLd = buildLocalBusinessJsonLd(appUrl, bootstrap);
 
   return (
@@ -275,7 +284,18 @@ export default async function AboutPage() {
                   {isEn ? 'Address' : 'Địa chỉ'}
                 </dt>
                 <dd className="mt-0.5 font-medium text-foreground">
-                  {bootstrap.contact.address}
+                  <p>{bootstrap.contact.address}</p>
+                  <a
+                    href={primaryMapsUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                  >
+                    <span>
+                      {isEn ? 'Open Google Maps' : 'Xem bản đồ Google Maps'}
+                    </span>
+                    <ExternalLink className="size-3 opacity-75" aria-hidden="true" />
+                  </a>
                 </dd>
               </div>
             </div>

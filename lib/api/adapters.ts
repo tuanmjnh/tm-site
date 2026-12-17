@@ -28,9 +28,9 @@ import type {
   PublicProductCardDTO,
   PublicProductDetailDTO,
   PublicProductModel3DDTO,
-} from '@/lib/api/schemas';
-import { buildExternalGoogleMapsUrl } from '@/lib/maps/validate-embed-url';
-import { mergeDetailGalleryUrls } from '@/lib/media/extract-media';
+} from './schemas.ts';
+import { buildExternalGoogleMapsUrl } from '../maps/validate-embed-url.ts';
+import { mergeDetailGalleryUrls } from '../media/extract-media.ts';
 
 function inferPlaceholderMeta(
   categorySlugOrName: string
@@ -136,6 +136,8 @@ export function adaptBootstrapResponse(
     openingHours?: string;
     defaultLogoUrl?: string;
     locations?: CompanyLocationDTO[];
+    announcement?: PublicBootstrapDTO['announcement'];
+    commerce?: PublicBootstrapDTO['commerce'];
   }
 ): PublicBootstrapDTO {
   const isEn = raw.locale === 'en';
@@ -217,14 +219,7 @@ export function adaptBootstrapResponse(
     locale: isEn ? 'en' : 'vi',
     supportedLocales: ['vi', 'en'],
     currency: raw.currency.baseCurrency || 'VND',
-    announcement: {
-      id: 'tm-site-free-shipping-promo',
-      message: isEn
-        ? 'Complimentary nationwide shipping over 3,000,000 ₫ · Use code TMSITE10 for 10% off.'
-        : 'Miễn phí vận chuyển toàn quốc cho đơn từ 3.000.000 ₫ · Nhập mã TMSITE10 giảm ngay 10%.',
-      href: '/products',
-      actionLabel: isEn ? 'Shop now' : 'Mua sắm ngay',
-    },
+    ...(options?.announcement ? { announcement: options.announcement } : {}),
     contact: {
       email: resolvedEmail,
       phone: resolvedPhone,
@@ -241,6 +236,7 @@ export function adaptBootstrapResponse(
       commerceEnabled: true,
       searchEnabled: true,
     },
+    ...(options?.commerce ? { commerce: options.commerce } : {}),
   };
 }
 
@@ -529,6 +525,44 @@ function extractMatchedSpecHint(
   return undefined;
 }
 
+function inferSwatchHexFromLabel(label: string): string | undefined {
+  const norm = removeVietnameseAccents(label).toLowerCase();
+  if (norm.includes('graphite') || norm.includes('xam dam') || norm.includes('charcoal')) {
+    return '#374151';
+  }
+  if (norm.includes('black') || norm.includes('matte black') || norm.includes('obsidian') || /\bden\b/.test(norm)) {
+    return '#18181b';
+  }
+  if (norm.includes('silver') || norm.includes('bac') || norm.includes('nhom') || norm.includes('chrome')) {
+    return '#cbd5e1';
+  }
+  if (norm.includes('bronze') || norm.includes('dong tram')) {
+    return '#926c44';
+  }
+  if (norm.includes('brass') || norm.includes('gold') || norm.includes('vang')) {
+    return '#ca8a04';
+  }
+  if (norm.includes('walnut') || norm.includes('oak') || norm.includes('go') || norm.includes('nau')) {
+    return '#8b5e3c';
+  }
+  if (norm.includes('sage') || norm.includes('olive') || norm.includes('reu')) {
+    return '#6b7f70';
+  }
+  if (norm.includes('white') || norm.includes('ivory') || norm.includes('trang')) {
+    return '#f4f4f5';
+  }
+  if (norm.includes('cobalt') || norm.includes('navy') || norm.includes('xanh')) {
+    return '#1d4ed8';
+  }
+  if (norm.includes('sand') || norm.includes('beige') || norm.includes('travertine') || norm.includes('kem')) {
+    return '#d6cbb9';
+  }
+  if (norm.includes('grey') || norm.includes('gray') || norm.includes('xam')) {
+    return '#9ca3af';
+  }
+  return undefined;
+}
+
 export function adaptProductToCard(
   product: PublicProduct,
   categoriesById: Map<string, ContractPublicCategory>,
@@ -541,11 +575,51 @@ export function adaptProductToCard(
   const categoryName = cat?.name ?? product.categoryName ?? 'Catalog';
   const matchedHint = extractMatchedSpecHint(product, searchQuery);
 
+  const variantCount = product.variants.length;
+  const variantPreviewLabels = product.variants
+    .map((v) => v.label || v.sku)
+    .filter(Boolean)
+    .slice(0, 4);
+
+  const positiveVariantPrices = product.variants
+    .map((v) => v.price)
+    .filter((p) => Number.isFinite(p) && p > 0);
+  const minVariantPrice =
+    positiveVariantPrices.length > 0
+      ? Math.min(...positiveVariantPrices)
+      : undefined;
+  const maxVariantPrice =
+    positiveVariantPrices.length > 0
+      ? Math.max(...positiveVariantPrices)
+      : undefined;
+
+  const effectiveBasePrice =
+    product.price > 0 ? product.price : (minVariantPrice ?? 0);
+  const effectiveCompareAt =
+    product.price > 0 ? product.compareAtPrice : 0;
+
+  const priceRange =
+    typeof minVariantPrice === 'number' &&
+    typeof maxVariantPrice === 'number' &&
+    maxVariantPrice > minVariantPrice
+      ? {
+          min: minVariantPrice,
+          max: maxVariantPrice,
+          currency,
+        }
+      : undefined;
+
   return {
     id: product.id,
     slug: product.slug,
     sku: product.sku || undefined,
     barcode: product.barcode || undefined,
+    uom: product.uom || undefined,
+    stock: product.stock,
+    productType: product.productType,
+    variantCount,
+    variantPreviewLabels,
+    ...(priceRange ? { priceRange } : {}),
     name: product.name,
     shortDescription:
       product.seo.metaDescription ||
@@ -560,7 +634,7 @@ export function adaptProductToCard(
       product.name,
       `${categorySlug} ${product.name}`
     ),
-    price: mapPrice(product.price, product.compareAtPrice, currency),
+    price: mapPrice(effectiveBasePrice, effectiveCompareAt, currency),
     category: {
       id: product.categoryId,
       slug: categorySlug,
@@ -569,7 +643,7 @@ export function adaptProductToCard(
     availability: mapAvailability(
       product.inStock,
       product.status,
-      product.price
+      effectiveBasePrice
     ),
     highlightLabel: product.tags[0]?.slice(0, 48),
     ...(matchedHint ? { matchedHint } : {}),
@@ -590,10 +664,14 @@ export function adaptProductToDetail(
   const baseCard = adaptProductToCard(product, categoriesById, currency);
   const hint = `${baseCard.category.slug} ${product.name}`;
 
-  const gallerySources = mergeDetailGalleryUrls(
-    product.thumbnail,
-    product.gallery
-  );
+  const variantThumbnailUrls = product.variants
+    .map((v) => v.thumbnail)
+    .filter((u): u is string => typeof u === 'string' && u.trim().length > 0);
+
+  const gallerySources = mergeDetailGalleryUrls(product.thumbnail, [
+    ...product.gallery,
+    ...variantThumbnailUrls,
+  ]);
 
   const gallery: PublicMediaDTO[] =
     gallerySources.length > 0
@@ -621,21 +699,49 @@ export function adaptProductToDetail(
     descriptionHtml: product.description || undefined,
     gallery,
     ...(model3d ? { model3d } : {}),
-    variants: product.variants.map((variant, idx) => ({
-      id: variant.sku || `${product.id}-v-${idx}`,
-      sku: variant.sku || undefined,
-      label: variant.label || variant.sku,
-      optionName:
-        variant.attributes[0]?.k ||
-        product.options[0]?.title ||
-        (isEn ? 'Edition' : 'Phiên bản'),
-      price: mapPrice(variant.price, variant.compareAtPrice, currency),
-      availability: mapAvailability(
-        variant.inStock,
-        variant.inStock ? 'active' : 'out_of_stock',
-        variant.price
-      ),
+    options: (product.options ?? []).map((opt) => ({
+      title: opt.title,
+      code: opt.code,
+      values: opt.values ?? [],
     })),
+    variants: product.variants.map((variant, idx) => {
+      const vLabel = variant.label || variant.sku;
+      const vAttrSummary = variant.attributes.map((a) => `${a.v}`).join(' ');
+      const inferredSwatch = inferSwatchHexFromLabel(`${vLabel} ${vAttrSummary}`);
+      const resolvedPrice =
+        variant.price > 0 ? variant.price : product.price;
+      const resolvedCompareAt =
+        variant.price > 0 ? variant.compareAtPrice : product.compareAtPrice;
+      const resolvedThumb =
+        variant.thumbnail && variant.thumbnail.trim()
+          ? toSafeMedia(
+              variant.thumbnail,
+              `${product.name} — ${vLabel}`,
+              hint
+            )
+          : undefined;
+
+      return {
+        id: variant.sku || `${product.id}-v-${idx}`,
+        sku: variant.sku || undefined,
+        barcode: variant.barcode || undefined,
+        label: vLabel,
+        optionName:
+          variant.attributes[0]?.k ||
+          product.options[0]?.title ||
+          (isEn ? 'Edition' : 'Phiên bản'),
+        attributes: variant.attributes ?? [],
+        ...(inferredSwatch ? { swatchHex: inferredSwatch } : {}),
+        ...(resolvedThumb?.url ? { thumbnail: resolvedThumb } : {}),
+        stock: variant.stock,
+        price: mapPrice(resolvedPrice, resolvedCompareAt, currency),
+        availability: mapAvailability(
+          variant.inStock,
+          variant.inStock ? 'active' : 'out_of_stock',
+          resolvedPrice
+        ),
+      };
+    }),
     attributes: product.attributes.map((attr) => ({
       group: attr.g || (isEn ? 'Specifications' : 'Thông số kỹ thuật'),
       label: attr.k,
@@ -660,18 +766,25 @@ export function adaptProductToDetail(
 }
 
 export function adaptPostToSummary(post: PublicPost): PublicContentSummaryDTO {
-  const stats = countStats(post.body.replace(/<[^>]+>/g, ' '));
+  const plain = post.body
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const stats = countStats(plain);
   return {
     id: post.id,
     slug: post.slug,
+    contentKind: 'article',
     title: post.title,
-    excerpt: post.excerpt,
+    excerpt: post.excerpt || plain.slice(0, 160),
     category: post.category || 'Journal',
     format: normalizeArticleFormat(post.format),
+    author: post.author || undefined,
     tags: post.tags ?? [],
     publishedAt: String(post.updatedAt),
     updatedAt: String(post.updatedAt),
     readingTimeMinutes: Math.max(1, stats.readingTimeMinutes),
+    wordCount: stats.words,
     cover: toSafeMedia(post.thumbnail, post.title, post.category || 'editorial'),
     canonicalPath: `/content/${post.slug}`,
   };
@@ -706,17 +819,30 @@ export function adaptStaticPageToContentPage(
     .replace(/\s+/g, ' ')
     .trim();
   const stats = countStats(plainText);
+  const categoryLabel =
+    page.template === 'policy'
+      ? 'Policy'
+      : page.template === 'landing'
+        ? 'Landing'
+        : page.template === 'contact'
+          ? 'Contact'
+          : 'Info';
+
   return {
     id: page.id,
     slug: page.slug,
+    contentKind: 'page',
+    pageTemplate: page.template,
+    showInSitemap: page.showInSitemap,
     title: page.title,
-    excerpt: page.seo.description || plainText.slice(0, 160),
-    category: page.template === 'policy' ? 'Policy' : 'Info',
+    excerpt: page.seo.description || plainText.slice(0, 180),
+    category: categoryLabel,
     format: 'standard',
     tags: [],
     publishedAt: String(page.updatedAt),
     updatedAt: String(page.updatedAt),
     readingTimeMinutes: Math.max(1, stats.readingTimeMinutes),
+    wordCount: stats.words,
     canonicalPath: `/content/${page.slug}`,
     bodyHtml: page.body,
     gallery: [],

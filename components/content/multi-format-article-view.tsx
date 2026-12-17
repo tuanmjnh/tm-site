@@ -4,6 +4,7 @@ import * as React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import {
+  ArrowUpRight,
   BookOpen,
   Check,
   CheckSquare,
@@ -11,22 +12,32 @@ import {
   Copy,
   Expand,
   ExternalLink,
+  FileText,
   Film,
   Headphones,
   Image as ImageIcon,
   ListChecks,
+  Mail,
+  MapPin,
   Pause,
+  Phone,
   Play,
+  Printer,
   Quote,
+  ShieldCheck,
   Square,
+  User,
 } from 'lucide-react';
 import { sanitizePublicHref } from '@tuanmjnh/tm-core';
 import { toast } from 'sonner';
 import type {
   ArticleFormat,
+  PageTemplate,
+  PublicBootstrapDTO,
   PublicContentPageDTO,
   PublicContentSummaryDTO,
 } from '@/lib/api/schemas';
+import { prepareEditorialHtml } from '@/lib/content/html-headings';
 import { Button } from '@/components/ui/button';
 import { ResponsiveImage } from '@/components/site/responsive-image';
 import {
@@ -39,23 +50,6 @@ import { ContentCard } from '@/components/content/content-card';
 import { useLocale } from '@/components/i18n/locale-provider';
 import { formatDate } from '@/lib/i18n/formatters';
 import { cn } from '@/lib/utils';
-
-interface TocHeading {
-  id: string;
-  label: string;
-}
-
-function extractHeadings(html: string): TocHeading[] {
-  const headings: TocHeading[] = [];
-  const regex = /<h2[^>]*id=["']([^"']+)["'][^>]*>([\s\S]*?)<\/h2>/gi;
-  let match: RegExpExecArray | null;
-  while ((match = regex.exec(html)) !== null) {
-    const id = match[1];
-    const label = match[2].replace(/<[^>]+>/g, '').trim();
-    if (id && label) headings.push({ id, label });
-  }
-  return headings;
-}
 
 export function getFormatLabel(
   format: ArticleFormat,
@@ -95,6 +89,22 @@ export function FormatIcon({ format }: { format: ArticleFormat }) {
       return <ExternalLink className="size-3.5" aria-hidden="true" />;
     default:
       return <BookOpen className="size-3.5" aria-hidden="true" />;
+  }
+}
+
+function getPageTemplateLabel(
+  template: PageTemplate | undefined,
+  isEn: boolean
+): string {
+  switch (template) {
+    case 'policy':
+      return isEn ? 'Official Policy' : 'Chính sách chính thức';
+    case 'landing':
+      return isEn ? 'Overview Page' : 'Trang giới thiệu';
+    case 'contact':
+      return isEn ? 'Contact Directory' : 'Thông tin liên hệ';
+    default:
+      return isEn ? 'Information Page' : 'Trang thông tin';
   }
 }
 
@@ -226,17 +236,26 @@ const VIDEO_CHAPTERS_EN = [
 export function MultiFormatArticleView({
   article,
   relatedArticles,
+  siblingPages = [],
+  contact,
+  brandName,
 }: {
   article: PublicContentPageDTO;
   relatedArticles: PublicContentSummaryDTO[];
+  siblingPages?: PublicContentPageDTO[];
+  contact?: PublicBootstrapDTO['contact'];
+  brandName?: string;
 }) {
   const { locale, dict } = useLocale();
+  const isEn = locale === 'en';
   const [lightboxIdx, setLightboxIdx] = React.useState<number | null>(null);
   const [coverLightboxOpen, setCoverLightboxOpen] = React.useState(false);
   const [checkedSteps, setCheckedSteps] = React.useState<number[]>([]);
   const [activeChapter, setActiveChapter] = React.useState(0);
   const [audioPlaying, setAudioPlaying] = React.useState(false);
   const [copied, setCopied] = React.useState(false);
+
+  const isCmsPage = article.contentKind === 'page';
 
   const gallerySlides = React.useMemo<LightboxSlide[]>(
     () =>
@@ -255,8 +274,8 @@ export function MultiFormatArticleView({
     [article.cover, article.title]
   );
 
-  const headings = React.useMemo(
-    () => extractHeadings(article.bodyHtml),
+  const { headings } = React.useMemo(
+    () => prepareEditorialHtml(article.bodyHtml),
     [article.bodyHtml]
   );
 
@@ -266,9 +285,12 @@ export function MultiFormatArticleView({
   );
 
   const published = formatDate(article.publishedAt, locale);
+  const updated = formatDate(article.updatedAt, locale);
+  const showUpdatedSeparately =
+    Boolean(updated) && Boolean(published) && updated !== published;
   const formatLabel = getFormatLabel(article.format, dict);
-  const guideSteps = locale === 'en' ? GUIDE_STEPS_EN : GUIDE_STEPS_VI;
-  const videoChapters = locale === 'en' ? VIDEO_CHAPTERS_EN : VIDEO_CHAPTERS_VI;
+  const guideSteps = isEn ? GUIDE_STEPS_EN : GUIDE_STEPS_VI;
+  const videoChapters = isEn ? VIDEO_CHAPTERS_EN : VIDEO_CHAPTERS_VI;
 
   async function handleCopyLink() {
     try {
@@ -281,15 +303,377 @@ export function MultiFormatArticleView({
     }
   }
 
+  function handlePrint() {
+    if (typeof window === 'undefined') return;
+    window.print();
+  }
+
   function toggleStep(index: number) {
     setCheckedSteps((prev) =>
       prev.includes(index) ? prev.filter((i) => i !== index) : [...prev, index]
     );
   }
 
-  const hasSidebarToc =
-    article.format === 'standard' && headings.length >= 2;
+  const hasSidebarToc = headings.length >= 2;
+  const showSupplementaryGallery =
+    article.format !== 'gallery' && article.gallery.length > 0;
 
+  /* -------------------------------------------------------------------------- */
+  /* DEDICATED CMS STATIC PAGE LAYOUT (contentKind === 'page')                  */
+  /* -------------------------------------------------------------------------- */
+  if (isCmsPage) {
+    const templateLabel = getPageTemplateLabel(article.pageTemplate, isEn);
+
+    return (
+      <div className="space-y-12">
+        <header className="mx-auto max-w-5xl space-y-5 border-b border-border pb-8">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-text-muted">
+              <span className="inline-flex items-center gap-1.5 font-medium text-primary">
+                <FileText className="size-3.5" aria-hidden="true" />
+                <span>{templateLabel}</span>
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono text-text-secondary">
+                /{article.slug}
+              </span>
+              {(updated || published) && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    {isEn ? 'Updated' : 'Cập nhật'}: {updated || published}
+                  </span>
+                </>
+              )}
+              {article.readingTimeMinutes && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="inline-flex items-center gap-1 tm-tabular">
+                    <Clock className="size-3" aria-hidden="true" />
+                    {article.readingTimeMinutes} {dict.common.minuteRead}
+                  </span>
+                </>
+              )}
+              {typeof article.wordCount === 'number' &&
+                article.wordCount > 0 && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="tm-tabular">
+                      ~{article.wordCount.toLocaleString(isEn ? 'en-US' : 'vi-VN')}{' '}
+                      {isEn ? 'words' : 'từ'}
+                    </span>
+                  </>
+                )}
+            </p>
+
+            <div className="flex items-center gap-2 print:hidden">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void handleCopyLink()}
+                className="h-8 gap-1.5 text-xs whitespace-nowrap"
+              >
+                {copied ? (
+                  <Check
+                    className="size-3.5 text-status-success"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <Copy className="size-3.5" aria-hidden="true" />
+                )}
+                <span>{dict.articles.shareArticle}</span>
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handlePrint}
+                className="h-8 gap-1.5 text-xs whitespace-nowrap"
+              >
+                <Printer className="size-3.5" aria-hidden="true" />
+                <span>{isEn ? 'Print / PDF' : 'In / Lưu PDF'}</span>
+              </Button>
+            </div>
+          </div>
+
+          <h1 className="text-2xl font-semibold leading-tight tracking-tight text-foreground sm:text-4xl">
+            {article.title}
+          </h1>
+
+          {article.excerpt && (
+            <p className="max-w-3xl text-base leading-relaxed text-text-secondary sm:text-lg">
+              {article.excerpt}
+            </p>
+          )}
+
+          {article.tags.length > 0 && (
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-text-muted">
+              {article.tags.map((tag, idx) => (
+                <React.Fragment key={tag}>
+                  {idx > 0 && <span aria-hidden="true">/</span>}
+                  <span className="font-mono text-text-secondary">{tag}</span>
+                </React.Fragment>
+              ))}
+            </p>
+          )}
+        </header>
+
+        <div className="mx-auto max-w-5xl space-y-10">
+          {article.cover && (
+            <div className="group relative tm-bento-surface p-3 sm:p-4">
+              <button
+                type="button"
+                onClick={() => {
+                  if (article.cover?.url) setCoverLightboxOpen(true);
+                }}
+                aria-label={
+                  isEn ? 'View fullscreen image' : 'Xem ảnh toàn màn hình'
+                }
+                className={cn(
+                  'block w-full rounded-lg text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+                  article.cover.url ? 'cursor-zoom-in' : 'cursor-default'
+                )}
+              >
+                <ResponsiveImage
+                  media={article.cover}
+                  preset="detail"
+                  aspectClass="aspect-[16/9]"
+                  priority
+                  sizes="(max-width: 1024px) 100vw, 960px"
+                />
+              </button>
+              <ImageLightbox
+                slides={coverSlides}
+                open={coverLightboxOpen}
+                initialIndex={0}
+                onClose={() => setCoverLightboxOpen(false)}
+              />
+            </div>
+          )}
+
+          <div
+            className={cn(
+              'grid grid-cols-1 gap-8',
+              (hasSidebarToc || siblingPages.length > 0) && 'lg:grid-cols-12'
+            )}
+          >
+            {(hasSidebarToc || siblingPages.length > 0) && (
+              <aside className="space-y-5 lg:col-span-4 print:hidden">
+                {hasSidebarToc && (
+                  <nav
+                    aria-label={
+                      isEn ? 'Document sections' : 'Nội dung chính trên trang'
+                    }
+                    className="tm-bento-surface p-5 space-y-3 lg:sticky lg:top-20"
+                  >
+                    <p className="text-xs font-semibold text-foreground">
+                      {isEn ? 'Document sections' : 'Mục lục nội dung'}
+                    </p>
+                    <ul className="space-y-2 text-xs">
+                      {headings.map((h) => (
+                        <li
+                          key={h.id}
+                          className={h.level === 3 ? 'pl-3' : undefined}
+                        >
+                          <a
+                            href={`#${h.id}`}
+                            className={cn(
+                              'block leading-relaxed transition-colors hover:text-primary',
+                              h.level === 3
+                                ? 'text-text-muted'
+                                : 'font-medium text-text-secondary'
+                            )}
+                          >
+                            {h.label}
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  </nav>
+                )}
+
+                {siblingPages.length > 0 && (
+                  <div className="tm-bento-surface p-5 space-y-3">
+                    <p className="text-xs font-semibold text-foreground">
+                      {isEn ? 'Official pages & policies' : 'Tài liệu & Chính sách khác'}
+                    </p>
+                    <ul className="divide-y divide-border/70 text-xs">
+                      {siblingPages.map((pg) => (
+                        <li key={pg.slug} className="py-2 first:pt-0 last:pb-0">
+                          <Link
+                            href={pg.canonicalPath}
+                            className="flex items-center justify-between gap-2 text-text-secondary transition-colors hover:text-primary"
+                          >
+                            <span className="font-medium leading-snug">
+                              {pg.title}
+                            </span>
+                            <ArrowUpRight
+                              className="size-3.5 shrink-0"
+                              aria-hidden="true"
+                            />
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </aside>
+            )}
+
+            <div
+              className={cn(
+                hasSidebarToc || siblingPages.length > 0
+                  ? 'lg:col-span-8 space-y-8'
+                  : 'w-full space-y-8'
+              )}
+            >
+              <div className="tm-bento-surface p-6 sm:p-8">
+                <RichContentRenderer html={article.bodyHtml} />
+              </div>
+
+              {article.blocks.length > 0 && (
+                <SectionRegistry blocks={article.blocks} />
+              )}
+
+              {showSupplementaryGallery && (
+                <div className="space-y-3">
+                  <h2 className="text-sm font-semibold text-foreground">
+                    {dict.articles.photoGallery} ({article.gallery.length})
+                  </h2>
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                    {article.gallery.map((img, idx) => (
+                      <button
+                        key={`${img.url ?? idx}-${idx}`}
+                        type="button"
+                        onClick={() => setLightboxIdx(idx)}
+                        className="group tm-bento-surface overflow-hidden p-1.5 text-left hover:border-primary/45 cursor-pointer"
+                      >
+                        <ResponsiveImage
+                          media={img}
+                          preset="card"
+                          aspectClass="aspect-[4/3]"
+                          className="group-hover:[&_img]:scale-[1.03]"
+                        />
+                      </button>
+                    ))}
+                  </div>
+                  <ImageLightbox
+                    slides={gallerySlides}
+                    open={lightboxIdx !== null}
+                    initialIndex={lightboxIdx ?? 0}
+                    onClose={() => setLightboxIdx(null)}
+                  />
+                </div>
+              )}
+
+              {/* Direct support & official verification card */}
+              {contact && (
+                <div className="tm-bento-surface p-6 space-y-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-3">
+                    <div className="space-y-1">
+                      <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary">
+                        <ShieldCheck className="size-4" aria-hidden="true" />
+                        <span>
+                          {isEn
+                            ? 'Official customer support'
+                            : 'Hỗ trợ & xác thực thông tin chính thức'}
+                        </span>
+                      </p>
+                      <h2 className="text-base font-semibold text-foreground">
+                        {brandName || 'TM-Site'}
+                      </h2>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2 print:hidden">
+                      <Button asChild size="sm" variant="outline">
+                        <Link href="/orders/lookup">
+                          <span>{dict.orderLookup.title}</span>
+                        </Link>
+                      </Button>
+                      <Button asChild size="sm">
+                        <Link href="/contact">
+                          <span>{dict.common.contact}</span>
+                          <ArrowUpRight className="size-3.5" aria-hidden="true" />
+                        </Link>
+                      </Button>
+                    </div>
+                  </div>
+
+                  <dl className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
+                    <div className="flex items-start gap-2.5">
+                      <Phone
+                        className="mt-0.5 size-3.5 shrink-0 text-text-muted"
+                        aria-hidden="true"
+                      />
+                      <div>
+                        <dt className="text-text-muted">Hotline</dt>
+                        <dd className="font-mono font-medium text-foreground tm-tabular">
+                          {contact.phone}
+                        </dd>
+                      </div>
+                    </div>
+                    <div className="flex items-start gap-2.5">
+                      <Mail
+                        className="mt-0.5 size-3.5 shrink-0 text-text-muted"
+                        aria-hidden="true"
+                      />
+                      <div>
+                        <dt className="text-text-muted">Email</dt>
+                        <dd className="font-medium text-foreground">
+                          {contact.email}
+                        </dd>
+                      </div>
+                    </div>
+                    <div className="flex items-start gap-2.5 sm:col-span-2">
+                      <MapPin
+                        className="mt-0.5 size-3.5 shrink-0 text-text-muted"
+                        aria-hidden="true"
+                      />
+                      <div>
+                        <dt className="text-text-muted">
+                          {isEn ? 'Address & Hours' : 'Địa chỉ & Giờ làm việc'}
+                        </dt>
+                        <dd className="text-foreground">
+                          {contact.address} · {contact.hours}
+                        </dd>
+                      </div>
+                    </div>
+                  </dl>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Recommended articles */}
+        {relatedArticles.length > 0 && (
+          <section className="mx-auto max-w-5xl border-t border-border pt-10 space-y-6">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-semibold tracking-tight text-foreground">
+                {isEn ? 'Recommended articles' : 'Bài viết kỹ thuật gợi ý'}
+              </h2>
+              <Link
+                href="/articles"
+                className="text-sm font-medium text-primary hover:underline"
+              >
+                {dict.common.viewAll}
+              </Link>
+            </div>
+            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              {relatedArticles.slice(0, 3).map((item) => (
+                <ContentCard key={item.id} article={item} />
+              ))}
+            </div>
+          </section>
+        )}
+      </div>
+    );
+  }
+
+  /* -------------------------------------------------------------------------- */
+  /* FULL MULTI-FORMAT EDITORIAL ARTICLE LAYOUT (contentKind === 'article')     */
+  /* -------------------------------------------------------------------------- */
   return (
     <div className="space-y-12">
       {/* Header */}
@@ -308,37 +692,72 @@ export function MultiFormatArticleView({
                 <span>{published}</span>
               </>
             )}
+            {showUpdatedSeparately && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span>
+                  {isEn ? 'Updated' : 'Cập nhật'}: {updated}
+                </span>
+              </>
+            )}
             {article.readingTimeMinutes && (
               <>
                 <span aria-hidden="true">·</span>
-                <span className="inline-flex items-center gap-1">
+                <span className="inline-flex items-center gap-1 tm-tabular">
                   <Clock className="size-3" aria-hidden="true" />
                   {article.readingTimeMinutes} {dict.common.minuteRead}
+                </span>
+              </>
+            )}
+            {typeof article.wordCount === 'number' && article.wordCount > 0 && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="tm-tabular">
+                  ~{article.wordCount.toLocaleString(isEn ? 'en-US' : 'vi-VN')}{' '}
+                  {isEn ? 'words' : 'từ'}
                 </span>
               </>
             )}
             {article.author && (
               <>
                 <span aria-hidden="true">·</span>
-                <span>{article.author}</span>
+                <span className="inline-flex items-center gap-1">
+                  <User className="size-3" aria-hidden="true" />
+                  <span>{article.author}</span>
+                </span>
               </>
             )}
           </p>
 
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => void handleCopyLink()}
-            className="h-8 text-xs whitespace-nowrap"
-          >
-            {copied ? (
-              <Check className="size-3.5 text-status-success" aria-hidden="true" />
-            ) : (
-              <Copy className="size-3.5" aria-hidden="true" />
-            )}
-            <span>{dict.articles.shareArticle}</span>
-          </Button>
+          <div className="flex items-center gap-2 print:hidden">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void handleCopyLink()}
+              className="h-8 gap-1.5 text-xs whitespace-nowrap"
+            >
+              {copied ? (
+                <Check
+                  className="size-3.5 text-status-success"
+                  aria-hidden="true"
+                />
+              ) : (
+                <Copy className="size-3.5" aria-hidden="true" />
+              )}
+              <span>{dict.articles.shareArticle}</span>
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handlePrint}
+              className="h-8 gap-1.5 text-xs whitespace-nowrap"
+            >
+              <Printer className="size-3.5" aria-hidden="true" />
+              <span>{isEn ? 'Print' : 'In bài'}</span>
+            </Button>
+          </div>
         </div>
 
         <h1 className="text-2xl font-semibold leading-tight tracking-tight text-foreground sm:text-4xl">
@@ -354,7 +773,12 @@ export function MultiFormatArticleView({
             {article.tags.map((tag, idx) => (
               <React.Fragment key={tag}>
                 {idx > 0 && <span aria-hidden="true">/</span>}
-                <span className="font-mono text-text-secondary">{tag}</span>
+                <Link
+                  href={`/articles?q=${encodeURIComponent(tag)}`}
+                  className="font-mono text-text-secondary transition-colors hover:text-primary"
+                >
+                  #{tag}
+                </Link>
               </React.Fragment>
             ))}
           </p>
@@ -371,7 +795,7 @@ export function MultiFormatArticleView({
               aria-hidden="true"
             />
             <blockquote className="text-xl font-semibold leading-snug tracking-tight text-foreground sm:text-2xl">
-              {locale === 'en'
+              {isEn
                 ? '“Good studio tools stay quiet, honor honest materials, and remain repairable long after trends fade.”'
                 : '“Thiết bị kiến trúc đúng nghĩa luôn giữ sự tĩnh lặng, tôn trọng vật liệu thật và có thể sửa chữa, đồng hành bền bỉ qua nhiều năm.”'}
             </blockquote>
@@ -409,14 +833,12 @@ export function MultiFormatArticleView({
                 {audioPlaying ? (
                   <>
                     <Pause className="size-4" aria-hidden="true" />
-                    <span>{locale === 'en' ? 'Pause notes' : 'Tạm dừng'}</span>
+                    <span>{isEn ? 'Pause notes' : 'Tạm dừng'}</span>
                   </>
                 ) : (
                   <>
                     <Play className="size-4" aria-hidden="true" />
-                    <span>
-                      {locale === 'en' ? 'Play briefing' : 'Nghe tóm tắt'}
-                    </span>
+                    <span>{isEn ? 'Play briefing' : 'Nghe tóm tắt'}</span>
                   </>
                 )}
               </Button>
@@ -425,24 +847,21 @@ export function MultiFormatArticleView({
               {[
                 {
                   t: '00:00',
-                  label:
-                    locale === 'en'
-                      ? 'Ambient noise baseline'
-                      : 'Đo độ ồn nền phòng kính',
+                  label: isEn
+                    ? 'Ambient noise baseline'
+                    : 'Đo độ ồn nền phòng kính',
                 },
                 {
                   t: '04:20',
-                  label:
-                    locale === 'en'
-                      ? 'Fluted PET absorption'
-                      : 'Cân bằng tiêu âm & tán âm',
+                  label: isEn
+                    ? 'Fluted PET absorption'
+                    : 'Cân bằng tiêu âm & tán âm',
                 },
                 {
                   t: '09:15',
-                  label:
-                    locale === 'en'
-                      ? 'Silent LED driver design'
-                      : 'Bộ nguồn LED không tiếng rít',
+                  label: isEn
+                    ? 'Silent LED driver design'
+                    : 'Bộ nguồn LED không tiếng rít',
                 },
               ].map((seg, idx) => (
                 <div
@@ -578,9 +997,7 @@ export function MultiFormatArticleView({
                 className="h-8 gap-1.5 text-xs"
               >
                 <Expand className="size-3.5" aria-hidden="true" />
-                <span>
-                  {locale === 'en' ? 'Open slideshow' : 'Xem slideshow'}
-                </span>
+                <span>{isEn ? 'Open slideshow' : 'Xem slideshow'}</span>
               </Button>
             </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -620,17 +1037,10 @@ export function MultiFormatArticleView({
                 </button>
               ))}
             </div>
-
-            <ImageLightbox
-              slides={gallerySlides}
-              open={lightboxIdx !== null}
-              initialIndex={lightboxIdx ?? 0}
-              onClose={() => setLightboxIdx(null)}
-            />
           </div>
         )}
 
-        {/* FORMAT: STANDARD / GUIDE cover image */}
+        {/* FORMAT: STANDARD / GUIDE / QUOTE cover image */}
         {(article.format === 'standard' ||
           article.format === 'guide' ||
           article.format === 'quote') &&
@@ -642,9 +1052,7 @@ export function MultiFormatArticleView({
                   if (article.cover?.url) setCoverLightboxOpen(true);
                 }}
                 aria-label={
-                  locale === 'en'
-                    ? 'View fullscreen image'
-                    : 'Xem ảnh toàn màn hình'
+                  isEn ? 'View fullscreen image' : 'Xem ảnh toàn màn hình'
                 }
                 className={cn(
                   'block w-full rounded-lg text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
@@ -666,15 +1074,13 @@ export function MultiFormatArticleView({
                   size="sm"
                   onClick={() => setCoverLightboxOpen(true)}
                   aria-label={
-                    locale === 'en'
-                      ? 'View fullscreen image'
-                      : 'Xem ảnh toàn màn hình'
+                    isEn ? 'View fullscreen image' : 'Xem ảnh toàn màn hình'
                   }
                   className="absolute right-6 top-6 z-10 h-8 gap-1.5 rounded-lg px-2.5 text-xs tm-glass"
                 >
                   <Expand className="size-3.5" aria-hidden="true" />
                   <span className="hidden sm:inline">
-                    {locale === 'en' ? 'Fullscreen' : 'Toàn màn hình'}
+                    {isEn ? 'Fullscreen' : 'Toàn màn hình'}
                   </span>
                 </Button>
               )}
@@ -747,7 +1153,7 @@ export function MultiFormatArticleView({
           </div>
         )}
 
-        {/* Body + optional sticky Table of Contents */}
+        {/* Body + sticky Table of Contents (for ALL formats with >=2 h2/h3 headings) */}
         <div
           className={cn(
             'grid grid-cols-1 gap-8',
@@ -755,7 +1161,7 @@ export function MultiFormatArticleView({
           )}
         >
           {hasSidebarToc && (
-            <aside className="lg:col-span-4">
+            <aside className="lg:col-span-4 print:hidden">
               <nav
                 aria-label={dict.articles.tableOfContents}
                 className="tm-bento-surface p-5 space-y-3 lg:sticky lg:top-20"
@@ -765,10 +1171,18 @@ export function MultiFormatArticleView({
                 </p>
                 <ul className="space-y-2 text-xs">
                   {headings.map((h) => (
-                    <li key={h.id}>
+                    <li
+                      key={h.id}
+                      className={h.level === 3 ? 'pl-3' : undefined}
+                    >
                       <a
                         href={`#${h.id}`}
-                        className="block leading-relaxed text-text-secondary transition-colors hover:text-primary"
+                        className={cn(
+                          'block leading-relaxed transition-colors hover:text-primary',
+                          h.level === 3
+                            ? 'text-text-muted'
+                            : 'font-medium text-text-secondary'
+                        )}
                       >
                         {h.label}
                       </a>
@@ -779,15 +1193,88 @@ export function MultiFormatArticleView({
             </aside>
           )}
 
-          <div className={cn(hasSidebarToc ? 'lg:col-span-8' : 'w-full')}>
+          <div
+            className={cn(
+              hasSidebarToc ? 'lg:col-span-8 space-y-8' : 'w-full space-y-8'
+            )}
+          >
             <RichContentRenderer html={article.bodyHtml} />
+
             {article.blocks.length > 0 && (
-              <div className="pt-6">
+              <div className="pt-2">
                 <SectionRegistry blocks={article.blocks} />
               </div>
             )}
+
+            {/* Supplementary gallery on non-gallery articles */}
+            {showSupplementaryGallery && (
+              <div className="border-t border-border pt-6 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-sm font-semibold text-foreground">
+                    {dict.articles.photoGallery} ({article.gallery.length})
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => setLightboxIdx(0)}
+                    className="text-xs font-medium text-primary hover:underline cursor-pointer"
+                  >
+                    {isEn ? 'Open slideshow' : 'Xem slideshow'}
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                  {article.gallery.map((img, idx) => (
+                    <button
+                      key={`${img.url ?? idx}-${idx}`}
+                      type="button"
+                      onClick={() => setLightboxIdx(idx)}
+                      className="group tm-bento-surface overflow-hidden p-1.5 text-left transition-colors hover:border-primary/45 cursor-pointer"
+                    >
+                      <ResponsiveImage
+                        media={img}
+                        preset="card"
+                        aspectClass="aspect-[4/3]"
+                        className="group-hover:[&_img]:scale-[1.03]"
+                      />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Editorial Metadata & Author Information Card */}
+            <div className="tm-bento-surface flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="space-y-1">
+                <p className="text-xs font-semibold text-foreground">
+                  {article.author || brandName || 'TM-Site Editorial Team'}
+                </p>
+                <p className="text-xs text-text-muted">
+                  {article.category}
+                  {published ? ` · ${isEn ? 'Published' : 'Xuất bản'}: ${published}` : ''}
+                  {showUpdatedSeparately
+                    ? ` · ${isEn ? 'Updated' : 'Cập nhật'}: ${updated}`
+                    : ''}
+                </p>
+              </div>
+              <Link
+                href="/articles"
+                className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline whitespace-nowrap print:hidden"
+              >
+                <span>{dict.common.viewAll}</span>
+                <ArrowUpRight className="size-3.5" aria-hidden="true" />
+              </Link>
+            </div>
           </div>
         </div>
+
+        {(article.format === 'gallery' || showSupplementaryGallery) &&
+          article.gallery.length > 0 && (
+            <ImageLightbox
+              slides={gallerySlides}
+              open={lightboxIdx !== null}
+              initialIndex={lightboxIdx ?? 0}
+              onClose={() => setLightboxIdx(null)}
+            />
+          )}
       </div>
 
       {/* Related articles */}

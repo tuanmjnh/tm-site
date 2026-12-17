@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import { toast } from 'sonner';
+import type { PublicBootstrapDTO } from '@/lib/api/schemas';
 import { useFirebaseAuth } from '@/components/firebase/firebase-provider';
 import { useLocale } from '@/components/i18n/locale-provider';
 
@@ -58,11 +59,6 @@ export interface CustomerOrder {
   createdAtIso: string;
 }
 
-export const FREE_SHIPPING_THRESHOLD = 3_000_000;
-export const STANDARD_SHIPPING_FEE = 45_000;
-export const VALID_PROMO_CODE = 'TMSITE10';
-const ACCEPTED_PROMO_CODES = new Set(['TMSITE10', 'TMSTUDIO10']);
-
 const GUEST_CART_KEY = 'tm-site-cart-v1';
 const GUEST_WISHLIST_KEY = 'tm-site-wishlist-v1';
 const GUEST_ORDERS_KEY = 'tm-site-guest-orders-v1';
@@ -108,6 +104,8 @@ interface CartContextValue {
   promoCode: string;
   subtotal: number;
   shippingFee: number;
+  freeShippingThreshold: number | null;
+  standardShippingFee: number;
   discountAmount: number;
   total: number;
   totalCount: number;
@@ -162,9 +160,15 @@ function writeLocalJson(key: string, value: unknown) {
   }
 }
 
-export function CartProvider({ children }: { children: React.ReactNode }) {
+export function CartProvider({
+  children,
+  initialCommerceConfig,
+}: {
+  children: React.ReactNode;
+  initialCommerceConfig?: PublicBootstrapDTO['commerce'];
+}) {
+  const { locale, dict } = useLocale();
   const { user } = useFirebaseAuth();
-  const { dict } = useLocale();
   const [items, setItems] = React.useState<CartItem[]>([]);
   const [wishlist, setWishlist] = React.useState<WishlistItem[]>([]);
   const [orders, setOrders] = React.useState<CustomerOrder[]>([]);
@@ -177,6 +181,16 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const [previewLoading, setPreviewLoading] = React.useState(false);
 
   const uid = user?.uid ?? null;
+
+  const freeShippingThreshold =
+    typeof initialCommerceConfig?.freeShippingThreshold === 'number' &&
+    initialCommerceConfig.freeShippingThreshold > 0
+      ? initialCommerceConfig.freeShippingThreshold
+      : null;
+  const standardShippingFee = Math.max(
+    0,
+    initialCommerceConfig?.standardShippingFee ?? 0
+  );
 
   const refreshOrders = React.useCallback(async () => {
     setOrders(readLocalJson<CustomerOrder[]>(GUEST_ORDERS_KEY, []));
@@ -214,21 +228,29 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     if (serverPreview && serverPreview.itemCount === totalCount) {
       return serverPreview.discountAmount;
     }
-    if (ACCEPTED_PROMO_CODES.has(promoCode) && localSubtotal > 0) {
-      return Math.round(localSubtotal * 0.1);
-    }
     return 0;
-  }, [serverPreview, totalCount, promoCode, localSubtotal]);
+  }, [serverPreview, totalCount]);
 
   const shippingFee = React.useMemo(() => {
     if (subtotal === 0) return 0;
     if (serverPreview && serverPreview.itemCount === totalCount) {
       return serverPreview.shippingFee;
     }
-    return subtotal - discountAmount >= FREE_SHIPPING_THRESHOLD
-      ? 0
-      : STANDARD_SHIPPING_FEE;
-  }, [serverPreview, totalCount, subtotal, discountAmount]);
+    if (
+      freeShippingThreshold !== null &&
+      subtotal - discountAmount >= freeShippingThreshold
+    ) {
+      return 0;
+    }
+    return standardShippingFee;
+  }, [
+    serverPreview,
+    totalCount,
+    subtotal,
+    discountAmount,
+    freeShippingThreshold,
+    standardShippingFee,
+  ]);
 
   const total =
     serverPreview && serverPreview.itemCount === totalCount
@@ -370,28 +392,26 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         return false;
       }
 
-      if (items.length > 0) {
-        const preview = await fetchServerPreview(items, normalized);
-        if (preview) {
-          if (preview.appliedPromo) {
-            setPromoCode(preview.appliedPromo);
-            toast.success(dict.cart.promoApplied);
-            return true;
-          }
-          toast.error(dict.cart.promoInvalid);
-          return false;
-        }
+      if (items.length === 0) {
+        toast.error(
+          locale === 'en'
+            ? 'Add at least one item to your cart before applying a promo code.'
+            : 'Vui lòng thêm sản phẩm vào giỏ trước khi áp dụng mã ưu đãi.'
+        );
+        return false;
       }
 
-      if (ACCEPTED_PROMO_CODES.has(normalized)) {
-        setPromoCode(normalized);
+      const preview = await fetchServerPreview(items, normalized);
+      if (preview?.appliedPromo) {
+        setPromoCode(preview.appliedPromo);
         toast.success(dict.cart.promoApplied);
         return true;
       }
+
       toast.error(dict.cart.promoInvalid);
       return false;
     },
-    [items, fetchServerPreview, dict.cart.promoApplied, dict.cart.promoInvalid]
+    [items, fetchServerPreview, locale, dict.cart.promoApplied, dict.cart.promoInvalid]
   );
 
   const removePromo = React.useCallback(() => {
@@ -580,6 +600,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       promoCode,
       subtotal,
       shippingFee,
+      freeShippingThreshold,
+      standardShippingFee,
       discountAmount,
       total,
       totalCount,
@@ -608,6 +630,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       promoCode,
       subtotal,
       shippingFee,
+      freeShippingThreshold,
+      standardShippingFee,
       discountAmount,
       total,
       totalCount,

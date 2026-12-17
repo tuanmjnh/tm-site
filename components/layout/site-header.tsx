@@ -434,8 +434,8 @@ export function SiteHeader({
   const resolvedLogoUrl = brandLogoUrl || '/tenants/default/logo.svg';
 
   return (
-    <header className="sticky top-0 z-40 h-14 border-b border-border tm-glass">
-      <SiteContainer className="flex h-full items-center justify-between gap-4 lg:gap-8">
+    <header className="sticky top-0 z-40 border-b border-border tm-glass pwa-header">
+      <SiteContainer className="flex h-14 items-center justify-between gap-4 lg:gap-8">
         {/* Zone 1: Brand logo mark + wordmark */}
         <Link
           href="/"

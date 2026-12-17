@@ -3,14 +3,12 @@
 import * as React from 'react';
 import Link from 'next/link';
 import jsQR from 'jsqr';
-import QRCode from 'qrcode';
 import {
   ArrowRight,
   Camera,
   CameraOff,
   Check,
   Copy,
-  Download,
   ExternalLink,
   QrCode,
   RefreshCw,
@@ -24,43 +22,19 @@ import type { PublicProductCardDTO } from '@/lib/api/schemas';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { useCart, VALID_PROMO_CODE } from '@/components/commerce/cart-provider';
+import { useCart } from '@/components/commerce/cart-provider';
 import { useLocale } from '@/components/i18n/locale-provider';
 import { formatPrice } from '@/lib/i18n/formatters';
 
-interface SampleQrItem {
-  code: string;
-  titleVi: string;
-  titleEn: string;
-  kind: 'product' | 'voucher';
+function extractPromoCodeFromQr(raw: string): string | null {
+  const cleaned = raw.trim();
+  if (!cleaned) return null;
+  const prefixed = cleaned.match(
+    /^(?:VOUCHER|PROMO|COUPON)[:\s-]+([A-Z0-9_-]{3,32})$/i
+  );
+  if (prefixed?.[1]) return prefixed[1].toUpperCase();
+  return null;
 }
-
-const SAMPLE_QR_ITEMS: SampleQrItem[] = [
-  {
-    code: 'TM-LM-01',
-    titleVi: 'Đèn bàn Lumen Bar 01 (SKU: TM-LM-01)',
-    titleEn: 'Lumen Bar 01 Task Lamp (SKU: TM-LM-01)',
-    kind: 'product',
-  },
-  {
-    code: 'TM-WS-02',
-    titleVi: 'Kệ màn hình Monolith Deck (SKU: TM-WS-02)',
-    titleEn: 'Monolith Deck Monitor Riser (SKU: TM-WS-02)',
-    kind: 'product',
-  },
-  {
-    code: 'TM-AC-03',
-    titleVi: 'Tấm tiêu âm Atelier Panel (SKU: TM-AC-03)',
-    titleEn: 'Atelier Acoustic Panel (SKU: TM-AC-03)',
-    kind: 'product',
-  },
-  {
-    code: VALID_PROMO_CODE,
-    titleVi: 'Mã giảm giá 10% (TMSITE10)',
-    titleEn: '10% Store Voucher (TMSITE10)',
-    kind: 'voucher',
-  },
-];
 
 function isSafeExternalUrl(raw: string): boolean {
   try {
@@ -95,31 +69,6 @@ export function QrScannerClient() {
     React.useState<PublicProductCardDTO | null>(null);
   const [lookingUp, setLookingUp] = React.useState(false);
   const [copied, setCopied] = React.useState(false);
-  const [sampleQrUrls, setSampleQrUrls] = React.useState<Record<string, string>>(
-    {}
-  );
-
-  // Pre-render real scannable sample QR codes via qrcode
-  React.useEffect(() => {
-    let active = true;
-    Promise.all(
-      SAMPLE_QR_ITEMS.map(async (item) => {
-        const dataUrl = await QRCode.toDataURL(item.code, {
-          width: 180,
-          margin: 1,
-        });
-        return [item.code, dataUrl] as const;
-      })
-    )
-      .then((entries) => {
-        if (!active) return;
-        setSampleQrUrls(Object.fromEntries(entries));
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, []);
 
   const stopCamera = React.useCallback(() => {
     if (rafRef.current !== null) {
@@ -346,15 +295,26 @@ export function QrScannerClient() {
       .catch(() => undefined);
   }
 
-  const isVoucher =
-    decodedText?.trim().toUpperCase() === VALID_PROMO_CODE;
+  const detectedVoucherCode = React.useMemo(() => {
+    if (!decodedText) return null;
+    const explicit = extractPromoCodeFromQr(decodedText);
+    if (explicit) return explicit;
+    if (
+      !matchedProduct &&
+      !lookingUp &&
+      /^[A-Z0-9_-]{4,24}$/.test(decodedText.trim())
+    ) {
+      return decodedText.trim().toUpperCase();
+    }
+    return null;
+  }, [decodedText, matchedProduct, lookingUp]);
 
   return (
     <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
       {/* Scanner controls */}
       <div className="space-y-6 lg:col-span-7">
         <Tabs defaultValue="camera" className="space-y-4">
-          <TabsList className="grid w-full grid-cols-3">
+          <TabsList className="grid w-full grid-cols-2">
             <TabsTrigger value="camera" className="gap-1.5">
               <Camera className="size-3.5" aria-hidden="true" />
               <span className="truncate">{dict.qr.cameraTab}</span>
@@ -362,10 +322,6 @@ export function QrScannerClient() {
             <TabsTrigger value="upload" className="gap-1.5">
               <Upload className="size-3.5" aria-hidden="true" />
               <span className="truncate">{dict.qr.uploadTab}</span>
-            </TabsTrigger>
-            <TabsTrigger value="demo" className="gap-1.5">
-              <QrCode className="size-3.5" aria-hidden="true" />
-              <span className="truncate">{dict.qr.demoTab}</span>
             </TabsTrigger>
           </TabsList>
 
@@ -458,59 +414,6 @@ export function QrScannerClient() {
               {imageError && (
                 <p className="text-xs text-status-danger">{imageError}</p>
               )}
-            </div>
-          </TabsContent>
-
-          {/* Sample Real QR Codes Tab */}
-          <TabsContent value="demo" className="tm-bento-surface p-5 space-y-4">
-            <p className="text-xs leading-relaxed text-text-secondary">
-              {dict.qr.demoDesc}
-            </p>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              {SAMPLE_QR_ITEMS.map((item) => {
-                const url = sampleQrUrls[item.code];
-                return (
-                  <div
-                    key={item.code}
-                    className="flex items-center gap-3.5 rounded-lg border border-border bg-elevated p-3"
-                  >
-                    {url && (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={url}
-                        alt={item.code}
-                        width={72}
-                        height={72}
-                        className="size-18 shrink-0 rounded border border-border bg-white p-1"
-                      />
-                    )}
-                    <div className="min-w-0 flex-1 space-y-2">
-                      <p className="text-xs font-medium leading-snug text-foreground line-clamp-2">
-                        {locale === 'en' ? item.titleEn : item.titleVi}
-                      </p>
-                      <div className="flex flex-wrap gap-1.5">
-                        <Button
-                          type="button"
-                          size="sm"
-                          onClick={() => void handleDecodedPayload(item.code)}
-                        >
-                          {dict.qr.simulateScan}
-                        </Button>
-                        {url && (
-                          <a
-                            href={url}
-                            download={`qr-${item.code}.png`}
-                            className="inline-flex h-7 items-center gap-1 rounded-md border border-border px-2 text-xs text-text-secondary hover:text-foreground"
-                          >
-                            <Download className="size-3" aria-hidden="true" />
-                            <span>PNG</span>
-                          </a>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
             </div>
           </TabsContent>
         </Tabs>
@@ -659,19 +562,21 @@ export function QrScannerClient() {
               )}
 
               {/* Voucher match */}
-              {isVoucher && (
+              {detectedVoucherCode && (
                 <div className="rounded-xl border border-border bg-elevated p-4 space-y-3">
                   <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
                     <Tag className="size-4 text-primary" aria-hidden="true" />
-                    <span>{VALID_PROMO_CODE} (-10%)</span>
+                    <span className="font-mono">{detectedVoucherCode}</span>
                   </div>
                   <Button
                     type="button"
                     size="sm"
                     className="w-full"
-                    onClick={() => {
-                      applyPromo(VALID_PROMO_CODE);
-                      setDrawerOpen(true);
+                    onClick={async () => {
+                      const applied = await applyPromo(detectedVoucherCode);
+                      if (applied) {
+                        setDrawerOpen(true);
+                      }
                     }}
                   >
                     {dict.qr.applyVoucher}
@@ -681,7 +586,7 @@ export function QrScannerClient() {
 
               {/* Safe URL match */}
               {!matchedProduct &&
-                !isVoucher &&
+                !detectedVoucherCode &&
                 isSafeExternalUrl(decodedText) && (
                   <Button asChild variant="outline" size="sm" className="w-full">
                     <a

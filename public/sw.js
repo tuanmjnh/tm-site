@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tm-site-v4';
+const CACHE_NAME = 'tm-site-v5';
 const STATIC_ASSETS = [
   '/',
   '/products',
@@ -14,6 +14,8 @@ const STATIC_ASSETS = [
 ];
 
 const NEVER_CACHE_PREFIXES = [
+  '/__/auth/',
+  '/__/firebase/',
   '/api/',
   '/account',
   '/cart',
@@ -59,9 +61,16 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
+  if (
+    url.hostname === 'accounts.google.com' ||
+    url.hostname.endsWith('.firebaseapp.com') ||
+    url.hostname.endsWith('.googleapis.com')
+  ) {
+    return;
+  }
   if (url.origin !== self.location.origin) return;
 
-  // Never cache API responses, auth/account views, cart, checkout, or order lookups
+  // Never cache Firebase Auth proxy, API responses, auth/account views, cart, checkout, or order lookups
   if (shouldBypassCache(url.pathname)) return;
 
   // Network-first for public HTML navigations so SSR/i18n stays fresh, fallback to cache offline

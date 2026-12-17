@@ -72,6 +72,7 @@ import {
   loadProductBySlugFromMongo,
   loadProductFacetsFromMongo,
   loadProductsFromMongo,
+  loadStorefrontCommerceAndAnnouncementFromMongo,
   lookupRedirectInMongo,
   previewPublicOrderInMongo,
   submitInquiryToMongo,
@@ -79,6 +80,7 @@ import {
   type CreatePublicOrderInput,
   type CreatedPublicOrder,
   type OrderPreviewResult,
+  type StorefrontCommerceAndAnnouncement,
 } from '@/server/db/tm-admin-repository';
 
 export interface LoaderResult<T> {
@@ -539,22 +541,48 @@ export const loadCompanyShowcase = cache(
   }
 );
 
+const loadStorefrontCommerceAndAnnouncement = cache(
+  async (
+    locale: 'vi' | 'en'
+  ): Promise<StorefrontCommerceAndAnnouncement | null> => {
+    const mode = assertConfiguredOrFixture();
+    if (mode !== 'mongo') return null;
+    try {
+      return await withServerTtlCache(
+        `mongo:commerce-announcement:${locale}`,
+        BOOTSTRAP_TTL_MS,
+        () => loadStorefrontCommerceAndAnnouncementFromMongo(locale),
+        {
+          tags: [CACHE_TAGS.bootstrap],
+          staleWhileRevalidateMs: BOOTSTRAP_TTL_MS * 2,
+        }
+      );
+    } catch {
+      return null;
+    }
+  }
+);
+
 export const loadBootstrap = cache(
   async (locale?: 'vi' | 'en'): Promise<LoaderResult<PublicBootstrapDTO>> => {
     const activeLocale = locale ?? getServerEnv().defaultLocale;
     const tenantBranding = resolvePublicTenantBranding(
       getServerEnv().mongo?.tenantCode
     );
-    const [{ raw, source }, branding, showcaseRes] = await Promise.all([
-      fetchRawBootstrap(activeLocale),
-      fetchRawBranding(activeLocale),
-      loadCompanyShowcase(activeLocale),
-    ]);
+    const [{ raw, source }, branding, showcaseRes, commerceExtras] =
+      await Promise.all([
+        fetchRawBootstrap(activeLocale),
+        fetchRawBranding(activeLocale),
+        loadCompanyShowcase(activeLocale),
+        loadStorefrontCommerceAndAnnouncement(activeLocale),
+      ]);
     return {
       data: adaptBootstrapResponse(raw, branding, {
         openingHours: showcaseRes.data?.openingHours,
         defaultLogoUrl: tenantBranding.assets.logo,
         locations: showcaseRes.data?.locations,
+        announcement: commerceExtras?.announcement,
+        commerce: commerceExtras?.commerce,
       }),
       source,
     };
@@ -1739,6 +1767,17 @@ export async function loadCategoryBySlug(
   };
 }
 
+export async function loadStaticPages(
+  locale?: 'vi' | 'en'
+): Promise<LoaderResult<PublicContentPageDTO[]>> {
+  const activeLocale = locale ?? getServerEnv().defaultLocale;
+  const pagesRes = await fetchRawPages({ locale: activeLocale });
+  return {
+    data: pagesRes.raw.items.map(adaptStaticPageToContentPage),
+    source: pagesRes.source,
+  };
+}
+
 export async function loadContentBySlug(
   slug: string,
   locale?: 'vi' | 'en'
@@ -1883,13 +1922,9 @@ function computeFixtureOrderPreview(
   }
 
   const subtotal = resolvedItems.reduce((sum, item) => sum + item.lineTotal, 0);
-  const normalizedPromo = (promoCode ?? '').trim().toUpperCase();
-  const appliedPromo =
-    normalizedPromo === 'TMSITE10' || normalizedPromo === 'TMSTUDIO10'
-      ? normalizedPromo
-      : '';
-  const discountAmount = appliedPromo ? Math.round(subtotal * 0.1) : 0;
-  const shippingFee = subtotal - discountAmount >= 3_000_000 ? 0 : 45_000;
+  const appliedPromo = '';
+  const discountAmount = 0;
+  const shippingFee = 0;
   const total = Math.max(0, subtotal - discountAmount + shippingFee);
   const itemCount = resolvedItems.reduce((sum, item) => sum + item.quantity, 0);
 
@@ -1900,7 +1935,7 @@ function computeFixtureOrderPreview(
     total,
     currency: 'VND',
     appliedPromo,
-    promoSource: appliedPromo ? 'promotions' : 'none',
+    promoSource: 'none',
     itemCount,
     items: resolvedItems,
   };

@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
-import { Clock, Mail, MapPin, Phone } from 'lucide-react';
+import { Clock, ExternalLink, Mail, MapPin, Phone } from 'lucide-react';
 import { getServerEnv } from '@/lib/config/env';
 import { getServerLocale } from '@/lib/i18n/server-locale';
+import { buildExternalGoogleMapsUrl } from '@/lib/maps/validate-embed-url';
 import { buildLocalBusinessJsonLd, buildPageMetadata } from '@/lib/seo/metadata';
 import { loadBootstrap } from '@/server/loaders/storefront';
 import { SiteContainer } from '@/components/site/site-container';
@@ -43,6 +44,12 @@ export default async function ContactPage({
   const locale = await getServerLocale();
   const isEn = locale === 'en';
   const { data: bootstrap } = await loadBootstrap(locale);
+  const primaryLocation =
+    bootstrap.contact.locations.find((loc) => loc.isDefault) ??
+    bootstrap.contact.locations[0];
+  const primaryMapsUrl =
+    primaryLocation?.externalMapUrl ||
+    buildExternalGoogleMapsUrl(bootstrap.contact.address);
 
   return (
     <SiteContainer className="py-10 sm:py-12 space-y-10">
@@ -128,6 +135,17 @@ export default async function ContactPage({
                   <p className="text-text-secondary">
                     {bootstrap.contact.address}
                   </p>
+                  <a
+                    href={primaryMapsUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                  >
+                    <span>
+                      {isEn ? 'Open Google Maps' : 'Xem bản đồ Google Maps'}
+                    </span>
+                    <ExternalLink className="size-3 opacity-75" aria-hidden="true" />
+                  </a>
                 </div>
               </li>
               <li className="flex items-start gap-3">

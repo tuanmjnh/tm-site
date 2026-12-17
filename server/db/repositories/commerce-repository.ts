@@ -20,7 +20,9 @@ import {
   asNumber,
   asText,
   getCollectionCandidates,
+  isPromoDocCurrentlyValid,
   resolveCollection,
+  resolveStorefrontCommerceConfig,
 } from '@/server/db/repositories/shared';
 
 export async function submitInquiryToMongo(
@@ -255,9 +257,6 @@ export interface CreatedPublicOrder {
   }[];
 }
 
-const PUBLIC_FREE_SHIPPING_THRESHOLD = 3_000_000;
-const PUBLIC_STANDARD_SHIPPING_FEE = 45_000;
-
 async function resolvePromotionDiscountFromMongo(
   db: NativeDb,
   rawCode: string | undefined,
@@ -285,6 +284,7 @@ async function resolvePromotionDiscountFromMongo(
   if (promoCollName) {
     const promoDoc = (await db.collection(promoCollName).findOne(
       {
+        ...ACTIVE_NOT_DELETED_FILTER,
         code,
         status: 'active',
         channel: { $in: ['website', 'all'] },
@@ -293,19 +293,9 @@ async function resolvePromotionDiscountFromMongo(
     )) as RawDoc | null;
 
     if (promoDoc) {
-      const now = Date.now();
-      const startDate = promoDoc.startDate ? new Date(String(promoDoc.startDate)).getTime() : null;
-      const endDate = promoDoc.endDate ? new Date(String(promoDoc.endDate)).getTime() : null;
-      const withinWindow =
-        (!startDate || Number.isNaN(startDate) || now >= startDate) &&
-        (!endDate || Number.isNaN(endDate) || now <= endDate);
-
       const minOrderValue = Math.max(0, asNumber(promoDoc.minOrderValue, 0));
-      const maxUses = Math.max(0, asNumber(promoDoc.maxUses, 0));
-      const usedCount = Math.max(0, asNumber(promoDoc.usedCount, 0));
-      const hasRemainingUses = maxUses === 0 || usedCount < maxUses;
 
-      if (withinWindow && subtotal >= minOrderValue && hasRemainingUses) {
+      if (isPromoDocCurrentlyValid(promoDoc) && subtotal >= minOrderValue) {
         const discountType = String(promoDoc.discountType ?? 'percent');
         const discountValue = Math.max(0, asNumber(promoDoc.discountValue, 0));
         const maxDiscount = Math.max(0, asNumber(promoDoc.maxDiscount, 0));
@@ -453,16 +443,17 @@ export async function previewPublicOrderInMongo(
   }
 
   const subtotal = resolvedItems.reduce((sum, item) => sum + item.lineTotal, 0);
-  const promoResult = await resolvePromotionDiscountFromMongo(
-    db,
-    promoCode,
-    subtotal
-  );
-  const shippingFee =
+  const [promoResult, commerce] = await Promise.all([
+    resolvePromotionDiscountFromMongo(db, promoCode, subtotal),
+    resolveStorefrontCommerceConfig(db),
+  ]);
+  const netSubtotal = Math.max(0, subtotal - promoResult.discountAmount);
+  const qualifiesFreeShipping =
     promoResult.freeShipping ||
-    subtotal - promoResult.discountAmount >= PUBLIC_FREE_SHIPPING_THRESHOLD
-      ? 0
-      : PUBLIC_STANDARD_SHIPPING_FEE;
+    (typeof commerce.freeShippingThreshold === 'number' &&
+      commerce.freeShippingThreshold > 0 &&
+      netSubtotal >= commerce.freeShippingThreshold);
+  const shippingFee = qualifiesFreeShipping ? 0 : commerce.standardShippingFee;
   const total = Math.max(0, subtotal - promoResult.discountAmount + shippingFee);
   const itemCount = resolvedItems.reduce((sum, item) => sum + item.quantity, 0);
 

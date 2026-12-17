@@ -9,7 +9,9 @@ export {
   loadBootstrapFromMongo,
   loadBrandingFromMongo,
   loadCompanyShowcaseFromMongo,
+  loadStorefrontCommerceAndAnnouncementFromMongo,
   type CompanyShowcaseData,
+  type StorefrontCommerceAndAnnouncement,
 } from '@/server/db/repositories/bootstrap-repository';
 
 export {

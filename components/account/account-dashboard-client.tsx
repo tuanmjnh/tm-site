@@ -11,6 +11,7 @@ import {
   LogOut,
   MapPin,
   Package,
+  ShieldCheck,
   ShoppingBag,
   Trash2,
   User as UserIcon,
@@ -24,6 +25,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useFirebaseAuth } from '@/components/firebase/firebase-provider';
 import { useCart, type CustomerOrder } from '@/components/commerce/cart-provider';
 import { useLocale } from '@/components/i18n/locale-provider';
+import { PWAInstallButton } from '@/components/pwa/pwa-controls';
 import { formatDate, formatPrice } from '@/lib/i18n/formatters';
 
 function OrderStatusText({
@@ -68,6 +70,8 @@ export function AccountDashboardClient() {
     profile,
     authReady,
     signingIn,
+    isRedirecting,
+    platform,
     signInWithGoogle,
     signOut,
     updateShippingProfile,
@@ -113,11 +117,13 @@ export function AccountDashboardClient() {
     }
   }
 
-  if (!authReady) {
+  if (!authReady || isRedirecting) {
     return (
       <div className="tm-bento-surface flex items-center justify-center p-12 text-sm text-text-muted">
         <Loader2 className="mr-2 size-4 animate-spin" aria-hidden="true" />
-        <span>{dict.common.loading}</span>
+        <span>
+          {isRedirecting ? dict.account.signingIn : dict.common.loading}
+        </span>
       </div>
     );
   }
@@ -162,6 +168,27 @@ export function AccountDashboardClient() {
             <Link href="/orders/lookup">{dict.orderLookup.title}</Link>
           </Button>
         </div>
+
+        {platform.shouldUseRedirectAuth && (
+          <div className="flex items-start gap-2.5 rounded-lg border border-border bg-subtle/60 p-3 text-xs leading-relaxed text-text-secondary">
+            <ShieldCheck
+              className="mt-0.5 size-4 shrink-0 text-status-success"
+              aria-hidden="true"
+            />
+            <div className="space-y-2">
+              <p>
+                {locale === 'en'
+                  ? platform.isStandalone
+                    ? 'PWA Standalone mode detected: Google Sign-In uses first-party redirect so iOS/Android never block popups.'
+                    : 'Mobile / iOS Safari mode: Google Sign-In uses secure full-page redirect without popup blocking.'
+                  : platform.isStandalone
+                    ? 'Đang mở dạng PWA: hệ thống tự động dùng đăng nhập chuyển hướng qua tên miền chính để iOS/Android không chặn popup.'
+                    : 'Đang dùng trên di động / iOS: hệ thống tự động dùng đăng nhập chuyển hướng bảo mật để tránh bị trình duyệt chặn popup.'}
+              </p>
+              {!platform.isStandalone && <PWAInstallButton compact />}
+            </div>
+          </div>
+        )}
 
         {orders.length > 0 && (
           <>

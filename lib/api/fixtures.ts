@@ -1016,7 +1016,7 @@ function buildPagesFixture(locale: 'vi' | 'en'): PublicPagesResponse {
   const isEn = locale === 'en';
   const parsed = parsePublicContract(PublicPagesResponseSchema, {
     locale,
-    total: 1,
+    total: 2,
     items: [
       {
         id: 'page-warranty',
@@ -1025,17 +1025,36 @@ function buildPagesFixture(locale: 'vi' | 'en'): PublicPagesResponse {
           : 'Chính sách bảo hành & hỗ trợ kỹ thuật',
         slug: 'chinh-sach-bao-hanh',
         body: isEn
-          ? '<p>All lighting fixtures and CNC precision hardware carry a 24-month official warranty tracked by product SKU and serial QR code.</p>'
-          : '<p>Toàn bộ thiết bị chiếu sáng và cơ khí chính xác được bảo hành 24 tháng theo mã sản phẩm (SKU) và mã QR định danh đồng bộ trên hệ thống TM-Admin.</p>',
+          ? '<p>All lighting fixtures and CNC precision hardware carry a 24-month official warranty tracked by product SKU and serial QR code across TM-Admin and TM-Site.</p><h2>1. Warranty Coverage Period</h2><p>Architectural luminaires (LED modules, constant-current drivers), mechanical monitor arms, and anodized aluminum structures are covered for 24 months from the verified delivery date.</p><h2>2. 14-Day Hardware Exchange</h2><p>Within 14 calendar days of receiving your order, manufacturing defects, color variance outside Ra 97+ tolerance, or mechanical torsion faults qualify for immediate 1-for-1 unit replacement.</p><h2>3. Claim Procedure & QR Verification</h2><p>Present your order code or scan the product QR sticker at any TM-Site service desk or submit your request through the online consultation form for 24-hour engineering turnaround.</p>'
+          : '<p>Toàn bộ thiết bị chiếu sáng kiến trúc và cơ khí chính xác được bảo hành 24 tháng theo mã sản phẩm (SKU) và mã QR định danh đồng bộ trên hệ thống TM-Admin.</p><h2>1. Thời hạn & phạm vi bảo hành</h2><p>Các dòng đèn bàn tuyến tính, bộ nguồn LED dòng phẳng, tay nâng lò xo cơ khí và khung nhôm CNC được bảo hành chính hãng 24 tháng kể từ ngày bàn giao ghi nhận trên đơn hàng.</p><h2>2. Chính sách đổi mới trong 14 ngày</h2><p>Trong vòng 14 ngày đầu sử dụng, nếu phát sinh lỗi kỹ thuật từ nhà sản xuất hoặc sai lệch thông số quang học/cơ khí, khách hàng được đổi mới sản phẩm tương đương miễn phí.</p><h2>3. Quy trình tiếp nhận qua mã QR & hỗ trợ dự án</h2><p>Chỉ cần cung cấp mã đơn hàng hoặc quét tem QR trên thân thiết bị và gửi qua trang Liên hệ, đội ngũ kỹ thuật sẽ phản hồi phương án xử lý trong vòng 24 giờ làm việc.</p>',
         template: 'policy',
         showInSitemap: true,
         seo: {
           title: isEn ? 'Warranty Policy' : 'Chính sách bảo hành',
           description: isEn
-            ? 'Official 24-month warranty and technical support policy from TM-Site.'
-            : 'Quy định bảo hành 24 tháng và hỗ trợ kỹ thuật chính hãng từ TM-Site.',
+            ? 'Official 24-month warranty, 14-day hardware exchange, and QR verification support policy from TM-Site.'
+            : 'Quy định bảo hành chính hãng 24 tháng, đổi mới 14 ngày và hỗ trợ kỹ thuật theo mã SKU/QR từ TM-Site.',
         },
         updatedAt: '2026-12-01T08:00:00.000Z',
+      },
+      {
+        id: 'page-shipping',
+        title: isEn
+          ? 'Nationwide Delivery & Installation Guide'
+          : 'Chính sách vận chuyển & lắp đặt toàn quốc',
+        slug: 'chinh-sach-van-chuyen',
+        body: isEn
+          ? '<p>TM-Site coordinates direct studio dispatch from Ho Chi Minh City to all 63 provinces with shock-proof double-walled packaging.</p><h2>1. Complimentary Shipping Threshold</h2><p>Orders totaling 3,000,000 VND or more after discounts receive complimentary standard nationwide delivery.</p><h2>2. Same-Day Urban Courier & Project Scheduling</h2><p>Inner-city District 1–7 orders placed before 15:00 qualify for same-day courier handoff or scheduled showroom pickup.</p>'
+          : '<p>TM-Site điều phối giao nhận trực tiếp từ kho trung tâm TP. Hồ Chí Minh tới toàn quốc với quy cách đóng gói chống sốc hai lớp chuyên dụng cho thiết bị quang học.</p><h2>1. Điều kiện miễn phí vận chuyển</h2><p>Đơn hàng có giá trị thanh toán từ 3.000.000 ₫ trở lên được miễn phí vận chuyển tiêu chuẩn toàn quốc.</p><h2>2. Giao hỏa tốc nội thành & nhận tại showroom</h2><p>Đơn đặt trước 15:00 trong ngày tại khu vực nội thành TP. HCM hỗ trợ giao hỏa tốc trong 2–4 giờ hoặc hẹn giờ nhận trực tiếp tại showroom.</p>',
+        template: 'policy',
+        showInSitemap: true,
+        seo: {
+          title: isEn ? 'Shipping & Delivery' : 'Vận chuyển & Giao nhận',
+          description: isEn
+            ? 'Shipping fees, complimentary delivery threshold, and scheduled studio pickup details.'
+            : 'Thông tin biểu phí vận chuyển, ưu đãi miễn phí giao hàng từ 3.000.000 ₫ và nhận hàng tại showroom.',
+        },
+        updatedAt: '2026-12-03T08:00:00.000Z',
       },
     ],
   });

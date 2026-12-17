@@ -64,6 +64,12 @@
   --radius-control: 0.5rem;
   --glass-blur: 14px;
 
+  /* PWA Safe Area Insets (iOS Notch / Dynamic Island / Home Indicator) */
+  --sat: env(safe-area-inset-top, 0px);
+  --sar: env(safe-area-inset-right, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px);
+
   /* shadcn/ui semantic bridge */
   --background: var(--bg-page);
   --foreground: var(--text-primary);
@@ -300,6 +306,8 @@
     background-color: var(--bg-page);
     color: var(--text-primary);
     scroll-behavior: smooth;
+    overscroll-behavior-y: none;
+    -webkit-tap-highlight-color: transparent;
   }
 
   body {
@@ -309,6 +317,8 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     overflow-x: clip;
+    overscroll-behavior-y: none;
+    -webkit-tap-highlight-color: transparent;
   }
 
   .dark body {
@@ -358,6 +368,14 @@
 
   .tm-tabular {
     font-variant-numeric: tabular-nums;
+  }
+
+  .pwa-header {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+
+  .pwa-bottom-nav {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
   }
 }
 

@@ -13,6 +13,7 @@ import {
   loadArticles,
   loadBootstrap,
   loadContentBySlug,
+  loadStaticPages,
 } from '@/server/loaders/storefront';
 import { SiteContainer } from '@/components/site/site-container';
 import { Breadcrumbs } from '@/components/site/breadcrumbs';
@@ -38,13 +39,15 @@ export async function generateMetadata({
       return { title: 'Not Found', robots: { index: false } };
     }
     const page = contentRes.data;
+    const isCmsPage = page.contentKind === 'page';
+
     return buildPageMetadata({
       baseUrl: appUrl,
       brandName: bootRes.data.brand.name,
       title: page.seo?.title ?? page.title,
       description: page.seo?.description ?? page.excerpt,
       canonicalPath: page.canonicalPath,
-      type: 'article',
+      type: isCmsPage ? 'website' : 'article',
       ogImage: buildDynamicOgImageUrl(appUrl, {
         type: 'article',
         slug: page.slug,
@@ -69,36 +72,58 @@ export default async function ContentPage({
   const locale = await getServerLocale();
   const dict = getDictionary(locale);
 
-  const [bootRes, contentRes, allArticlesRes] = await Promise.all([
-    loadBootstrap(locale),
-    loadContentBySlug(slug, locale),
-    loadArticles({}, locale),
-  ]);
+  const [bootRes, contentRes, allArticlesRes, staticPagesRes] =
+    await Promise.all([
+      loadBootstrap(locale),
+      loadContentBySlug(slug, locale),
+      loadArticles({}, locale),
+      loadStaticPages(locale),
+    ]);
 
   const article = contentRes.data;
   if (!article) {
     notFound();
   }
 
+  const isCmsPage = article.contentKind === 'page';
   const related = allArticlesRes.data.filter((a) => a.slug !== article.slug);
-  const breadcrumbs = [
-    { label: dict.common.home, href: '/' },
-    { label: dict.common.articles, href: '/articles' },
-    { label: article.title, href: article.canonicalPath },
-  ];
+  const siblingPages = staticPagesRes.data.filter(
+    (pg) => pg.slug !== article.slug
+  );
+
+  const breadcrumbs = isCmsPage
+    ? [
+        { label: dict.common.home, href: '/' },
+        { label: article.title, href: article.canonicalPath },
+      ]
+    : [
+        { label: dict.common.home, href: '/' },
+        { label: dict.common.articles, href: '/articles' },
+        { label: article.title, href: article.canonicalPath },
+      ];
 
   return (
     <SiteContainer className="py-8 sm:py-12">
-      <JsonLd
-        data={buildArticleJsonLd(appUrl, article, bootRes.data.brand.name)}
-      />
+      {!isCmsPage && (
+        <JsonLd
+          data={buildArticleJsonLd(appUrl, article, bootRes.data.brand.name)}
+        />
+      )}
       <JsonLd data={buildBreadcrumbJsonLd(appUrl, breadcrumbs)} />
 
-      <div className="mx-auto max-w-4xl">
+      <div
+        className={isCmsPage ? 'mx-auto max-w-5xl' : 'mx-auto max-w-4xl'}
+      >
         <Breadcrumbs items={breadcrumbs} />
       </div>
 
-      <MultiFormatArticleView article={article} relatedArticles={related} />
+      <MultiFormatArticleView
+        article={article}
+        relatedArticles={related}
+        siblingPages={siblingPages}
+        contact={bootRes.data.contact}
+        brandName={bootRes.data.brand.name}
+      />
     </SiteContainer>
   );
 }

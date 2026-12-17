@@ -26,10 +26,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from '@/components/ui/sheet';
-import {
-  FREE_SHIPPING_THRESHOLD,
-  useCart,
-} from '@/components/commerce/cart-provider';
+import { useCart } from '@/components/commerce/cart-provider';
 import { useLocale } from '@/components/i18n/locale-provider';
 import { formatPrice } from '@/lib/i18n/formatters';
 import { getSizedImageUrl } from '@/lib/media/image-sizing';
@@ -43,6 +40,7 @@ export function CartDrawer() {
     promoCode,
     subtotal,
     shippingFee,
+    freeShippingThreshold,
     discountAmount,
     total,
     totalCount,
@@ -54,11 +52,14 @@ export function CartDrawer() {
 
   const [promoInput, setPromoInput] = React.useState('');
 
-  const remainingForFreeShip = Math.max(0, FREE_SHIPPING_THRESHOLD - subtotal);
-  const progressPct = Math.min(
-    100,
-    Math.round((subtotal / FREE_SHIPPING_THRESHOLD) * 100)
-  );
+  const hasFreeShipThreshold =
+    typeof freeShippingThreshold === 'number' && freeShippingThreshold > 0;
+  const remainingForFreeShip = hasFreeShipThreshold
+    ? Math.max(0, freeShippingThreshold - subtotal)
+    : 0;
+  const progressPct = hasFreeShipThreshold
+    ? Math.min(100, Math.round((subtotal / freeShippingThreshold) * 100))
+    : 0;
 
   async function handleApplyPromo(e: React.FormEvent) {
     e.preventDefault();
@@ -114,7 +115,7 @@ export function CartDrawer() {
         </SheetHeader>
 
         {/* Free shipping threshold bar */}
-        {items.length > 0 && (
+        {items.length > 0 && hasFreeShipThreshold && (
           <div className="border-b border-border bg-subtle/60 px-5 py-3 space-y-2">
             <div className="flex items-center gap-2 text-xs text-text-secondary">
               <Truck className="size-3.5 shrink-0 text-primary" aria-hidden="true" />

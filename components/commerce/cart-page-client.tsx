@@ -16,10 +16,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
-import {
-  FREE_SHIPPING_THRESHOLD,
-  useCart,
-} from '@/components/commerce/cart-provider';
+import { useCart } from '@/components/commerce/cart-provider';
 import { useLocale } from '@/components/i18n/locale-provider';
 import { formatPrice } from '@/lib/i18n/formatters';
 import { getSizedImageUrl } from '@/lib/media/image-sizing';
@@ -31,6 +28,7 @@ export function CartPageClient() {
     promoCode,
     subtotal,
     shippingFee,
+    freeShippingThreshold,
     discountAmount,
     total,
     totalCount,
@@ -67,7 +65,11 @@ export function CartPageClient() {
     );
   }
 
-  const remaining = Math.max(0, FREE_SHIPPING_THRESHOLD - subtotal);
+  const hasFreeShipThreshold =
+    typeof freeShippingThreshold === 'number' && freeShippingThreshold > 0;
+  const remaining = hasFreeShipThreshold
+    ? Math.max(0, freeShippingThreshold - subtotal)
+    : 0;
 
   return (
     <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
@@ -191,20 +193,22 @@ export function CartPageClient() {
             {dict.checkout.orderSummary}
           </h2>
 
-          <div className="flex items-start gap-2 rounded-lg bg-subtle p-3 text-xs text-text-secondary">
-            <Truck
-              className="mt-0.5 size-4 shrink-0 text-primary"
-              aria-hidden="true"
-            />
-            <span>
-              {remaining > 0
-                ? dict.cart.freeShipRemaining.replace(
-                    '{amount}',
-                    formatPrice(remaining, 'VND', locale)
-                  )
-                : dict.cart.freeShipUnlocked}
-            </span>
-          </div>
+          {hasFreeShipThreshold && (
+            <div className="flex items-start gap-2 rounded-lg bg-subtle p-3 text-xs text-text-secondary">
+              <Truck
+                className="mt-0.5 size-4 shrink-0 text-primary"
+                aria-hidden="true"
+              />
+              <span>
+                {remaining > 0
+                  ? dict.cart.freeShipRemaining.replace(
+                      '{amount}',
+                      formatPrice(remaining, 'VND', locale)
+                    )
+                  : dict.cart.freeShipUnlocked}
+              </span>
+            </div>
+          )}
 
           {promoCode ? (
             <div className="flex items-center justify-between rounded-lg border border-border bg-subtle px-3 py-2 text-xs">

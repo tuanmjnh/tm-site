@@ -8,6 +8,7 @@ import type {
   AvailabilityStatus,
   PublicPriceDTO,
   PublicProductDetailDTO,
+  PublicProductVariantAttrDTO,
 } from '@/lib/api/schemas';
 import { useLocale } from '@/components/i18n/locale-provider';
 import { Button } from '@/components/ui/button';
@@ -65,7 +66,10 @@ export function buildSpecSheetPlainText(params: {
   product: PublicProductDetailDTO;
   brandName?: string;
   activeSku: string;
+  activeBarcode?: string;
   activeVariantLabel?: string;
+  activeStock?: number;
+  activeAttributes?: PublicProductVariantAttrDTO[];
   activePrice?: PublicPriceDTO;
   activeAvailability?: AvailabilityStatus;
   pageUrl: string;
@@ -75,7 +79,10 @@ export function buildSpecSheetPlainText(params: {
     product,
     brandName,
     activeSku,
+    activeBarcode,
     activeVariantLabel,
+    activeStock,
+    activeAttributes,
     activePrice,
     activeAvailability,
     pageUrl,
@@ -86,13 +93,24 @@ export function buildSpecSheetPlainText(params: {
   if (brandName) lines.push(brandName.toUpperCase());
   lines.push(product.name);
   lines.push(
-    `${isEn ? 'Category' : 'Danh mục'}: ${product.category.name} | SKU: ${activeSku}`
+    `${isEn ? 'Category' : 'Danh mục'}: ${product.category.name} | SKU: ${activeSku}${activeBarcode ? ` | Barcode: ${activeBarcode}` : ''}`
   );
   if (activeVariantLabel) {
     lines.push(`${isEn ? 'Selected variant' : 'Phiên bản'}: ${activeVariantLabel}`);
   }
+  if (activeAttributes && activeAttributes.length > 0) {
+    lines.push(
+      `${isEn ? 'Configuration options' : 'Thông số phiên bản'}: ${activeAttributes
+        .map((a) => `${a.k}: ${a.v}`)
+        .join(' · ')}`
+    );
+  }
+  const stockNote =
+    typeof activeStock === 'number'
+      ? ` · ${activeStock} ${product.uom || (isEn ? 'units' : 'sp')}`
+      : '';
   lines.push(
-    `${isEn ? 'Price' : 'Giá niêm yết'}: ${formatSpecPrice(activePrice, isEn)} (${formatAvailabilityLabel(activeAvailability, isEn)})`
+    `${isEn ? 'Price' : 'Giá niêm yết'}: ${formatSpecPrice(activePrice, isEn)} (${formatAvailabilityLabel(activeAvailability, isEn)}${stockNote})`
   );
   if (product.shortDescription) {
     lines.push('');
@@ -108,8 +126,16 @@ export function buildSpecSheetPlainText(params: {
   if (product.variants.length > 1) {
     lines.push('');
     lines.push(
-      `${isEn ? 'Available variants' : 'Các phiên bản'}: ${product.variants.map((v) => v.label).join(', ')}`
+      isEn ? 'AVAILABLE CONFIGURATIONS:' : 'CÁC PHIÊN BẢN CẤU HÌNH:'
     );
+    for (const v of product.variants) {
+      lines.push(
+        `- ${v.label} (SKU: ${v.sku ?? activeSku}) — ${formatSpecPrice(
+          v.price ?? product.price,
+          isEn
+        )} [${formatAvailabilityLabel(v.availability ?? product.availability, isEn)}]`
+      );
+    }
   }
   lines.push('');
   lines.push(`${isEn ? 'Product link' : 'Đường dẫn'}: ${pageUrl}`);
@@ -120,14 +146,22 @@ export function ProductSpecSheetDialog({
   product,
   brandName,
   activeSku,
+  activeBarcode,
   activeVariantLabel,
+  activeStock,
+  activeAttributes,
+  activeThumbnailUrl,
   activePrice,
   activeAvailability,
 }: {
   product: PublicProductDetailDTO;
   brandName?: string;
   activeSku: string;
+  activeBarcode?: string;
   activeVariantLabel?: string;
+  activeStock?: number;
+  activeAttributes?: PublicProductVariantAttrDTO[];
+  activeThumbnailUrl?: string;
   activePrice?: PublicPriceDTO;
   activeAvailability?: AvailabilityStatus;
 }) {
@@ -143,13 +177,17 @@ export function ProductSpecSheetDialog({
 
   const priceText = formatSpecPrice(activePrice, isEn);
   const availabilityText = formatAvailabilityLabel(activeAvailability, isEn);
+  const previewImageUrl = activeThumbnailUrl || product.thumbnail.url;
 
   async function handleCopyText() {
     const plain = buildSpecSheetPlainText({
       product,
       brandName,
       activeSku,
+      activeBarcode,
       activeVariantLabel,
+      activeStock,
+      activeAttributes,
       activePrice,
       activeAvailability,
       pageUrl,
@@ -184,10 +222,23 @@ export function ProductSpecSheetDialog({
           `<tr><th>${escapeHtml(attr.label)}</th><td>${escapeHtml(attr.value)}</td></tr>`
       )
       .join('');
+    const variantsRowsHtml = product.variants
+      .map(
+        (v) =>
+          `<tr>
+            <td>${escapeHtml(v.label)}</td>
+            <td style="font-family:monospace">${escapeHtml(v.sku || activeSku)}${v.barcode ? `<br/><span style="color:#64748b;font-size:11px">${escapeHtml(v.barcode)}</span>` : ''}</td>
+            <td>${escapeHtml(formatSpecPrice(v.price ?? product.price, isEn))}</td>
+            <td>${escapeHtml(formatAvailabilityLabel(v.availability ?? product.availability, isEn))}${typeof v.stock === 'number' ? ` (${v.stock} ${escapeHtml(product.uom || '')})` : ''}</td>
+          </tr>`
+      )
+      .join('');
     const variantsHtml =
       product.variants.length > 0
-        ? `<p class="meta"><strong>${isEn ? 'Available variants' : 'Phiên bản'}:</strong> ${escapeHtml(product.variants.map((v) => v.label).join(' · '))}</p>`
+        ? `<h3 style="font-size:13px;margin:20px 0 8px;color:#334155">${isEn ? 'Available configurations' : 'Các phiên bản cấu hình'}</h3>
+           <table><thead><tr><th>${isEn ? 'Variant' : 'Phiên bản'}</th><th>SKU / Barcode</th><th>${isEn ? 'Price' : 'Đơn giá'}</th><th>${isEn ? 'Status' : 'Kho'}</th></tr></thead><tbody>${variantsRowsHtml}</tbody></table>`
         : '';
+
     const htmlDoc = `<!doctype html>
 <html lang="${locale}">
 <head>
@@ -200,9 +251,9 @@ export function ProductSpecSheetDialog({
   .eyebrow { font-size: 12px; color: #475569; margin: 0 0 4px; }
   .price { font-size: 18px; font-weight: 700; margin: 12px 0; font-variant-numeric: tabular-nums; }
   .meta { font-size: 13px; color: #334155; margin: 6px 0; }
-  table { width: 100%; border-collapse: collapse; margin-top: 20px; font-size: 13px; }
+  table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 13px; }
   th, td { border: 1px solid #cbd5e1; padding: 9px 12px; text-align: left; vertical-align: top; }
-  th { background: #f8fafc; width: 34%; font-weight: 600; color: #334155; }
+  th { background: #f8fafc; font-weight: 600; color: #334155; }
   footer { margin-top: 28px; padding-top: 12px; border-top: 1px solid #e2e8f0; font-size: 12px; color: #64748b; }
 </style>
 </head>
@@ -211,16 +262,16 @@ export function ProductSpecSheetDialog({
     <strong>${escapeHtml(brandName || 'TM-Site')}</strong>
     <span>${isEn ? 'Technical Specification Sheet' : 'Phiếu thông số kỹ thuật'}</span>
   </header>
-  <p class="eyebrow">${escapeHtml(product.category.name)} · SKU: ${escapeHtml(activeSku)}${activeVariantLabel ? ` · ${escapeHtml(activeVariantLabel)}` : ''}</p>
+  <p class="eyebrow">${escapeHtml(product.category.name)} · SKU: ${escapeHtml(activeSku)}${activeBarcode ? ` · Barcode: ${escapeHtml(activeBarcode)}` : ''}${activeVariantLabel ? ` · ${escapeHtml(activeVariantLabel)}` : ''}</p>
   <h1>${escapeHtml(product.name)}</h1>
   ${product.shortDescription ? `<p class="meta">${escapeHtml(product.shortDescription)}</p>` : ''}
-  <p class="price">${escapeHtml(priceText)} — <span style="font-weight:500;font-size:13px">${escapeHtml(availabilityText)}</span></p>
-  ${variantsHtml}
+  <p class="price">${escapeHtml(priceText)} — <span style="font-weight:500;font-size:13px">${escapeHtml(availabilityText)}${typeof activeStock === 'number' ? ` · ${activeStock} ${escapeHtml(product.uom || (isEn ? 'units' : 'sp'))}` : ''}</span></p>
   ${
     product.attributes.length > 0
-      ? `<table><tbody>${rowsHtml}</tbody></table>`
+      ? `<h3 style="font-size:13px;margin:20px 0 8px;color:#334155">${isEn ? 'Technical specifications' : 'Thông số kỹ thuật'}</h3><table><tbody>${rowsHtml}</tbody></table>`
       : `<p class="meta">${isEn ? 'Contact us for full technical drawings and engineering documentation.' : 'Liên hệ bộ phận kỹ thuật để nhận bản vẽ chi tiết và hồ sơ thông số.'}</p>`
   }
+  ${variantsHtml}
   <footer>${isEn ? 'Source' : 'Đường dẫn sản phẩm'}: ${escapeHtml(pageUrl)}</footer>
 </body>
 </html>`;
@@ -319,15 +370,16 @@ export function ProductSpecSheetDialog({
             </p>
             <p className="font-mono text-xs text-text-muted tm-tabular">
               SKU: {activeSku}
+              {activeBarcode ? ` · ${activeBarcode}` : ''}
             </p>
           </div>
 
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-12 items-start">
-            {product.thumbnail.url && (
+            {previewImageUrl && (
               <div className="relative aspect-[4/3] w-full overflow-hidden rounded-lg border border-border bg-subtle sm:col-span-4">
                 <Image
-                  src={product.thumbnail.url}
-                  alt={product.thumbnail.alt || product.name}
+                  src={previewImageUrl}
+                  alt={activeVariantLabel || product.thumbnail.alt || product.name}
                   fill
                   sizes="220px"
                   referrerPolicy="no-referrer"
@@ -338,7 +390,7 @@ export function ProductSpecSheetDialog({
 
             <div
               className={
-                product.thumbnail.url
+                previewImageUrl
                   ? 'sm:col-span-8 space-y-2'
                   : 'sm:col-span-12 space-y-2'
               }
@@ -360,21 +412,71 @@ export function ProductSpecSheetDialog({
                 <span className="font-mono text-base font-semibold text-foreground tm-tabular">
                   {priceText}
                 </span>
-                <span className="text-xs text-text-muted">
+                <span className="text-xs text-text-muted tm-tabular">
                   · {availabilityText}
+                  {typeof activeStock === 'number'
+                    ? ` (${activeStock} ${product.uom || (isEn ? 'units' : 'sp')})`
+                    : ''}
                 </span>
               </div>
+              {activeAttributes && activeAttributes.length > 0 && (
+                <p className="text-xs text-text-secondary">
+                  {activeAttributes.map((a) => `${a.k}: ${a.v}`).join(' · ')}
+                </p>
+              )}
             </div>
           </div>
 
-          {product.variants.length > 0 && (
-            <div className="border-t border-border pt-4 space-y-1.5">
+          {product.variants.length > 1 && (
+            <div className="border-t border-border pt-4 space-y-2.5">
               <p className="text-xs font-semibold text-text-muted">
-                {isEn ? 'Available configurations' : 'Các phiên bản cấu hình'}
+                {isEn
+                  ? `Available configurations (${product.variants.length})`
+                  : `Các phiên bản cấu hình (${product.variants.length})`}
               </p>
-              <p className="text-xs text-foreground leading-relaxed">
-                {product.variants.map((v) => v.label).join(' · ')}
-              </p>
+              <div className="overflow-hidden rounded-lg border border-border">
+                <table className="w-full border-collapse text-left text-xs">
+                  <thead>
+                    <tr className="bg-subtle/40 text-text-secondary">
+                      <th className="px-3 py-2 font-medium">
+                        {isEn ? 'Variant' : 'Phiên bản'}
+                      </th>
+                      <th className="px-3 py-2 font-medium">SKU / Barcode</th>
+                      <th className="px-3 py-2 font-medium text-right">
+                        {isEn ? 'Price' : 'Đơn giá'}
+                      </th>
+                      <th className="px-3 py-2 font-medium text-right">
+                        {isEn ? 'Availability' : 'Kho'}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {product.variants.map((v) => (
+                      <tr key={v.id}>
+                        <td className="px-3 py-2 font-medium text-foreground">
+                          {v.label}
+                        </td>
+                        <td className="px-3 py-2 font-mono text-text-secondary tm-tabular">
+                          {v.sku || activeSku}
+                          {v.barcode ? ` · ${v.barcode}` : ''}
+                        </td>
+                        <td className="px-3 py-2 text-right font-mono text-foreground tm-tabular">
+                          {formatSpecPrice(v.price ?? product.price, isEn)}
+                        </td>
+                        <td className="px-3 py-2 text-right text-text-secondary tm-tabular">
+                          {formatAvailabilityLabel(
+                            v.availability ?? product.availability,
+                            isEn
+                          )}
+                          {typeof v.stock === 'number'
+                            ? ` (${v.stock})`
+                            : ''}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
 

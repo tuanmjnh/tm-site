@@ -1,11 +1,31 @@
 'use client';
 
 import * as React from 'react';
+import { onAuthStateChanged, type User } from 'firebase/auth';
+import {
+  doc,
+  getDoc,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+} from 'firebase/firestore';
 import { toast } from 'sonner';
 import {
+  auth,
+  db,
+  handleFirestoreError,
   isGoogleOAuthConfigured,
+  OperationType,
+  testFirestoreConnection,
   type StorefrontAuthUser,
 } from '@/lib/firebase/client';
+import {
+  handleGoogleRedirectResult,
+  isRedirectingAuth,
+  loginWithGoogle,
+  logoutFirebase,
+} from '@/lib/firebase/auth-service';
+import { getPlatformInfo, type PlatformInfo } from '@/lib/utils/platform';
 import {
   useAppearance,
   type AccentPreset,
@@ -35,7 +55,9 @@ interface AuthContextValue {
   profile: CustomerProfile | null;
   authReady: boolean;
   signingIn: boolean;
+  isRedirecting: boolean;
   oauthConfigured: boolean;
+  platform: PlatformInfo;
   signInWithGoogle: () => Promise<boolean>;
   signOut: () => Promise<void>;
   updateShippingProfile: (data: {
@@ -57,8 +79,109 @@ const AuthContext = React.createContext<AuthContextValue | null>(null);
 
 const PROFILE_STORAGE_KEY = 'tm-site-customer-profile-v1';
 
+const SERVER_PLATFORM: PlatformInfo = {
+  isIOS: false,
+  isAndroid: false,
+  isMobile: false,
+  isStandalone: false,
+  shouldUseRedirectAuth: false,
+};
+
+let cachedPlatformSnapshot: PlatformInfo | null = null;
+function getCachedPlatformSnapshot(): PlatformInfo {
+  if (typeof window === 'undefined') return SERVER_PLATFORM;
+  if (!cachedPlatformSnapshot) {
+    cachedPlatformSnapshot = getPlatformInfo();
+  }
+  return cachedPlatformSnapshot;
+}
+
+function subscribePlatform(callback: () => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const mq = window.matchMedia('(display-mode: standalone)');
+  const onChange = () => {
+    cachedPlatformSnapshot = getPlatformInfo();
+    callback();
+  };
+  mq.addEventListener('change', onChange);
+  return () => mq.removeEventListener('change', onChange);
+}
+
 function sanitizeStr(val: string | null | undefined, max: number): string {
   return (val ?? '').trim().slice(0, max);
+}
+
+function toStorefrontAuthUser(fbUser: User | null): StorefrontAuthUser | null {
+  if (!fbUser) return null;
+  return {
+    uid: fbUser.uid,
+    displayName: fbUser.displayName,
+    email: fbUser.email,
+    photoURL: fbUser.photoURL,
+    emailVerified: fbUser.emailVerified,
+  };
+}
+
+function buildDefaultProfile(
+  fbUser: StorefrontAuthUser,
+  appearance: {
+    accent: AccentPreset;
+    surface: SurfacePreset;
+    radius: RadiusPreset;
+    density: DensityPreset;
+  },
+  locale: 'vi' | 'en'
+): CustomerProfile {
+  return {
+    uid: sanitizeStr(fbUser.uid, 128),
+    displayName: sanitizeStr(
+      fbUser.displayName || fbUser.email?.split('@')[0] || 'Customer',
+      120
+    ),
+    email: sanitizeStr(fbUser.email, 160),
+    photoUrl: sanitizeStr(fbUser.photoURL, 500),
+    phone: '',
+    address: '',
+    city: '',
+    accent: appearance.accent,
+    surface: appearance.surface,
+    radius: appearance.radius,
+    density: appearance.density,
+    locale,
+  };
+}
+
+function formatAuthErrorMessage(error: unknown, locale: 'vi' | 'en'): string {
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code ?? '')
+      : '';
+
+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+    return locale === 'en'
+      ? 'Google sign-in was cancelled.'
+      : 'Bạn đã đóng cửa sổ đăng nhập Google.';
+  }
+  if (code === 'auth/unauthorized-domain') {
+    const host =
+      typeof window !== 'undefined' ? window.location.host : 'current domain';
+    return locale === 'en'
+      ? `Domain "${host}" is not yet added to Firebase Authorized domains or Google OAuth Redirect URIs.`
+      : `Tên miền "${host}" chưa được thêm vào Authorized domains trên Firebase Console / Google Cloud OAuth.`;
+  }
+  if (code === 'auth/popup-blocked') {
+    return locale === 'en'
+      ? 'Popup was blocked by the browser. Switching to full-page Google redirect...'
+      : 'Trình duyệt đã chặn popup, hệ thống đang chuyển sang đăng nhập toàn trang...';
+  }
+  if (code === 'auth/network-request-failed') {
+    return locale === 'en'
+      ? 'Network error while connecting to Google.'
+      : 'Lỗi kết nối mạng khi xác thực Google.';
+  }
+  return locale === 'en'
+    ? 'Could not complete Google Sign-In. Please try again.'
+    : 'Chưa thể hoàn tất đăng nhập Google. Vui lòng thử lại.';
 }
 
 export function FirebaseAuthProvider({
@@ -68,38 +191,190 @@ export function FirebaseAuthProvider({
 }) {
   const [user, setUser] = React.useState<StorefrontAuthUser | null>(null);
   const [profile, setProfile] = React.useState<CustomerProfile | null>(null);
-  const [authReady] = React.useState(true);
+  const [authReady, setAuthReady] = React.useState(false);
   const [signingIn, setSigningIn] = React.useState(false);
+  const [redirectResolved, setRedirectResolved] = React.useState(false);
   const { settings } = useAppearance();
   const { locale } = useLocale();
 
+  const platform = React.useSyncExternalStore(
+    subscribePlatform,
+    getCachedPlatformSnapshot,
+    () => SERVER_PLATFORM
+  );
+
+  const initialRedirectFlag = React.useSyncExternalStore(
+    () => () => {},
+    isRedirectingAuth,
+    () => false
+  );
+  const isRedirecting = initialRedirectFlag && !redirectResolved;
+
   const settingsRef = React.useRef(settings);
   const localeRef = React.useRef(locale);
+  const redirectCheckedRef = React.useRef(false);
+
   React.useEffect(() => {
     settingsRef.current = settings;
     localeRef.current = locale;
   }, [settings, locale]);
 
+  React.useEffect(() => {
+    void testFirestoreConnection();
+  }, []);
+
+  React.useEffect(() => {
+    if (redirectCheckedRef.current) return;
+    redirectCheckedRef.current = true;
+
+    const wasRedirecting = isRedirectingAuth();
+    void handleGoogleRedirectResult()
+      .then((redirectUser) => {
+        setRedirectResolved(true);
+        if (redirectUser && wasRedirecting) {
+          toast.success(
+            localeRef.current === 'en'
+              ? `Signed in as ${redirectUser.displayName || redirectUser.email}`
+              : `Đăng nhập thành công: ${redirectUser.displayName || redirectUser.email}`
+          );
+        }
+      })
+      .catch((error) => {
+        setRedirectResolved(true);
+        toast.error(formatAuthErrorMessage(error, localeRef.current));
+      });
+  }, []);
+
+  React.useEffect(() => {
+    let active = true;
+    const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
+      if (!active) return;
+      const mapped = toStorefrontAuthUser(fbUser);
+      setUser(mapped);
+
+      if (!mapped) {
+        setProfile(null);
+        setAuthReady(true);
+        return;
+      }
+
+      const fallbackProfile = buildDefaultProfile(
+        mapped,
+        settingsRef.current,
+        localeRef.current
+      );
+
+      // Gate Firestore PII writes on verified email to match firestore.rules
+      if (!mapped.emailVerified || !mapped.email) {
+        setProfile(fallbackProfile);
+        setAuthReady(true);
+        return;
+      }
+
+      const userPath = `users/${mapped.uid}`;
+      try {
+        const userRef = doc(db, 'users', mapped.uid);
+        let snap;
+        try {
+          snap = await getDoc(userRef);
+        } catch (err) {
+          handleFirestoreError(err, OperationType.GET, userPath);
+        }
+
+        if (!active) return;
+
+        if (snap.exists()) {
+          const data = snap.data() as Partial<CustomerProfile>;
+          const loaded: CustomerProfile = {
+            ...fallbackProfile,
+            displayName: sanitizeStr(data.displayName, 120) || fallbackProfile.displayName,
+            email: sanitizeStr(data.email, 160) || fallbackProfile.email,
+            photoUrl: sanitizeStr(data.photoUrl, 500) || fallbackProfile.photoUrl,
+            phone: sanitizeStr(data.phone, 30),
+            address: sanitizeStr(data.address, 240),
+            city: sanitizeStr(data.city, 80),
+            accent: data.accent ?? fallbackProfile.accent,
+            surface: data.surface ?? fallbackProfile.surface,
+            radius: data.radius ?? fallbackProfile.radius,
+            density: data.density ?? fallbackProfile.density,
+            locale: data.locale ?? fallbackProfile.locale,
+          };
+          setProfile(loaded);
+          try {
+            localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(loaded));
+          } catch {
+            // ignore storage errors
+          }
+        } else {
+          try {
+            await setDoc(userRef, {
+              ...fallbackProfile,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+          } catch (err) {
+            handleFirestoreError(err, OperationType.CREATE, userPath);
+          }
+          if (!active) return;
+          setProfile(fallbackProfile);
+          try {
+            localStorage.setItem(
+              PROFILE_STORAGE_KEY,
+              JSON.stringify(fallbackProfile)
+            );
+          } catch {
+            // ignore storage errors
+          }
+        }
+      } catch {
+        // Keep local fallback profile operational if offline or permission blocked
+        if (active) {
+          setProfile(fallbackProfile);
+        }
+      } finally {
+        if (active) {
+          setAuthReady(true);
+        }
+      }
+    });
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, []);
+
   const signInWithGoogle = React.useCallback(async () => {
     if (!isGoogleOAuthConfigured) {
       toast.info(
         localeRef.current === 'en'
-          ? 'Google Sign-In connects to TM-Admin OAuth Exchange (Phase 4). You can still shop, save cart locally, and track orders via Guest Order Lookup.'
-          : 'Đăng nhập Google sẽ đồng bộ trực tiếp với TM-Admin OAuth Exchange (Phase 4). Hiện tại bạn vẫn có thể mua sắm, lưu giỏ hàng và tra cứu đơn hàng không cần đăng nhập.'
+          ? 'Firebase Google Sign-In is not configured yet.'
+          : 'Chức năng đăng nhập Google chưa được cấu hình.'
       );
       return false;
     }
 
     setSigningIn(true);
     try {
-      window.location.href = '/api/auth/signin/google';
+      const signedUser = await loginWithGoogle();
+      if (signedUser) {
+        toast.success(
+          localeRef.current === 'en'
+            ? `Welcome, ${signedUser.displayName || signedUser.email}`
+            : `Xin chào, ${signedUser.displayName || signedUser.email}`
+        );
+      }
       return true;
+    } catch (error) {
+      toast.error(formatAuthErrorMessage(error, localeRef.current));
+      return false;
     } finally {
       setSigningIn(false);
     }
   }, []);
 
   const signOut = React.useCallback(async () => {
+    await logoutFirebase().catch(() => undefined);
     setUser(null);
     setProfile(null);
     try {
@@ -129,6 +404,7 @@ export function FirebaseAuthProvider({
         address: sanitizeStr(data.address, 240),
         city: sanitizeStr(data.city, 80),
       };
+
       setProfile((prev) => {
         const next = prev ? { ...prev, ...clean } : prev;
         if (next) {
@@ -140,6 +416,18 @@ export function FirebaseAuthProvider({
         }
         return next;
       });
+
+      if (user.emailVerified) {
+        const path = `users/${user.uid}`;
+        try {
+          await updateDoc(doc(db, 'users', user.uid), {
+            ...clean,
+            updatedAt: serverTimestamp(),
+          });
+        } catch (err) {
+          handleFirestoreError(err, OperationType.UPDATE, path);
+        }
+      }
     },
     [user]
   );
@@ -154,6 +442,17 @@ export function FirebaseAuthProvider({
     }) => {
       if (!user) return;
       setProfile((prev) => (prev ? { ...prev, ...prefs } : prev));
+      if (user.emailVerified) {
+        const path = `users/${user.uid}`;
+        try {
+          await updateDoc(doc(db, 'users', user.uid), {
+            ...prefs,
+            updatedAt: serverTimestamp(),
+          });
+        } catch (err) {
+          handleFirestoreError(err, OperationType.UPDATE, path);
+        }
+      }
     },
     [user]
   );
@@ -164,7 +463,9 @@ export function FirebaseAuthProvider({
       profile,
       authReady,
       signingIn,
+      isRedirecting,
       oauthConfigured: isGoogleOAuthConfigured,
+      platform,
       signInWithGoogle,
       signOut,
       updateShippingProfile,
@@ -175,6 +476,8 @@ export function FirebaseAuthProvider({
       profile,
       authReady,
       signingIn,
+      isRedirecting,
+      platform,
       signInWithGoogle,
       signOut,
       updateShippingProfile,

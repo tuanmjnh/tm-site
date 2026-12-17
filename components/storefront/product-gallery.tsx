@@ -2,7 +2,14 @@
 
 import * as React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Box, ChevronLeft, ChevronRight, Expand, Images } from 'lucide-react';
+import {
+  Box,
+  ChevronLeft,
+  ChevronRight,
+  Expand,
+  Images,
+  LayoutGrid,
+} from 'lucide-react';
 import type { PublicMediaDTO, PublicProductModel3DDTO } from '@/lib/api/schemas';
 import { ResponsiveImage } from '@/components/site/responsive-image';
 import {
@@ -15,21 +22,27 @@ import { useLocale } from '@/components/i18n/locale-provider';
 import { ARCHITECTURAL_EASE } from '@/components/motion/motion-primitives';
 import { cn } from '@/lib/utils';
 
+type GalleryViewMode = 'photos' | 'sheet' | '3d';
+
 export function ProductGallery({
   images,
   sku,
   model3d,
   productName,
+  focusedMediaUrl,
+  activeVariantLabel,
 }: {
   images: PublicMediaDTO[];
   sku?: string;
   model3d?: PublicProductModel3DDTO;
   productName?: string;
+  focusedMediaUrl?: string;
+  activeVariantLabel?: string;
 }) {
   const { locale } = useLocale();
   const isEn = locale === 'en';
   const [lightboxOpen, setLightboxOpen] = React.useState(false);
-  const [viewMode, setViewMode] = React.useState<'photos' | '3d'>('photos');
+  const [viewMode, setViewMode] = React.useState<GalleryViewMode>('photos');
 
   const safeImages = React.useMemo<PublicMediaDTO[]>(
     () =>
@@ -42,32 +55,48 @@ export function ProductGallery({
   const gallerySignature = safeImages
     .map((img) => img.url ?? img.alt)
     .join('|');
+
+  const focusedMatchIndex = React.useMemo(() => {
+    if (!focusedMediaUrl) return 0;
+    const idx = safeImages.findIndex((img) => img.url === focusedMediaUrl);
+    return idx >= 0 ? idx : 0;
+  }, [focusedMediaUrl, safeImages]);
+
   const [selection, setSelection] = React.useState<{
     sig: string;
+    focusedUrl: string | undefined;
     index: number;
-  }>(() => ({ sig: gallerySignature, index: 0 }));
+  } | null>(null);
 
   const activeIndex =
+    selection &&
     selection.sig === gallerySignature &&
+    selection.focusedUrl === focusedMediaUrl &&
     selection.index >= 0 &&
     selection.index < safeImages.length
       ? selection.index
-      : 0;
+      : focusedMatchIndex;
 
   const setActiveIndex = React.useCallback(
     (next: number | ((prev: number) => number)) => {
       setSelection((prev) => {
         const currentIdx =
+          prev &&
           prev.sig === gallerySignature &&
+          prev.focusedUrl === focusedMediaUrl &&
           prev.index >= 0 &&
           prev.index < safeImages.length
             ? prev.index
-            : 0;
+            : focusedMatchIndex;
         const resolved = typeof next === 'function' ? next(currentIdx) : next;
-        return { sig: gallerySignature, index: resolved };
+        return {
+          sig: gallerySignature,
+          focusedUrl: focusedMediaUrl,
+          index: resolved,
+        };
       });
     },
-    [gallerySignature, safeImages.length]
+    [gallerySignature, focusedMediaUrl, focusedMatchIndex, safeImages.length]
   );
 
   const lightboxSlides = React.useMemo<LightboxSlide[]>(
@@ -84,6 +113,7 @@ export function ProductGallery({
   const current = safeImages[activeIndex] ?? safeImages[0];
   const hasRealImage = Boolean(current?.url);
   const hasModel3d = Boolean(model3d?.url);
+  const hasMultipleViews = safeImages.length > 1 || hasModel3d;
   const resolvedName = productName || current?.alt || 'Product';
 
   function handlePrev() {
@@ -94,46 +124,104 @@ export function ProductGallery({
     setActiveIndex((prev) => (prev === safeImages.length - 1 ? 0 : prev + 1));
   }
 
+  const stageCaption = [
+    sku,
+    activeVariantLabel,
+    safeImages.length > 1 ? `${activeIndex + 1}/${safeImages.length}` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
   return (
     <div className="space-y-3">
       <div className="group relative tm-bento-surface overflow-hidden p-3 sm:p-4">
-        {/* Photos / 3D Mode Switcher (only shown when product has a validated 3D model) */}
-        {hasModel3d && (
-          <div
-            role="tablist"
-            aria-label={isEn ? 'Product display mode' : 'Chế độ xem sản phẩm'}
-            className="mb-3 inline-flex items-center gap-1 rounded-lg border border-border bg-elevated p-1"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={viewMode === 'photos'}
-              onClick={() => setViewMode('photos')}
-              className={cn(
-                'inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors cursor-pointer',
-                viewMode === 'photos'
-                  ? 'bg-surface text-foreground shadow-xs border border-border'
-                  : 'text-text-secondary hover:text-foreground'
-              )}
-            >
-              <Images className="size-3.5" aria-hidden="true" />
-              <span>{isEn ? 'Photos' : 'Hình ảnh'}</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={viewMode === '3d'}
-              onClick={() => setViewMode('3d')}
-              className={cn(
-                'inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors cursor-pointer',
-                viewMode === '3d'
-                  ? 'bg-surface text-primary shadow-xs border border-primary/35'
-                  : 'text-text-secondary hover:text-foreground'
-              )}
-            >
-              <Box className="size-3.5" aria-hidden="true" />
-              <span>{isEn ? 'View 3D' : 'Xem 3D'}</span>
-            </button>
+        {/* Display mode switcher: Photos / All views grid / 3D / Fullscreen */}
+        {(hasMultipleViews || hasRealImage) && (
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            {hasMultipleViews ? (
+              <div
+                role="tablist"
+                aria-label={isEn ? 'Product display mode' : 'Chế độ xem sản phẩm'}
+                className="inline-flex items-center gap-1 rounded-lg border border-border bg-elevated p-1"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={viewMode === 'photos'}
+                  onClick={() => setViewMode('photos')}
+                  className={cn(
+                    'inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap',
+                    viewMode === 'photos'
+                      ? 'bg-surface text-foreground shadow-xs border border-border'
+                      : 'text-text-secondary hover:text-foreground'
+                  )}
+                >
+                  <Images className="size-3.5" aria-hidden="true" />
+                  <span>{isEn ? 'Photos' : 'Hình ảnh'}</span>
+                  <span className="font-mono text-[11px] text-text-muted tm-tabular">
+                    ({safeImages.length})
+                  </span>
+                </button>
+
+                {safeImages.length > 1 && (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={viewMode === 'sheet'}
+                    onClick={() => setViewMode('sheet')}
+                    className={cn(
+                      'inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap',
+                      viewMode === 'sheet'
+                        ? 'bg-surface text-foreground shadow-xs border border-border'
+                        : 'text-text-secondary hover:text-foreground'
+                    )}
+                  >
+                    <LayoutGrid className="size-3.5" aria-hidden="true" />
+                    <span>{isEn ? 'All views' : 'Tất cả góc'}</span>
+                  </button>
+                )}
+
+                {hasModel3d && (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={viewMode === '3d'}
+                    onClick={() => setViewMode('3d')}
+                    className={cn(
+                      'inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap',
+                      viewMode === '3d'
+                        ? 'bg-surface text-primary shadow-xs border border-primary/35'
+                        : 'text-text-secondary hover:text-foreground'
+                    )}
+                  >
+                    <Box className="size-3.5" aria-hidden="true" />
+                    <span>{isEn ? 'View 3D' : 'Xem 3D'}</span>
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div />
+            )}
+
+            {hasRealImage && viewMode !== '3d' && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setLightboxOpen(true)}
+                aria-label={
+                  isEn
+                    ? 'Open fullscreen slideshow'
+                    : 'Xem toàn màn hình dạng slideshow'
+                }
+                className="h-8 gap-1.5 rounded-lg px-2.5 text-xs"
+              >
+                <Expand className="size-3.5" aria-hidden="true" />
+                <span className="hidden sm:inline">
+                  {isEn ? 'Slideshow' : 'Toàn màn hình'}
+                </span>
+              </Button>
+            )}
           </div>
         )}
 
@@ -145,6 +233,37 @@ export function ProductGallery({
             posterMedia={safeImages[0]}
             autoActivate
           />
+        ) : viewMode === 'sheet' ? (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {safeImages.map((img, idx) => {
+              const selected = idx === activeIndex;
+              return (
+                <button
+                  key={`${img.url ?? 'sheet'}-${idx}`}
+                  type="button"
+                  onClick={() => {
+                    setActiveIndex(idx);
+                    setLightboxOpen(true);
+                  }}
+                  className={cn(
+                    'group/tile relative overflow-hidden rounded-lg border p-1.5 text-left transition-colors cursor-pointer bg-elevated',
+                    selected
+                      ? 'border-primary ring-1 ring-primary/30'
+                      : 'border-border hover:border-primary/45'
+                  )}
+                >
+                  <ResponsiveImage
+                    media={img}
+                    preset="card"
+                    aspectClass="aspect-[4/3]"
+                    sizes="(max-width: 768px) 100vw, 28vw"
+                    className="group-hover/tile:[&_img]:scale-[1.03]"
+                    caption={`${String(idx + 1).padStart(2, '0')}. ${img.alt}`}
+                  />
+                </button>
+              );
+            })}
+          </div>
         ) : (
           <div className="relative">
             <AnimatePresence mode="wait">
@@ -176,36 +295,11 @@ export function ProductGallery({
                     aspectClass="aspect-[4/3]"
                     priority
                     sizes="(max-width: 1024px) 100vw, 55vw"
-                    caption={
-                      sku
-                        ? `${sku} · ${activeIndex + 1}/${safeImages.length}`
-                        : undefined
-                    }
+                    caption={stageCaption || undefined}
                   />
                 </button>
               </motion.div>
             </AnimatePresence>
-
-            {/* Fullscreen slideshow trigger button */}
-            {hasRealImage && (
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => setLightboxOpen(true)}
-                aria-label={
-                  isEn
-                    ? 'View fullscreen slideshow'
-                    : 'Xem toàn màn hình dạng slideshow'
-                }
-                className="absolute right-3 top-3 z-10 h-8 gap-1.5 rounded-lg px-2.5 text-xs tm-glass"
-              >
-                <Expand className="size-3.5" aria-hidden="true" />
-                <span className="hidden sm:inline">
-                  {isEn ? 'Slideshow' : 'Toàn màn hình'}
-                </span>
-              </Button>
-            )}
 
             {safeImages.length > 1 && (
               <div className="pointer-events-none absolute inset-x-3 top-1/2 flex -translate-y-1/2 items-center justify-between">

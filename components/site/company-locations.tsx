@@ -51,8 +51,17 @@ export function CompanyLocationCard({
   const externalMapUrl = React.useMemo(
     () =>
       location.externalMapUrl ||
-      buildExternalGoogleMapsUrl(location.address, safeEmbedUrl),
-    [location.externalMapUrl, location.address, safeEmbedUrl]
+      buildExternalGoogleMapsUrl(location.address, safeEmbedUrl, {
+        coordinates: location.coordinates,
+        placeName: location.placeName,
+      }),
+    [
+      location.externalMapUrl,
+      location.address,
+      location.coordinates,
+      location.placeName,
+      safeEmbedUrl,
+    ]
   );
 
   React.useEffect(() => {
@@ -115,6 +124,13 @@ export function CompanyLocationCard({
                 />
                 <span>{location.address}</span>
               </p>
+              {location.placeName &&
+                location.placeName.toLowerCase() !==
+                  location.label.toLowerCase() && (
+                  <p className="mt-1 text-xs text-text-muted">
+                    Google Maps: {location.placeName}
+                  </p>
+                )}
             </div>
           </div>
 

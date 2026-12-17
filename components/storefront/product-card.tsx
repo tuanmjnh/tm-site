@@ -2,8 +2,17 @@
 
 import Link from 'next/link';
 import { motion } from 'motion/react';
-import { ArrowLeftRight, Box, Eye, Heart, ShoppingBag } from 'lucide-react';
+import {
+  ArrowLeftRight,
+  ArrowUpRight,
+  Box,
+  Eye,
+  Heart,
+  Layers,
+  ShoppingBag,
+} from 'lucide-react';
 import type { PublicProductCardDTO } from '@/lib/api/schemas';
+import type { CatalogViewMode } from '@/components/storefront/catalog-view-context';
 import { ResponsiveImage } from '@/components/site/responsive-image';
 import { PriceDisplay } from '@/components/site/price-display';
 import { AvailabilityBadge } from '@/components/site/availability-badge';
@@ -11,16 +20,19 @@ import { useCart } from '@/components/commerce/cart-provider';
 import { useCompare } from '@/components/storefront/compare-provider';
 import { useQuickView } from '@/components/storefront/quick-view-provider';
 import { useLocale } from '@/components/i18n/locale-provider';
+import { formatCurrency } from '@/lib/i18n/formatters';
 import { SPRING_SNAPPY } from '@/components/motion/motion-primitives';
 import { cn } from '@/lib/utils';
 
 export function ProductCard({
   product,
   compact = false,
+  layout = 'grid',
   className,
 }: {
   product: PublicProductCardDTO;
   compact?: boolean;
+  layout?: CatalogViewMode;
   className?: string;
 }) {
   const { addItem, toggleWishlist, isWishlisted } = useCart();
@@ -29,12 +41,20 @@ export function ProductCard({
   const { dict, locale } = useLocale();
   const isEn = locale === 'en';
 
+  const isCompact = compact || layout === 'compact';
+  const isList = layout === 'list';
   const saved = isWishlisted(product.id);
   const compared = isCompared(product.id);
   const canQuickAdd =
     typeof product.price?.amount === 'number' &&
     product.price.amount > 0 &&
     product.availability !== 'out_of_stock';
+
+  const variantCount = product.variantCount ?? 0;
+  const priceRangeText =
+    product.priceRange && product.priceRange.max > product.priceRange.min
+      ? `${formatCurrency(product.priceRange.min, product.priceRange.currency, locale)} – ${formatCurrency(product.priceRange.max, product.priceRange.currency, locale)}`
+      : null;
 
   function handleQuickAdd(e: React.MouseEvent) {
     e.preventDefault();
@@ -46,7 +66,8 @@ export function ProductCard({
         slug: product.slug,
         sku: product.sku ?? product.slug,
         name: product.name,
-        variantLabel: product.category.name,
+        variantLabel:
+          product.variantPreviewLabels?.[0] || product.category.name,
         unitPrice: product.price.amount,
         thumbnailUrl: product.thumbnail.url ?? '',
         categoryName: product.category.name,
@@ -91,6 +112,207 @@ export function ProductCard({
     openQuickView(product);
   }
 
+  if (isList) {
+    return (
+      <article
+        className={cn(
+          'group tm-bento-surface overflow-hidden transition-colors duration-200 hover:border-primary/45',
+          className
+        )}
+      >
+        <div className="flex flex-col sm:flex-row sm:items-stretch">
+          <Link
+            href={product.canonicalPath}
+            className="block p-3 sm:p-4 sm:w-56 md:w-64 shrink-0 focus-visible:outline-none"
+          >
+            <ResponsiveImage
+              media={product.thumbnail}
+              preset="card"
+              aspectClass="aspect-[4/3]"
+              caption={product.sku}
+              className="group-hover:[&_img]:scale-[1.03]"
+            />
+          </Link>
+
+          <div className="flex flex-1 flex-col justify-between gap-4 p-4 sm:py-4 sm:pl-1 sm:pr-5">
+            <div className="space-y-2">
+              <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-text-muted">
+                <span>{product.category.name}</span>
+                {product.sku && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono text-text-secondary">
+                      {product.sku}
+                    </span>
+                  </>
+                )}
+                {product.highlightLabel && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono text-text-secondary">
+                      {product.highlightLabel}
+                    </span>
+                  </>
+                )}
+                {variantCount > 0 && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="inline-flex items-center gap-1 text-text-secondary tm-tabular">
+                      <Layers className="size-3 text-primary" aria-hidden="true" />
+                      <span>
+                        {variantCount}{' '}
+                        {isEn
+                          ? variantCount === 1
+                            ? 'variant'
+                            : 'variants'
+                          : 'phiên bản'}
+                      </span>
+                    </span>
+                  </>
+                )}
+                {product.hasModel3d && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="inline-flex items-center gap-0.5 font-mono font-medium text-primary">
+                      <Box className="size-3" aria-hidden="true" />
+                      <span>3D</span>
+                    </span>
+                  </>
+                )}
+              </p>
+
+              <Link
+                href={product.canonicalPath}
+                className="block focus-visible:outline-none"
+              >
+                <h3 className="text-base font-semibold leading-snug text-foreground transition-colors group-hover:text-primary sm:text-lg">
+                  {product.name}
+                </h3>
+              </Link>
+
+              {product.matchedHint && (
+                <p className="text-xs font-medium text-primary">
+                  {product.matchedHint}
+                </p>
+              )}
+
+              {product.shortDescription && (
+                <p className="text-sm leading-relaxed text-text-secondary line-clamp-2">
+                  {product.shortDescription}
+                </p>
+              )}
+
+              {product.variantPreviewLabels &&
+                product.variantPreviewLabels.length > 0 && (
+                  <p className="text-xs text-text-muted">
+                    <span className="font-medium text-text-secondary">
+                      {isEn ? 'Options:' : 'Phiên bản:'}
+                    </span>{' '}
+                    {product.variantPreviewLabels.join(' · ')}
+                    {variantCount > product.variantPreviewLabels.length
+                      ? ` (+${variantCount - product.variantPreviewLabels.length})`
+                      : ''}
+                  </p>
+                )}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
+              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <PriceDisplay price={product.price} size="md" />
+                {priceRangeText && (
+                  <span className="font-mono text-[11px] text-text-muted tm-tabular">
+                    ({priceRangeText})
+                  </span>
+                )}
+                <AvailabilityBadge status={product.availability} />
+                {typeof product.stock === 'number' &&
+                  product.stock > 0 &&
+                  product.availability !== 'out_of_stock' && (
+                    <span className="font-mono text-[11px] text-text-muted tm-tabular">
+                      · {product.stock} {product.uom || (isEn ? 'pcs' : 'sp')}
+                    </span>
+                  )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleQuickView}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-elevated px-2.5 text-xs font-medium text-text-secondary transition-colors hover:border-primary/45 hover:text-foreground cursor-pointer whitespace-nowrap"
+                >
+                  <Eye className="size-3.5" aria-hidden="true" />
+                  <span>{isEn ? 'Quick view' : 'Xem nhanh'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleToggleCompare}
+                  aria-pressed={compared}
+                  className={cn(
+                    'inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap',
+                    compared
+                      ? 'border-primary bg-[var(--accent-selected)] text-primary'
+                      : 'border-border bg-elevated text-text-secondary hover:border-primary/45 hover:text-foreground'
+                  )}
+                >
+                  <ArrowLeftRight className="size-3.5" aria-hidden="true" />
+                  <span className="hidden md:inline">
+                    {compared
+                      ? isEn
+                        ? 'Comparing'
+                        : 'Đang so sánh'
+                      : isEn
+                        ? 'Compare'
+                        : 'So sánh'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleToggleWishlist}
+                  aria-label={
+                    saved ? dict.product.savedWishlist : dict.product.saveWishlist
+                  }
+                  aria-pressed={saved}
+                  className={cn(
+                    'inline-flex size-8 items-center justify-center rounded-lg border transition-colors cursor-pointer',
+                    saved
+                      ? 'border-primary/40 bg-primary text-primary-foreground'
+                      : 'border-border bg-elevated text-text-secondary hover:text-foreground'
+                  )}
+                >
+                  <Heart
+                    className={cn('size-3.5', saved && 'fill-current')}
+                    aria-hidden="true"
+                  />
+                </button>
+
+                {canQuickAdd ? (
+                  <button
+                    type="button"
+                    onClick={handleQuickAdd}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 cursor-pointer whitespace-nowrap"
+                  >
+                    <ShoppingBag className="size-3.5" aria-hidden="true" />
+                    <span>{dict.product.quickAdd}</span>
+                  </button>
+                ) : (
+                  <Link
+                    href={product.canonicalPath}
+                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-subtle px-3 text-xs font-medium text-foreground transition-colors hover:border-primary/45 whitespace-nowrap"
+                  >
+                    <span>{isEn ? 'Details' : 'Chi tiết'}</span>
+                    <ArrowUpRight className="size-3.5" aria-hidden="true" />
+                  </Link>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      </article>
+    );
+  }
+
   return (
     <article
       className={cn(
@@ -98,8 +320,13 @@ export function ProductCard({
         className
       )}
     >
-      {/* Floating wishlist & compare buttons */}
-      <div className="absolute right-6 top-6 z-10 flex flex-col gap-1.5">
+      {/* Floating wishlist, compare & quick view buttons */}
+      <div
+        className={cn(
+          'absolute z-10 flex flex-col gap-1.5',
+          isCompact ? 'right-4 top-4' : 'right-6 top-6'
+        )}
+      >
         <motion.button
           type="button"
           whileTap={{ scale: 0.85 }}
@@ -174,7 +401,7 @@ export function ProductCard({
         href={product.canonicalPath}
         className="flex h-full flex-col focus-visible:outline-none"
       >
-        <div className={cn(compact ? 'p-3 pb-0' : 'p-4 pb-0')}>
+        <div className={cn(isCompact ? 'p-3 pb-0' : 'p-4 pb-0')}>
           <ResponsiveImage
             media={product.thumbnail}
             preset="card"
@@ -187,7 +414,7 @@ export function ProductCard({
         <div
           className={cn(
             'flex flex-1 flex-col justify-between gap-4',
-            compact ? 'p-3 pt-3' : 'p-4 pt-4'
+            isCompact ? 'p-3 pt-3' : 'p-4 pt-4'
           )}
         >
           <div className="space-y-1.5">
@@ -202,12 +429,25 @@ export function ProductCard({
                   </span>
                 </>
               )}
+              {variantCount > 0 && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="inline-flex items-center gap-0.5 text-text-secondary tm-tabular">
+                    <Layers className="size-3 text-primary" aria-hidden="true" />
+                    <span>
+                      {variantCount} {isEn ? 'opts' : 'phiên bản'}
+                    </span>
+                  </span>
+                </>
+              )}
               {product.hasModel3d && (
                 <>
                   <span aria-hidden="true">·</span>
                   <span
                     className="inline-flex items-center gap-0.5 font-mono font-medium text-primary"
-                    title="Hỗ trợ xem mô hình 3D 360°"
+                    title={
+                      isEn ? '360° 3D model supported' : 'Hỗ trợ xem mô hình 3D 360°'
+                    }
                   >
                     <Box className="size-3" aria-hidden="true" />
                     <span>3D</span>
@@ -216,7 +456,12 @@ export function ProductCard({
               )}
             </p>
 
-            <h3 className="text-base font-semibold leading-snug text-foreground transition-colors group-hover:text-primary line-clamp-2">
+            <h3
+              className={cn(
+                'font-semibold leading-snug text-foreground transition-colors group-hover:text-primary line-clamp-2',
+                isCompact ? 'text-sm' : 'text-base'
+              )}
+            >
               {product.name}
             </h3>
 
@@ -226,16 +471,23 @@ export function ProductCard({
               </p>
             )}
 
-            {!compact && product.shortDescription && (
+            {!isCompact && product.shortDescription && (
               <p className="text-sm leading-relaxed text-text-secondary line-clamp-2">
                 {product.shortDescription}
               </p>
             )}
           </div>
 
-          <div className="space-y-3 border-t border-border pt-3">
+          <div className="space-y-2.5 border-t border-border pt-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <PriceDisplay price={product.price} size="sm" />
+              <div className="space-y-0.5">
+                <PriceDisplay price={product.price} size="sm" />
+                {!isCompact && priceRangeText && (
+                  <p className="font-mono text-[11px] text-text-muted tm-tabular">
+                    {isEn ? 'Range:' : 'Khoảng:'} {priceRangeText}
+                  </p>
+                )}
+              </div>
               <AvailabilityBadge status={product.availability} />
             </div>
 

@@ -15,8 +15,11 @@ import {
 } from '@tuanmjnh/tm-data-contracts';
 import {
   buildExternalGoogleMapsUrl,
+  extractGoogleMapsMetadata,
   validateEmbedUrl,
+  validateExternalGoogleMapsUrl,
 } from '../lib/maps/validate-embed-url.ts';
+import { serializeCompanyLocations } from '../server/serializers/company-locations.ts';
 import { validateModel3dUrl } from '../lib/media/validate-model3d-url.ts';
 
 test('tm-data-contracts@0.2.0 registers media_assets, companies, and products with private-field metadata', () => {
@@ -157,10 +160,96 @@ test('validateEmbedUrl allows only HTTPS allowlisted Google Maps embed URLs and 
     null
   );
 
-  // External fallback link builder
+  // External fallback link builder (text-only fallback when no embed/coords exist)
   const external = buildExternalGoogleMapsUrl('42 Nguyen Dinh Chieu, Q1');
-  assert.ok(
-    external.startsWith('https://www.google.com/maps/search/?api=1&query=')
+  assert.equal(
+    external,
+    'https://www.google.com/maps/search/?api=1&query=42%20Nguyen%20Dinh%20Chieu%2C%20Q1'
+  );
+});
+
+test('extractGoogleMapsMetadata & buildExternalGoogleMapsUrl prefer exact DB coordinates/PlaceID/mapUrl over street text', () => {
+  const realPbEmbed =
+    'https://www.google.com/maps/embed?pb=!1m14!1m8!1m3!1d230.9727024867121!2d105.83686504562105!3d22.14262232675097!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x36cadeddba85fffb%3A0x17ef802b641a1640!2zTuG7mWkgdGjhuqV0IFTDrW4gU2VuIC0gRE5UTiBO4buZaSB0aOG6pXQgU2VuIFR14bqlbiAtIMSQ4bqhaSBsw70gSGFudmljbyAtIMSQ4bqhaSBsw70gSMOyYSBwaMOhdCAoVGhlIE9uZSk!5e0!3m2!1sen!2s!4v1797050528150!5m2!1sen!2s';
+
+  const meta = extractGoogleMapsMetadata(realPbEmbed);
+  assert.ok(meta);
+  assert.equal(meta.lat, 22.14262232675097);
+  assert.equal(meta.lng, 105.83686504562105);
+  assert.equal(meta.cid, '1724738106157569600');
+  assert.equal(
+    meta.placeName,
+    'Nội thất Tín Sen - DNTN Nội thất Sen Tuấn - Đại lý Hanvico - Đại lý Hòa phát (The One)'
+  );
+
+  // Uses exact Google Maps Business Profile URL (ll + z=17 + cid), matching CMS
+  const exactPinUrl = buildExternalGoogleMapsUrl(
+    'Số 21, Tổ 13A, Phường Đức Xuân, Tỉnh Thái Nguyên, Việt Nam',
+    realPbEmbed
+  );
+  assert.equal(
+    exactPinUrl,
+    'https://maps.google.com/maps?ll=22.14262232675097,105.83686504562105&z=17&cid=1724738106157569600'
+  );
+
+  // Coordinate-only fallback when neither CID nor Place ID is present
+  assert.equal(
+    buildExternalGoogleMapsUrl('Số 21, Tổ 13A', null, {
+      coordinates: { lat: 22.14262232675097, lng: 105.83686504562105 },
+    }),
+    'https://www.google.com/maps/search/?api=1&query=22.14262232675097%2C105.83686504562105'
+  );
+
+  // Prefers explicit validated Google Maps share link if saved in DB
+  const explicitShare = buildExternalGoogleMapsUrl(
+    'Số 21, Tổ 13A',
+    realPbEmbed,
+    { externalUrl: 'https://maps.app.goo.gl/SenTuanShowroom123' }
+  );
+  assert.equal(explicitShare, 'https://maps.app.goo.gl/SenTuanShowroom123');
+  assert.equal(
+    validateExternalGoogleMapsUrl('https://evil.example/maps'),
+    null
+  );
+
+  // Supports Google Place ID (`ChIJ...`)
+  const placeIdUrl = buildExternalGoogleMapsUrl('42 Nguyen Dinh Chieu', null, {
+    placeId: 'ChIJN1t_tDeuEmsRUsoyG83frY4',
+    placeName: 'Sen Tuấn Showroom',
+  });
+  assert.ok(placeIdUrl.includes('query_place_id=ChIJN1t_tDeuEmsRUsoyG83frY4'));
+
+  // serializeCompanyLocations extracts coordinates, placeName, and preserves raw unstripped DB fields
+  const serialized = serializeCompanyLocations(
+    {
+      email: 'sentuan2013@gmail.com',
+      phone: '0901593666',
+      addresses: [
+        {
+          id: 'loc-1',
+          label: { vi: 'Trụ sở chính', en: 'Headquarters' },
+          fullAddress: {
+            vi: 'Số 21, Tổ 13A, Phường Đức Xuân, Tỉnh Thái Nguyên, Việt Nam',
+            en: '21 To 13A, Duc Xuan, Thai Nguyen',
+          },
+          mapEmbed: realPbEmbed,
+          isDefault: true,
+          isActive: true,
+          sortOrder: 0,
+        },
+      ],
+    },
+    'vi'
+  );
+  assert.equal(serialized.length, 1);
+  assert.deepEqual(serialized[0].coordinates, {
+    lat: 22.14262232675097,
+    lng: 105.83686504562105,
+  });
+  assert.equal(serialized[0].externalMapUrl, exactPinUrl);
+  assert.equal(
+    serialized[0].placeName,
+    'Nội thất Tín Sen - DNTN Nội thất Sen Tuấn - Đại lý Hanvico - Đại lý Hòa phát (The One)'
   );
 });
 
@@ -365,8 +454,9 @@ test('SEO JSON-LD builders emit Product images/AggregateOffer and multi-branch L
           id: 'hcm',
           label: 'Showroom Quận 1',
           address: '42 Nguyễn Đình Chiểu, Q1',
+          coordinates: { lat: 10.7865, lng: 106.7012 },
           phone: '0909123456',
-          externalMapUrl: 'https://www.google.com/maps/search/?api=1&query=42',
+          externalMapUrl: 'https://www.google.com/maps/search/?api=1&query=10.7865%2C106.7012',
           isDefault: true,
           sortOrder: 0,
         },
@@ -395,6 +485,11 @@ test('SEO JSON-LD builders emit Product images/AggregateOffer and multi-branch L
     localBusiness['@graph'][0].address.streetAddress,
     '42 Nguyễn Đình Chiểu, Q1'
   );
+  assert.deepEqual(localBusiness['@graph'][0].geo, {
+    '@type': 'GeoCoordinates',
+    latitude: 10.7865,
+    longitude: 106.7012,
+  });
 });
 
 test('catalog filter helpers parse price bounds, normalize swapped min/max, and handle attribute tokens', async () => {

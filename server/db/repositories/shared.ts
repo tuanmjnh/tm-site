@@ -358,6 +358,145 @@ export async function readCompanyDoc(db: NativeDb): Promise<RawDoc | null> {
   return (doc as RawDoc | null) ?? null;
 }
 
+export interface ActiveWebsitePromotion {
+  id: string;
+  code: string;
+  name: string;
+  discountType: 'percent' | 'fixed' | 'free_shipping';
+  discountValue: number;
+  minOrderValue: number;
+  maxDiscount: number;
+}
+
+export function isPromoDocCurrentlyValid(promoDoc: RawDoc, now = Date.now()): boolean {
+  const rawStart = promoDoc.startsAt ?? promoDoc.startDate;
+  const rawEnd = promoDoc.endsAt ?? promoDoc.endDate;
+  const startMs = rawStart ? new Date(String(rawStart)).getTime() : null;
+  const endMs = rawEnd ? new Date(String(rawEnd)).getTime() : null;
+
+  const withinWindow =
+    (!startMs || Number.isNaN(startMs) || now >= startMs) &&
+    (!endMs || Number.isNaN(endMs) || now <= endMs);
+  if (!withinWindow) return false;
+
+  const maxUses = Math.max(0, asNumber(promoDoc.maxUses, 0));
+  const usedCount = Math.max(0, asNumber(promoDoc.usedCount, 0));
+  return maxUses === 0 || usedCount < maxUses;
+}
+
+export async function readActiveWebsitePromotions(
+  db: NativeDb,
+  locale: 'vi' | 'en'
+): Promise<ActiveWebsitePromotion[]> {
+  const promoCollName = await resolveCollection(
+    db,
+    getCollectionCandidates('promotions')
+  );
+  if (!promoCollName) return [];
+
+  const docs = (await db
+    .collection(promoCollName)
+    .find(
+      {
+        ...ACTIVE_NOT_DELETED_FILTER,
+        status: 'active',
+        channel: { $in: ['website', 'all'] },
+      },
+      { projection: PRIVATE_FIELD_EXCLUSION }
+    )
+    .sort({ updatedAt: -1, createdAt: -1 })
+    .limit(20)
+    .toArray()) as RawDoc[];
+
+  const now = Date.now();
+  const out: ActiveWebsitePromotion[] = [];
+  for (const doc of docs) {
+    if (!isPromoDocCurrentlyValid(doc, now)) continue;
+    const rawType = String(doc.discountType ?? 'percent').toLowerCase();
+    const discountType: ActiveWebsitePromotion['discountType'] =
+      rawType === 'free_shipping'
+        ? 'free_shipping'
+        : rawType === 'fixed'
+          ? 'fixed'
+          : 'percent';
+    const code = asText(doc.code, locale).toUpperCase();
+    const name = asText(doc.name ?? doc.title, locale, code);
+    if (!code && !name) continue;
+    out.push({
+      id: asId(doc._id ?? doc.id) || code || `promo-${out.length}`,
+      code,
+      name,
+      discountType,
+      discountValue: Math.max(0, asNumber(doc.discountValue, 0)),
+      minOrderValue: Math.max(0, asNumber(doc.minOrderValue, 0)),
+      maxDiscount: Math.max(0, asNumber(doc.maxDiscount, 0)),
+    });
+  }
+  return out;
+}
+
+export interface StorefrontCommerceConfig {
+  freeShippingThreshold: number | null;
+  standardShippingFee: number;
+}
+
+export async function resolveStorefrontCommerceConfig(
+  db: NativeDb,
+  preloaded?: {
+    settingDocs?: RawDoc[];
+    activePromotions?: ActiveWebsitePromotion[];
+  }
+): Promise<StorefrontCommerceConfig> {
+  const settingDocs = preloaded?.settingDocs ?? (await readAllSettingDocs(db));
+  const siteSetting = (extractSettingValue(settingDocs, ['site']) ?? {}) as RawDoc;
+  const shippingSetting = (extractSettingValue(settingDocs, [
+    'shipping',
+    'delivery',
+    'commerce',
+    'checkout',
+    'storefront',
+  ]) ??
+    siteSetting.shipping ??
+    siteSetting.commerce ??
+    {}) as RawDoc;
+
+  const rawFee =
+    shippingSetting.standardShippingFee ??
+    shippingSetting.shippingFee ??
+    shippingSetting.defaultShippingFee ??
+    shippingSetting.flatRate;
+  const standardShippingFee = Math.max(0, asNumber(rawFee, 0));
+
+  const freeShippingEnabled =
+    shippingSetting.freeShippingEnabled !== false &&
+    shippingSetting.freeShipping !== false;
+  const rawThreshold =
+    shippingSetting.freeShippingThreshold ??
+    shippingSetting.freeShippingMinOrder ??
+    shippingSetting.freeShipThreshold;
+  const numericThreshold = asNumber(rawThreshold, 0);
+
+  let freeShippingThreshold: number | null =
+    freeShippingEnabled && numericThreshold > 0 ? numericThreshold : null;
+
+  if (freeShippingThreshold === null && freeShippingEnabled) {
+    const promos =
+      preloaded?.activePromotions ??
+      (await readActiveWebsitePromotions(db, 'vi'));
+    const freeShipPromo = promos.find(
+      (p) => p.discountType === 'free_shipping' && p.minOrderValue > 0
+    );
+    if (freeShipPromo) {
+      freeShippingThreshold = freeShipPromo.minOrderValue;
+    }
+  }
+
+  return {
+    freeShippingThreshold,
+    standardShippingFee,
+  };
+}
+
 export function resolveCategoryEntry(
   doc: RawDoc,
   locale: 'vi' | 'en'

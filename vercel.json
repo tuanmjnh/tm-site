@@ -3,5 +3,11 @@
   "framework": "nextjs",
   "git": {
     "deploymentEnabled": false
-  }
+  },
+  "rewrites": [
+    {
+      "source": "/__/auth/:path*",
+      "destination": "https://sage-balancer-kc62s.firebaseapp.com/__/auth/:path*"
+    }
+  ]
 }

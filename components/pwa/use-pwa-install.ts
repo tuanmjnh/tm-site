@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import { getPlatformInfo } from '@/lib/utils/platform';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -8,16 +9,11 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 function getStandaloneSnapshot(): boolean {
-  if (typeof window === 'undefined') return false;
-  return (
-    window.matchMedia('(display-mode: standalone)').matches ||
-    (window.navigator as unknown as { standalone?: boolean }).standalone === true
-  );
+  return getPlatformInfo().isStandalone;
 }
 
 function getIsIOSSnapshot(): boolean {
-  if (typeof window === 'undefined') return false;
-  return /iphone|ipad|ipod/.test(window.navigator.userAgent.toLowerCase());
+  return getPlatformInfo().isIOS;
 }
 
 export function usePWAInstall() {

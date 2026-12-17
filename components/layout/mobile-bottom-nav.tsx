@@ -70,11 +70,11 @@ export function MobileBottomNav({
   return (
     <nav
       aria-label="Mobile navigation"
-      className="fixed inset-x-0 bottom-0 z-40 h-14 border-t border-border tm-glass md:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-border tm-glass pwa-bottom-nav md:hidden"
     >
       <div
         className={cn(
-          'grid h-full items-center',
+          'grid h-14 items-center',
           items.length === 4
             ? 'grid-cols-5'
             : items.length === 3

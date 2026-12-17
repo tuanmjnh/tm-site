@@ -125,7 +125,7 @@ export function CheckoutPageClient() {
     try {
       const order = await placeOrder({
         customerName: fullName,
-        customerEmail: email || user?.email || 'guest@tm-site.example',
+        customerEmail: email || user?.email || '',
         customerPhone: phone,
         shippingAddress: address,
         shippingCity: city,

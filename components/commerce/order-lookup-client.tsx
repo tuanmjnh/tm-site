@@ -175,18 +175,6 @@ export function OrderLookupClient({
             {dict.orderLookup.sampleHint}
           </p>
           <div className="flex items-center gap-2 shrink-0">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setCode('TM-2612-DEMO1');
-                setPhone('0901234567');
-                void runLookup('TM-2612-DEMO1', '0901234567');
-              }}
-            >
-              {locale === 'en' ? 'Try sample' : 'Thử mã mẫu'}
-            </Button>
             <Button type="submit" disabled={loading}>
               {loading ? (
                 <>

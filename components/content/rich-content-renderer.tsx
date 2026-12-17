@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { sanitizeRichHtml } from '@/lib/sanitize/html';
+import { prepareEditorialHtml } from '@/lib/content/html-headings';
 import {
   ImageLightbox,
   type LightboxSlide,
@@ -20,7 +20,7 @@ export function RichContentRenderer({
   const [activeIndex, setActiveIndex] = React.useState<number | null>(null);
 
   const cleanHtml = React.useMemo(
-    () => (html ? sanitizeRichHtml(html) : ''),
+    () => (html ? prepareEditorialHtml(html).html : ''),
     [html]
   );
 
@@ -71,7 +71,7 @@ export function RichContentRenderer({
         ref={containerRef}
         onClick={handleContainerClick}
         className={cn(
-          'prose prose-neutral dark:prose-invert max-w-none prose-headings:font-semibold prose-headings:tracking-tight prose-p:leading-relaxed prose-p:text-text-secondary prose-li:text-text-secondary prose-a:text-primary prose-a:underline-offset-4 prose-blockquote:border-border-strong prose-blockquote:text-foreground [&_img]:cursor-zoom-in [&_img]:rounded-lg [&_img]:border [&_img]:border-border [&_img]:transition-colors [&_img:hover]:border-primary/45',
+          'prose prose-neutral dark:prose-invert max-w-none prose-headings:scroll-mt-24 prose-headings:font-semibold prose-headings:tracking-tight prose-p:leading-relaxed prose-p:text-text-secondary prose-li:text-text-secondary prose-a:text-primary prose-a:underline-offset-4 prose-blockquote:border-border-strong prose-blockquote:text-foreground prose-table:border-collapse prose-th:border prose-th:border-border prose-th:bg-subtle/50 prose-th:px-3 prose-th:py-2 prose-td:border prose-td:border-border prose-td:px-3 prose-td:py-2 [&_img]:cursor-zoom-in [&_img]:rounded-lg [&_img]:border [&_img]:border-border [&_img]:transition-colors [&_img:hover]:border-primary/45',
           className
         )}
         dangerouslySetInnerHTML={{ __html: cleanHtml }}

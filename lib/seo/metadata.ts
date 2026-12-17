@@ -6,6 +6,7 @@ import type {
   PublicContentPageDTO,
   PublicProductDetailDTO,
 } from '@/lib/api/schemas';
+import { buildExternalGoogleMapsUrl } from '../maps/validate-embed-url.ts';
 
 export function buildCanonicalUrl(baseUrl: string, pathname: string): string {
   const cleanBase = baseUrl.replace(/\/+$/, '');
@@ -160,7 +161,7 @@ export function buildLocalBusinessJsonLd(
             address: bootstrap.contact.address,
             phone: bootstrap.contact.phone,
             email: bootstrap.contact.email,
-            externalMapUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(bootstrap.contact.address)}`,
+            externalMapUrl: buildExternalGoogleMapsUrl(bootstrap.contact.address),
             isDefault: true,
             sortOrder: 0,
           },
@@ -169,9 +170,10 @@ export function buildLocalBusinessJsonLd(
   const nodes = locations.map((loc) => ({
     '@type': 'Store',
     name:
-      loc.label && !loc.label.toLowerCase().includes(bootstrap.brand.name.toLowerCase())
+      loc.placeName ||
+      (loc.label && !loc.label.toLowerCase().includes(bootstrap.brand.name.toLowerCase())
         ? `${bootstrap.brand.name} — ${loc.label}`
-        : loc.label || bootstrap.brand.name,
+        : loc.label || bootstrap.brand.name),
     url: buildCanonicalUrl(baseUrl, '/contact'),
     ...(logoUrl ? { image: logoUrl } : {}),
     telephone: loc.phone || bootstrap.contact.phone,
@@ -181,6 +183,15 @@ export function buildLocalBusinessJsonLd(
       streetAddress: loc.address,
       addressCountry: 'VN',
     },
+    ...(loc.coordinates
+      ? {
+          geo: {
+            '@type': 'GeoCoordinates',
+            latitude: loc.coordinates.lat,
+            longitude: loc.coordinates.lng,
+          },
+        }
+      : {}),
     ...(loc.externalMapUrl ? { hasMap: loc.externalMapUrl } : {}),
     ...(bootstrap.contact.hours ? { openingHours: bootstrap.contact.hours } : {}),
   }));

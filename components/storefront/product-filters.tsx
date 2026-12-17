@@ -5,6 +5,9 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   ChevronDown,
   ChevronUp,
+  Grid3x3,
+  LayoutGrid,
+  LayoutList,
   RotateCcw,
   Search,
   SlidersHorizontal,
@@ -14,6 +17,11 @@ import type {
   PublicFacetGroupDTO,
   PublicPriceRangeDTO,
 } from '@/lib/api/schemas';
+import {
+  CatalogViewProvider,
+  useCatalogViewMode,
+  type CatalogViewMode,
+} from '@/components/storefront/catalog-view-context';
 import {
   buildAdaptivePricePresets,
   encodeAttrFilter,
@@ -50,7 +58,7 @@ function formatMoney(amount: number, currency: string, isEn: boolean): string {
   return `${amount.toLocaleString(isEn ? 'en-US' : 'vi-VN')} ${cur}`;
 }
 
-export function ProductFiltersBar({
+export function useProductFiltersBar({
   facets,
   priceRange,
   availableSorts,
@@ -78,25 +86,34 @@ export function ProductFiltersBar({
   const urlMinPrice = searchParams.get('minPrice') ?? '';
   const urlMaxPrice = searchParams.get('maxPrice') ?? '';
 
-  const [searchText, setSearchText] = React.useState(urlQuery);
-  const [minPriceInput, setMinPriceInput] = React.useState(urlMinPrice);
-  const [maxPriceInput, setMaxPriceInput] = React.useState(urlMaxPrice);
+  const [searchDraft, setSearchDraft] = React.useState<{
+    url: string;
+    value: string;
+  } | null>(null);
+  const [minPriceDraft, setMinPriceDraft] = React.useState<{
+    url: string;
+    value: string;
+  } | null>(null);
+  const [maxPriceDraft, setMaxPriceDraft] = React.useState<{
+    url: string;
+    value: string;
+  } | null>(null);
+
+  const searchText =
+    searchDraft && searchDraft.url === urlQuery ? searchDraft.value : urlQuery;
+  const minPriceInput =
+    minPriceDraft && minPriceDraft.url === urlMinPrice
+      ? minPriceDraft.value
+      : urlMinPrice;
+  const maxPriceInput =
+    maxPriceDraft && maxPriceDraft.url === urlMaxPrice
+      ? maxPriceDraft.value
+      : urlMaxPrice;
+
   const [drawerOpen, setDrawerOpen] = React.useState(false);
   const [expandedGroups, setExpandedGroups] = React.useState<
     Record<string, boolean>
   >({});
-
-  React.useEffect(() => {
-    setSearchText(urlQuery);
-  }, [urlQuery]);
-
-  React.useEffect(() => {
-    setMinPriceInput(urlMinPrice);
-  }, [urlMinPrice]);
-
-  React.useEffect(() => {
-    setMaxPriceInput(urlMaxPrice);
-  }, [urlMaxPrice]);
 
   const activeAttrs = React.useMemo(
     () => parseAttrFilters(searchParams.getAll('attr')),
@@ -187,9 +204,9 @@ export function ProductFiltersBar({
 
   function resetAll() {
     router.push(pathname);
-    setSearchText('');
-    setMinPriceInput('');
-    setMaxPriceInput('');
+    setSearchDraft(null);
+    setMinPriceDraft(null);
+    setMaxPriceDraft(null);
     setDrawerOpen(false);
   }
 
@@ -366,7 +383,9 @@ export function ProductFiltersBar({
               min={0}
               step={100000}
               value={minPriceInput}
-              onChange={(e) => setMinPriceInput(e.target.value)}
+              onChange={(e) =>
+                setMinPriceDraft({ url: urlMinPrice, value: e.target.value })
+              }
               placeholder={isEn ? 'Min' : 'Từ (₫)'}
               aria-label={isEn ? 'Minimum price' : 'Giá tối thiểu'}
               className="h-9 font-mono text-xs tm-tabular"
@@ -377,7 +396,9 @@ export function ProductFiltersBar({
               min={0}
               step={100000}
               value={maxPriceInput}
-              onChange={(e) => setMaxPriceInput(e.target.value)}
+              onChange={(e) =>
+                setMaxPriceDraft({ url: urlMaxPrice, value: e.target.value })
+              }
               placeholder={isEn ? 'Max' : 'Đến (₫)'}
               aria-label={isEn ? 'Maximum price' : 'Giá tối đa'}
               className="h-9 font-mono text-xs tm-tabular"
@@ -501,7 +522,9 @@ export function ProductFiltersBar({
                 />
                 <Input
                   value={searchText}
-                  onChange={(e) => setSearchText(e.target.value)}
+                  onChange={(e) =>
+                    setSearchDraft({ url: urlQuery, value: e.target.value })
+                  }
                   placeholder={
                     isEn
                       ? 'Filter by name, SKU, or spec...'
@@ -517,7 +540,7 @@ export function ProductFiltersBar({
             </p>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             {/* Mobile filter sheet trigger */}
             <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
               <SheetTrigger asChild>
@@ -565,6 +588,8 @@ export function ProductFiltersBar({
                 </SelectContent>
               </Select>
             )}
+
+            <CatalogViewToggle />
           </div>
         </div>
 
@@ -599,7 +624,65 @@ export function ProductFiltersBar({
   };
 }
 
-export function ProductCatalogControls(props: {
+function CatalogViewToggle() {
+  const { viewMode, setViewMode } = useCatalogViewMode();
+  const { locale } = useLocale();
+  const isEn = locale === 'en';
+
+  const options: {
+    mode: CatalogViewMode;
+    label: string;
+    icon: React.ReactNode;
+  }[] = [
+    {
+      mode: 'grid',
+      label: isEn ? 'Grid view' : 'Chế độ lưới',
+      icon: <LayoutGrid className="size-3.5" aria-hidden="true" />,
+    },
+    {
+      mode: 'compact',
+      label: isEn ? 'Compact view' : 'Chế độ gọn',
+      icon: <Grid3x3 className="size-3.5" aria-hidden="true" />,
+    },
+    {
+      mode: 'list',
+      label: isEn ? 'List view' : 'Danh sách chi tiết',
+      icon: <LayoutList className="size-3.5" aria-hidden="true" />,
+    },
+  ];
+
+  return (
+    <div
+      role="group"
+      aria-label={isEn ? 'Catalog layout view' : 'Chế độ hiển thị sản phẩm'}
+      className="inline-flex h-9 items-center gap-0.5 rounded-lg border border-border bg-elevated p-0.5"
+    >
+      {options.map((item) => {
+        const active = viewMode === item.mode;
+        return (
+          <button
+            key={item.mode}
+            type="button"
+            onClick={() => setViewMode(item.mode)}
+            title={item.label}
+            aria-label={item.label}
+            aria-pressed={active}
+            className={cn(
+              'inline-flex size-7.5 items-center justify-center rounded-md transition-colors cursor-pointer',
+              active
+                ? 'bg-surface text-primary shadow-xs border border-border'
+                : 'text-text-muted hover:text-foreground'
+            )}
+          >
+            {item.icon}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function ProductCatalogControlsInner(props: {
   facets: PublicFacetGroupDTO[];
   priceRange?: PublicPriceRangeDTO;
   availableSorts: { value: string; label: string }[];
@@ -610,7 +693,7 @@ export function ProductCatalogControls(props: {
   children: React.ReactNode;
 }) {
   const { locale } = useLocale();
-  const { toolbar, sidebar } = ProductFiltersBar(props);
+  const { toolbar, sidebar } = useProductFiltersBar(props);
 
   return (
     <div className="space-y-6">
@@ -633,3 +716,21 @@ export function ProductCatalogControls(props: {
     </div>
   );
 }
+
+export function ProductCatalogControls(props: {
+  facets: PublicFacetGroupDTO[];
+  priceRange?: PublicPriceRangeDTO;
+  availableSorts: { value: string; label: string }[];
+  appliedSort: string;
+  totalCount: number;
+  lockedCategorySlug?: string;
+  showSearchInput?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <CatalogViewProvider>
+      <ProductCatalogControlsInner {...props} />
+    </CatalogViewProvider>
+  );
+}
+

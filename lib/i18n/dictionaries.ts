@@ -174,7 +174,6 @@ export interface Dictionary {
     subtitle: string;
     cameraTab: string;
     uploadTab: string;
-    demoTab: string;
     startCamera: string;
     stopCamera: string;
     switchCamera: string;
@@ -194,8 +193,6 @@ export interface Dictionary {
     copyText: string;
     copied: string;
     scanAgain: string;
-    demoDesc: string;
-    simulateScan: string;
     manualInputPlaceholder: string;
     lookupBtn: string;
   };
@@ -277,7 +274,7 @@ const VI: Dictionary = {
     outOfStock: 'Tạm hết hàng',
     preorder: 'Đặt trước',
     contactForPrice: 'Liên hệ báo giá',
-    freeShippingLabel: 'Miễn phí vận chuyển đơn từ 3.000.000 ₫',
+    freeShippingLabel: 'Giao hàng tiêu chuẩn toàn quốc',
     skipToContent: 'Chuyển tới nội dung chính',
     results: 'kết quả',
     minuteRead: 'phút đọc',
@@ -321,11 +318,11 @@ const VI: Dictionary = {
     total: 'Tổng cộng',
     freeShipRemaining: 'Mua thêm {amount} để được miễn phí vận chuyển toàn quốc.',
     freeShipUnlocked: 'Đơn hàng đủ điều kiện miễn phí vận chuyển tiêu chuẩn.',
-    promoPlaceholder: 'Nhập mã ưu đãi (vd: TMSITE10)',
+    promoPlaceholder: 'Nhập mã ưu đãi',
     applyPromo: 'Áp dụng',
     removePromo: 'Gỡ mã',
-    promoApplied: 'Đã áp dụng mã giảm 10% (TMSITE10)',
-    promoInvalid: 'Mã ưu đãi không hợp lệ. Thử TMSITE10 để giảm 10%.',
+    promoApplied: 'Đã áp dụng mã ưu đãi',
+    promoInvalid: 'Mã ưu đãi không hợp lệ hoặc đơn hàng chưa đủ điều kiện áp dụng.',
     proceedCheckout: 'Tiến hành thanh toán',
     viewFullCart: 'Xem chi tiết giỏ hàng',
     clearCart: 'Xóa giỏ hàng',
@@ -407,13 +404,13 @@ const VI: Dictionary = {
     title: 'Tra cứu đơn hàng không cần đăng nhập',
     subtitle: 'Nhập mã đơn hàng và số điện thoại nhận hàng để kiểm tra trạng thái xử lý đồng bộ với TM-Admin.',
     codeLabel: 'Mã đơn hàng',
-    codePlaceholder: 'Ví dụ: TM-2612-DEMO1',
+    codePlaceholder: 'Nhập mã đơn hàng',
     phoneLabel: 'Số điện thoại đặt hàng',
-    phonePlaceholder: 'Ví dụ: 0901234567',
+    phonePlaceholder: 'Nhập số điện thoại nhận hàng',
     submitBtn: 'Tra cứu đơn hàng',
     searching: 'Đang kiểm tra đơn hàng...',
     notFound: 'Không tìm thấy đơn hàng khớp với mã đơn và số điện thoại vừa nhập.',
-    sampleHint: 'Dùng thử mã mẫu TM-2612-DEMO1 với số 0901234567 hoặc mã đơn bạn vừa đặt.',
+    sampleHint: 'Nhập chính xác mã đơn hàng và số điện thoại đã dùng khi đặt hàng.',
     paymentStatus: 'Thanh toán',
     orderDate: 'Ngày đặt',
     shippingTo: 'Địa chỉ giao nhận',
@@ -425,12 +422,11 @@ const VI: Dictionary = {
     subtitle: 'Quét mã QR trên sản phẩm, tem SKU, phiếu bảo hành hoặc tải ảnh chứa mã QR để tra cứu tức thì.',
     cameraTab: 'Camera trực tiếp',
     uploadTab: 'Tải ảnh mã QR',
-    demoTab: 'Mã QR mẫu',
     startCamera: 'Bật camera quét mã',
     stopCamera: 'Tắt camera',
     switchCamera: 'Đổi camera',
     cameraHint: 'Đưa mã QR vào khung trung tâm để nhận diện tự động.',
-    cameraDenied: 'Trình duyệt chưa cấp quyền camera. Bạn có thể chuyển sang tab Tải ảnh mã QR hoặc thử Mã QR mẫu.',
+    cameraDenied: 'Trình duyệt chưa cấp quyền camera. Bạn có thể chuyển sang tab Tải ảnh mã QR hoặc nhập mã bên dưới.',
     cameraUnavailable: 'Thiết bị không hỗ trợ camera trực tiếp trong môi trường này. Hãy tải ảnh QR hoặc nhập mã SKU.',
     uploadDrop: 'Chọn tệp ảnh PNG/JPG chứa mã QR',
     uploadBtn: 'Chọn ảnh từ thiết bị',
@@ -445,9 +441,7 @@ const VI: Dictionary = {
     copyText: 'Sao chép nội dung',
     copied: 'Đã sao chép',
     scanAgain: 'Quét mã khác',
-    demoDesc: 'Tải về hoặc mô phỏng quét mã QR thật của các sản phẩm tiêu biểu và mã ưu đãi.',
-    simulateScan: 'Thử quét mã này',
-    manualInputPlaceholder: 'Hoặc nhập nhanh mã SKU / Barcode (vd: TM-LM-01)...',
+    manualInputPlaceholder: 'Hoặc nhập mã SKU / Barcode / từ khóa sản phẩm...',
     lookupBtn: 'Tra cứu',
   },
   customizer: {
@@ -528,7 +522,7 @@ const EN: Dictionary = {
     outOfStock: 'Out of stock',
     preorder: 'Pre-order',
     contactForPrice: 'Request quote',
-    freeShippingLabel: 'Free shipping on orders over 3,000,000 ₫',
+    freeShippingLabel: 'Nationwide standard delivery',
     skipToContent: 'Skip to main content',
     results: 'results',
     minuteRead: 'min read',
@@ -572,11 +566,11 @@ const EN: Dictionary = {
     total: 'Total',
     freeShipRemaining: 'Add {amount} more to unlock free nationwide shipping.',
     freeShipUnlocked: 'Your order qualifies for complimentary standard shipping.',
-    promoPlaceholder: 'Promo code (e.g. TMSITE10)',
+    promoPlaceholder: 'Enter promo code',
     applyPromo: 'Apply',
     removePromo: 'Remove',
-    promoApplied: '10% discount applied (TMSITE10)',
-    promoInvalid: 'Invalid code. Try TMSITE10 for 10% off.',
+    promoApplied: 'Promo code applied',
+    promoInvalid: 'Promo code is invalid or order does not meet minimum requirements.',
     proceedCheckout: 'Proceed to checkout',
     viewFullCart: 'View full cart',
     clearCart: 'Clear cart',
@@ -658,13 +652,13 @@ const EN: Dictionary = {
     title: 'Guest Order Lookup',
     subtitle: 'Enter your order reference code and recipient phone number to check live fulfillment status.',
     codeLabel: 'Order code',
-    codePlaceholder: 'e.g. TM-2612-DEMO1',
+    codePlaceholder: 'Enter order code',
     phoneLabel: 'Recipient phone number',
-    phonePlaceholder: 'e.g. 0901234567',
+    phonePlaceholder: 'Enter recipient phone number',
     submitBtn: 'Check order status',
     searching: 'Looking up order...',
     notFound: 'No matching order was found for that order code and phone number.',
-    sampleHint: 'Try sample order TM-2612-DEMO1 with phone 0901234567, or any order you just placed.',
+    sampleHint: 'Enter the exact order code and phone number used when placing your order.',
     paymentStatus: 'Payment',
     orderDate: 'Order date',
     shippingTo: 'Shipping destination',
@@ -676,12 +670,11 @@ const EN: Dictionary = {
     subtitle: 'Scan product QR labels, warranty stickers, or upload a QR image for instant lookup.',
     cameraTab: 'Live Camera',
     uploadTab: 'Upload Image',
-    demoTab: 'Sample QR',
     startCamera: 'Start camera',
     stopCamera: 'Stop camera',
     switchCamera: 'Switch camera',
     cameraHint: 'Center a QR code inside the guide frame for automatic detection.',
-    cameraDenied: 'Camera permission was denied. Switch to Upload Image or try a Sample QR.',
+    cameraDenied: 'Camera permission was denied. Switch to Upload Image or enter a SKU below.',
     cameraUnavailable: 'Live camera is unavailable in this environment. Upload a QR image or enter a SKU below.',
     uploadDrop: 'Choose a PNG/JPG image containing a QR code',
     uploadBtn: 'Select image file',
@@ -696,9 +689,7 @@ const EN: Dictionary = {
     copyText: 'Copy text',
     copied: 'Copied',
     scanAgain: 'Scan another',
-    demoDesc: 'Download or test-scan real QR codes for featured products and promo vouchers.',
-    simulateScan: 'Test scan',
-    manualInputPlaceholder: 'Or enter SKU / Barcode (e.g. TM-LM-01)...',
+    manualInputPlaceholder: 'Or enter SKU / Barcode / product keyword...',
     lookupBtn: 'Lookup',
   },
   customizer: {
