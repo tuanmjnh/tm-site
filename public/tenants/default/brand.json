@@ -1,8 +1,8 @@
 {
-  "name": "TM-Admin",
-  "shortName": "TM-Admin",
-  "tagline": "Quản trị doanh nghiệp & nội dung tập trung",
-  "description": "Hệ thống quản trị doanh nghiệp, bán hàng POS, kho vận và nội dung đa ngôn ngữ tập trung.",
+  "name": "TM-Site",
+  "shortName": "TM-Site",
+  "tagline": "Thiết bị kiến trúc & không gian làm việc tinh gọn",
+  "description": "Cửa hàng trực tuyến chính hãng đồng bộ dữ liệu danh mục và nội dung công khai từ TM-Admin.",
   "primaryColor": "#4f46e5",
   "accentColor": "#38bdf8",
   "backgroundColor": "#0b101d",

@@ -262,8 +262,8 @@ export async function loadBrandingFromMongo(
 ): Promise<PublicBrandingResponse | null> {
   const db = await getSiteMongoDb();
   const env = getServerEnv();
-  const tenantCode = env.mongo?.tenantCode || 'tm-site';
-  const publicTenant = resolvePublicTenantBranding(tenantCode);
+  const tenantCode = env.mongo?.tenantCode || env.tenantCode;
+  const publicTenant = resolvePublicTenantBranding(env.tenantCode);
 
   const collName = await resolveCollection(db, [
     'brandings',

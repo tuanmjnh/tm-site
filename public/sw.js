@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tm-site-v5';
+const CACHE_NAME = 'tm-site-v6';
 const STATIC_ASSETS = [
   '/',
   '/products',
@@ -8,6 +8,8 @@ const STATIC_ASSETS = [
   '/scan',
   '/icon.svg',
   '/tenants/default/logo.svg',
+  '/tenants/default/favicon.svg',
+  '/tenants/default/favicon.ico',
   '/tenants/default/pwa-192.png',
   '/tenants/default/pwa-512.png',
   '/tenants/default/apple-touch-icon.png',

@@ -5,6 +5,7 @@ export default defineConfig([
   {
     ignores: [
       ".next/**",
+      ".next-tenants/**",
       "dist/**",
       "node_modules/**",
       "public/sw.js",

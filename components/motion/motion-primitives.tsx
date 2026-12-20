@@ -25,7 +25,8 @@ export const SPRING_GENTLE = {
 
 /**
  * Smooth, GPU-accelerated route entrance wrapper inside SiteShell.
- * Uses only opacity + translateY so layout never shifts.
+ * Uses `initial={false}` on mount so SSR content is NEVER trapped at opacity 0/0.001,
+ * while still subtly settling vertical position on client route transitions.
  */
 export function PageTransition({
   children,
@@ -39,9 +40,9 @@ export function PageTransition({
   return (
     <motion.div
       key={pathname}
-      initial={{ opacity: 0, y: 10 }}
+      initial={false}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.28, ease: ARCHITECTURAL_EASE }}
+      transition={{ duration: 0.24, ease: ARCHITECTURAL_EASE }}
       className={className}
     >
       {children}
@@ -50,12 +51,12 @@ export function PageTransition({
 }
 
 /**
- * Viewport-triggered subtle reveal for sections and editorial blocks.
+ * Subtle section reveal wrapper. Never hides SSR or below-the-fold content
+ * behind opacity 0/0.001 (prevents blank screens in iframes, slow hydration,
+ * and Motion v15 initial opacity mounting quirks).
  */
 export function Reveal({
   children,
-  delay = 0,
-  y = 18,
   className,
 }: {
   children: React.ReactNode;
@@ -63,49 +64,22 @@ export function Reveal({
   y?: number;
   className?: string;
 }) {
-  return (
-    <motion.div
-      initial={{ opacity: 0, y }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: 0.12 }}
-      transition={{ duration: 0.45, delay, ease: ARCHITECTURAL_EASE }}
-      className={className}
-    >
-      {children}
-    </motion.div>
-  );
+  return <div className={className}>{children}</div>;
 }
 
 /**
- * Staggered container + child pair for product, category, and article grids.
+ * Container + child pair for product, category, and article grids.
+ * Keeps cards immediately visible at opacity 1 on SSR and client navigation.
  */
 export function StaggerGrid({
   children,
   className,
-  stagger = 0.06,
 }: {
   children: React.ReactNode;
   className?: string;
   stagger?: number;
 }) {
-  return (
-    <motion.div
-      initial="hidden"
-      whileInView="visible"
-      viewport={{ once: true, amount: 0.08 }}
-      variants={{
-        hidden: {},
-        visible: {
-          transition: {
-            staggerChildren: stagger,
-          },
-        },
-      }}
-      className={className}
-    >
-      {children}
-    </motion.div>
-  );
+  return <div className={className}>{children}</div>;
 }
 
 export function StaggerItem({
@@ -115,19 +89,5 @@ export function StaggerItem({
   children: React.ReactNode;
   className?: string;
 }) {
-  return (
-    <motion.div
-      variants={{
-        hidden: { opacity: 0, y: 16 },
-        visible: {
-          opacity: 1,
-          y: 0,
-          transition: { duration: 0.4, ease: ARCHITECTURAL_EASE },
-        },
-      }}
-      className={cn('h-full', className)}
-    >
-      {children}
-    </motion.div>
-  );
+  return <div className={cn('h-full', className)}>{children}</div>;
 }

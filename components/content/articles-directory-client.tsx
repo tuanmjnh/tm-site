@@ -659,15 +659,14 @@ export function ArticlesDirectoryClient({
               : 'grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3'
           )}
         >
-          {filtered.map((article, idx) => (
+          {filtered.map((article) => (
             <motion.div
               key={article.id}
               layout
-              initial={{ opacity: 0, y: 14 }}
+              initial={false}
               animate={{ opacity: 1, y: 0 }}
               transition={{
-                duration: 0.34,
-                delay: idx * 0.03,
+                duration: 0.24,
                 ease: ARCHITECTURAL_EASE,
               }}
               className="h-full"

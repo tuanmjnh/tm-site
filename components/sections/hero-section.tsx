@@ -23,7 +23,7 @@ export function HeroSection({
             <div className="space-y-5">
               {hero.eyebrow && (
                 <motion.p
-                  initial={{ opacity: 0, y: 12 }}
+                  initial={false}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.4, ease: ARCHITECTURAL_EASE }}
                   className="text-xs font-medium tracking-wide text-text-muted"
@@ -33,7 +33,7 @@ export function HeroSection({
               )}
 
               <motion.h1
-                initial={{ opacity: 0, y: 18 }}
+                initial={false}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{
                   duration: 0.48,
@@ -46,7 +46,7 @@ export function HeroSection({
               </motion.h1>
 
               <motion.p
-                initial={{ opacity: 0, y: 16 }}
+                initial={false}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{
                   duration: 0.48,
@@ -59,7 +59,7 @@ export function HeroSection({
               </motion.p>
 
               <motion.div
-                initial={{ opacity: 0, y: 14 }}
+                initial={false}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{
                   duration: 0.45,
@@ -89,9 +89,9 @@ export function HeroSection({
             </div>
           </div>
 
-          {/* Focal visual Bento frame with gentle architectural scale-in */}
+          {/* Focal visual Bento frame */}
           <motion.div
-            initial={{ opacity: 0, scale: 0.97, y: 14 }}
+            initial={false}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             transition={{
               duration: 0.56,

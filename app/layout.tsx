@@ -21,17 +21,25 @@ import { buildDynamicOgImageUrl } from '@/lib/seo/og-url';
 import { loadBootstrap, loadNavigation } from '@/server/loaders/storefront';
 import type { PublicBootstrapDTO, PublicNavigationDTO } from '@/lib/api/schemas';
 
-export const viewport: Viewport = {
-  themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#fafafb' },
-    { media: '(prefers-color-scheme: dark)', color: '#090a0d' },
-  ],
-  width: 'device-width',
-  initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
-  viewportFit: 'cover',
-};
+export function generateViewport(): Viewport {
+  const env = getServerEnv();
+  const tenantBranding = resolvePublicTenantBranding(env.tenantCode);
+
+  return {
+    themeColor: [
+      { media: '(prefers-color-scheme: light)', color: '#fafafb' },
+      {
+        media: '(prefers-color-scheme: dark)',
+        color: tenantBranding.brand.themeColor || '#0b101d',
+      },
+    ],
+    width: 'device-width',
+    initialScale: 1,
+    maximumScale: 1,
+    userScalable: false,
+    viewportFit: 'cover',
+  };
+}
 
 const FALLBACK_BOOTSTRAP: PublicBootstrapDTO = {
   brand: {
@@ -90,7 +98,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const env = getServerEnv();
   const locale = await getServerLocale();
   const isEn = locale === 'en';
-  const tenantBranding = resolvePublicTenantBranding(env.mongo?.tenantCode);
+  const tenantBranding = resolvePublicTenantBranding(env.tenantCode);
 
   let brandName = tenantBranding.brand.name || 'TM-Site';
   let tagline =
@@ -137,10 +145,15 @@ export async function generateMetadata(): Promise<Metadata> {
     },
     icons: {
       icon: [
-        { url: tenantBranding.assets.logo, type: 'image/svg+xml' },
-        { url: tenantBranding.assets.pwa192, sizes: '32x32', type: 'image/png' },
+        { url: tenantBranding.favicons.svg, type: 'image/svg+xml' },
+        {
+          url: tenantBranding.favicons.ico,
+          sizes: '16x16 32x32 48x48',
+          type: 'image/x-icon',
+        },
         { url: tenantBranding.assets.pwa192, sizes: '192x192', type: 'image/png' },
       ],
+      shortcut: [tenantBranding.favicons.ico],
       apple: [
         {
           url: tenantBranding.assets.appleTouchIcon,

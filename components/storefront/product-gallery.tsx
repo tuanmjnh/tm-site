@@ -266,7 +266,7 @@ export function ProductGallery({
           </div>
         ) : (
           <div className="relative">
-            <AnimatePresence mode="wait">
+            <AnimatePresence mode="wait" initial={false}>
               <motion.div
                 key={`${current.url ?? current.alt}-${activeIndex}`}
                 initial={{ opacity: 0, scale: 0.985 }}

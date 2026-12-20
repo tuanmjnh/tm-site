@@ -567,7 +567,7 @@ export const loadBootstrap = cache(
   async (locale?: 'vi' | 'en'): Promise<LoaderResult<PublicBootstrapDTO>> => {
     const activeLocale = locale ?? getServerEnv().defaultLocale;
     const tenantBranding = resolvePublicTenantBranding(
-      getServerEnv().mongo?.tenantCode
+      getServerEnv().tenantCode
     );
     const [{ raw, source }, branding, showcaseRes, commerceExtras] =
       await Promise.all([

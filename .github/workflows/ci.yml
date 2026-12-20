@@ -12,9 +12,9 @@ concurrency:
 
 jobs:
   verify:
-    name: Typecheck, Lint, Test & Build
+    name: Typecheck, Lint, Test, Tenants & Build
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
 
     steps:
       - name: Checkout repository
@@ -29,17 +29,110 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
+      - name: Verify tenant registry & committed assets
+        run: |
+          npm run tenant:list
+          node --input-type=module -e '
+            import fs from "node:fs";
+            import path from "node:path";
+            import {
+              GENERATED_ASSET_FILES,
+              findSourceLogo,
+              getTenantsRoot,
+              listTenantDirs,
+              readBrandJson,
+            } from "./scripts/lib/tenant-cli-utils.mjs";
+
+            const REQUIRED_BRAND_KEYS = [
+              "name",
+              "shortName",
+              "tagline",
+              "description",
+              "primaryColor",
+              "accentColor",
+              "backgroundColor",
+              "themeColor",
+              "gradientFrom",
+              "gradientTo",
+              "monogram",
+            ];
+
+            const root = getTenantsRoot(process.cwd());
+            const tenants = listTenantDirs(root);
+            if (!tenants.includes("default")) {
+              throw new Error("Missing required public/tenants/default directory.");
+            }
+            for (const id of tenants) {
+              const dir = path.join(root, id);
+              const brandPath = path.join(dir, "brand.json");
+              if (!fs.existsSync(brandPath)) {
+                throw new Error(`[${id}] Missing brand.json`);
+              }
+              const brand = readBrandJson(brandPath);
+              const missingKeys = REQUIRED_BRAND_KEYS.filter(
+                (key) => typeof brand[key] !== "string" || !brand[key].trim()
+              );
+              if (missingKeys.length > 0) {
+                throw new Error(`[${id}] Missing/empty brand.json keys: ${missingKeys.join(", ")}`);
+              }
+              if (brand.shortName.length > 12) {
+                throw new Error(`[${id}] brand.json shortName exceeds 12 characters: "${brand.shortName}"`);
+              }
+              const logo = findSourceLogo(root, id);
+              if (!logo) {
+                throw new Error(`[${id}] Missing source logo (svg/png/webp/jpg/jpeg)`);
+              }
+              const missingAssets = GENERATED_ASSET_FILES.filter(
+                (file) => !fs.existsSync(path.join(dir, file))
+              );
+              if (missingAssets.length > 0) {
+                throw new Error(
+                  `[${id}] Missing generated assets: ${missingAssets.join(", ")}. Run npm run tenant:assets:all.`
+                );
+              }
+            }
+            console.log(`Verified ${tenants.length} tenant(s): schema, logos, and 8/8 assets OK.`);
+          '
+
       - name: Typecheck
         run: npm run typecheck
 
-      - name: Lint
-        run: npm run lint
+      - name: Lint (strict, 0 warnings)
+        run: npx eslint . --max-warnings=0
 
       - name: Run unit tests
         run: npm test
+
+      - name: Verify tenant prepare resolution
+        run: npm run tenant:prepare
 
       - name: Build production bundle
         env:
           NODE_ENV: production
           NEXT_TELEMETRY_DISABLED: "1"
         run: npm run build
+
+      - name: Verify isolated multi-tenant build
+        env:
+          NODE_ENV: production
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: |
+          npm run build:tenants:all -- --dry-run
+          npm run build:tenants:all -- --only default
+          node --input-type=module -e '
+            import fs from "node:fs";
+            import assert from "node:assert/strict";
+
+            const summary = JSON.parse(fs.readFileSync(".next-tenants/build-summary.json", "utf8"));
+            assert.equal(summary.failed, 0, "Expected 0 failed tenant builds");
+            assert.equal(summary.succeeded, 1, "Expected 1 succeeded tenant build");
+
+            const meta = JSON.parse(fs.readFileSync(".next-tenants/default/tenant-build.json", "utf8"));
+            assert.equal(meta.status, "succeeded");
+            assert.equal(Object.keys(meta.assets).length, 7, "TenantBrandAssets must have exactly 7 keys");
+
+            const tsconfig = JSON.parse(fs.readFileSync("tsconfig.json", "utf8"));
+            const polluted = (tsconfig.include ?? []).filter((entry) => entry.includes(".next-tenants"));
+            assert.equal(polluted.length, 0, `tsconfig.json polluted with: ${polluted.join(", ")}`);
+            console.log("Isolated tenant build metadata & tsconfig hygiene OK.");
+          '

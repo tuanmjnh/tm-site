@@ -273,32 +273,32 @@ function buildBrandingFixture(locale: 'vi' | 'en'): PublicBrandingResponse {
   const isEn = locale === 'en';
   return parsePublicContract(PublicBrandingResponseSchema, {
     version: 'v1',
-    tenantCode: 'tm-site',
+    tenantCode: 'default',
     brand: {
       name: 'TM-Site',
-      shortName: 'TM',
+      shortName: 'TM-Site',
       tagline: isEn
         ? 'Architectural lighting & precision workspace hardware'
         : 'Thiết bị kiến trúc & không gian làm việc tinh gọn',
       description: isEn
         ? 'Precision CNC lighting, ergonomic desk architecture, recycled acoustic panels, and technical hardware designed in Ho Chi Minh City.'
         : 'Chiếu sáng chuẩn CRI 97+, cấu trúc bàn làm việc nhôm CNC, vật liệu tiêu âm và phụ kiện cơ khí chính xác cho studio hiện đại.',
-      primaryColor: '#1d4ed8',
-      accentColor: '#3b82f6',
-      backgroundColor: '#fafafb',
-      themeColor: '#0f1115',
-      gradientFrom: '#1d4ed8',
-      gradientTo: '#3b82f6',
+      primaryColor: '#4f46e5',
+      accentColor: '#38bdf8',
+      backgroundColor: '#0b101d',
+      themeColor: '#0b101d',
+      gradientFrom: '#0f172a',
+      gradientTo: '#312e81',
       monogram: 'TM',
     },
     assets: {
-      logo: '/icon.svg',
-      appleTouchIcon: '/apple-touch-icon.png',
-      pwa192: '/pwa-192x192.png',
-      pwa384: '',
-      pwa512: '/pwa-512x512.png',
-      pwaMaskable192: '',
-      pwaMaskable512: '/pwa-maskable-512x512.png',
+      logo: '/tenants/default/logo.svg',
+      appleTouchIcon: '/tenants/default/apple-touch-icon.png',
+      pwa192: '/tenants/default/pwa-192.png',
+      pwa384: '/tenants/default/pwa-384.png',
+      pwa512: '/tenants/default/pwa-512.png',
+      pwaMaskable192: '/tenants/default/pwa-maskable-192.png',
+      pwaMaskable512: '/tenants/default/pwa-maskable-512.png',
     },
   });
 }

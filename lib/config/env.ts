@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { resolveRequestedTenantCode } from '@/lib/branding/tenant-core';
+
 export type DataSourceMode = 'mongo' | 'live' | 'fixture' | 'unconfigured';
 
 export interface MongoEnvConfig {
@@ -13,6 +15,7 @@ export interface MongoEnvConfig {
 
 export interface ServerEnvConfig {
   appUrl: string;
+  tenantCode: string;
   adminApiUrl: string | null;
   adminApiToken: string | null;
   revalidateSecret: string | null;
@@ -70,6 +73,7 @@ function clampInt(
 }
 
 export function getServerEnv(): ServerEnvConfig {
+  const tenantCode = resolveRequestedTenantCode(undefined, process.env);
   const adminApiUrl = normalizeHttpUrl(process.env.TM_ADMIN_API_URL);
   const appUrl =
     normalizeHttpUrl(process.env.APP_URL) ??
@@ -98,7 +102,7 @@ export function getServerEnv(): ServerEnvConfig {
           1000,
           15000
         ),
-        tenantCode: process.env.TM_ADMIN_TENANT_CODE?.trim() || 'tm-site',
+        tenantCode: process.env.TM_ADMIN_TENANT_CODE?.trim() || tenantCode,
       }
     : null;
 
@@ -126,6 +130,7 @@ export function getServerEnv(): ServerEnvConfig {
 
   return {
     appUrl,
+    tenantCode,
     adminApiUrl,
     adminApiToken,
     revalidateSecret,

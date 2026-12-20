@@ -1,7 +1,24 @@
+import path from "node:path";
 import type { NextConfig } from "next";
 
 const firebaseProjectId =
   process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID?.trim() || null;
+
+function resolveNextDistDir(): string | undefined {
+  const raw = process.env.TM_NEXT_DIST_DIR?.trim();
+  if (!raw) return undefined;
+  const normalized = raw.replace(/\\/g, "/").replace(/\/+$/, "");
+  if (
+    path.isAbsolute(normalized) ||
+    normalized.includes("..") ||
+    !/^[a-zA-Z0-9._-]+(?:\/[a-zA-Z0-9._-]+)*$/.test(normalized)
+  ) {
+    throw new Error(`Invalid TM_NEXT_DIST_DIR: "${raw}"`);
+  }
+  return normalized;
+}
+
+const nextDistDir = resolveNextDistDir();
 
 const configuredMediaHosts = (process.env.TM_ADMIN_MEDIA_HOSTS ?? "")
   .split(",")
@@ -84,6 +101,7 @@ const remotePatterns: NonNullable<NextConfig["images"]>["remotePatterns"] = [
 ];
 
 const nextConfig: NextConfig = {
+  ...(nextDistDir ? { distDir: nextDistDir } : {}),
   reactStrictMode: true,
   devIndicators: false,
   typescript: {

@@ -133,7 +133,7 @@ export function ContactForm({
   if (submittedTicket) {
     return (
       <motion.div
-        initial={{ opacity: 0, scale: 0.98, y: 10 }}
+        initial={false}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={{ duration: 0.35, ease: ARCHITECTURAL_EASE }}
         className="tm-bento-surface p-6 sm:p-8 space-y-4"
