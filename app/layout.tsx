@@ -135,6 +135,9 @@ export async function generateMetadata(): Promise<Metadata> {
       template: `%s — ${brandName}`,
     },
     description,
+    verification: {
+      google: '8Nq27oOglhBHBBpXx4anur6US2NeSvU4avlGflYpIS8',
+    },
     appleWebApp: {
       capable: true,
       statusBarStyle: 'black-translucent',

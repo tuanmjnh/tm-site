@@ -466,6 +466,8 @@ export function FirebaseAuthProvider({
         typeof window !== 'undefined'
           ? `${window.location.pathname}${window.location.search}`
           : '/account';
+      // Full browser navigation is required to initiate the server-side OAuth redirect flow.
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
       window.location.href = `/api/v1/auth/google/start?next=${encodeURIComponent(nextPath)}`;
       return true;
     }
