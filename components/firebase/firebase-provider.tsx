@@ -78,6 +78,45 @@ interface AuthContextValue {
 const AuthContext = React.createContext<AuthContextValue | null>(null);
 
 const PROFILE_STORAGE_KEY = 'tm-site-customer-profile-v1';
+const BFF_OAUTH_ENABLED =
+  process.env.NEXT_PUBLIC_TM_GOOGLE_OAUTH_ENABLED === 'true';
+
+interface BffCustomerPayload {
+  customerCode: string;
+  name: string;
+  email: string;
+  phone: string;
+  avatar: string;
+  address: string;
+  city: string;
+  segment?: string;
+  loyaltyPoints?: number;
+}
+
+function formatBffErrorMessage(code: string, locale: 'vi' | 'en'): string {
+  switch (code) {
+    case 'account_suspended':
+      return locale === 'en'
+        ? 'Your account has been suspended. Please contact support.'
+        : 'Tài khoản của bạn đã bị tạm khóa. Vui lòng liên hệ hỗ trợ.';
+    case 'role_forbidden':
+      return locale === 'en'
+        ? 'This email belongs to an internal account and cannot sign in to the storefront.'
+        : 'Email này thuộc tài khoản quản trị nội bộ, không thể đăng nhập qua storefront.';
+    case 'google_oauth_cancelled':
+      return locale === 'en'
+        ? 'Google sign-in was cancelled.'
+        : 'Bạn đã hủy đăng nhập Google.';
+    case 'google_oauth_not_configured':
+      return locale === 'en'
+        ? 'Google Sign-In is not configured yet.'
+        : 'Chức năng đăng nhập Google chưa được cấu hình.';
+    default:
+      return locale === 'en'
+        ? 'Could not complete Google Sign-In. Please try again.'
+        : 'Chưa thể hoàn tất đăng nhập Google. Vui lòng thử lại.';
+  }
+}
 
 const SERVER_PLATFORM: PlatformInfo = {
   isIOS: false,
@@ -191,9 +230,12 @@ export function FirebaseAuthProvider({
 }) {
   const [user, setUser] = React.useState<StorefrontAuthUser | null>(null);
   const [profile, setProfile] = React.useState<CustomerProfile | null>(null);
-  const [authReady, setAuthReady] = React.useState(!auth);
+  const [authReady, setAuthReady] = React.useState(
+    !BFF_OAUTH_ENABLED && !auth
+  );
   const [signingIn, setSigningIn] = React.useState(false);
   const [redirectResolved, setRedirectResolved] = React.useState(false);
+  const authModeRef = React.useRef<'bff' | 'firebase' | null>(null);
   const { settings } = useAppearance();
   const { locale } = useLocale();
 
@@ -246,7 +288,76 @@ export function FirebaseAuthProvider({
   }, []);
 
   React.useEffect(() => {
-    if (!auth) {
+    if (!BFF_OAUTH_ENABLED) return;
+    let active = true;
+
+    const params = new URLSearchParams(window.location.search);
+    const oauthError = params.get('error');
+    if (oauthError) {
+      toast.error(formatBffErrorMessage(oauthError, localeRef.current));
+      params.delete('error');
+      const nextQuery = params.toString();
+      const nextUrl = `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}${window.location.hash}`;
+      window.history.replaceState({}, '', nextUrl);
+    }
+
+    fetch('/api/v1/auth/me', { cache: 'no-store' })
+      .then(async (res) => {
+        if (!res.ok) return null;
+        return (await res.json()) as {
+          authenticated?: boolean;
+          customer?: BffCustomerPayload | null;
+        };
+      })
+      .then((data) => {
+        if (!active) return;
+        if (data?.authenticated && data.customer) {
+          const c = data.customer;
+          authModeRef.current = 'bff';
+          setUser({
+            uid: c.customerCode,
+            displayName: c.name,
+            email: c.email,
+            photoURL: c.avatar || null,
+            emailVerified: true,
+          });
+          const nextProfile: CustomerProfile = {
+            uid: c.customerCode,
+            displayName: c.name,
+            email: c.email,
+            photoUrl: c.avatar || '',
+            phone: c.phone || '',
+            address: c.address || '',
+            city: c.city || '',
+            accent: settingsRef.current.accent,
+            surface: settingsRef.current.surface,
+            radius: settingsRef.current.radius,
+            density: settingsRef.current.density,
+            locale: localeRef.current,
+          };
+          setProfile(nextProfile);
+          try {
+            localStorage.setItem(
+              PROFILE_STORAGE_KEY,
+              JSON.stringify(nextProfile)
+            );
+          } catch {
+            // ignore storage errors
+          }
+        }
+        setAuthReady(true);
+      })
+      .catch(() => {
+        if (active) setAuthReady(true);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  React.useEffect(() => {
+    if (BFF_OAUTH_ENABLED || !auth) {
       return;
     }
 
@@ -349,6 +460,16 @@ export function FirebaseAuthProvider({
   }, []);
 
   const signInWithGoogle = React.useCallback(async () => {
+    if (BFF_OAUTH_ENABLED) {
+      setSigningIn(true);
+      const nextPath =
+        typeof window !== 'undefined'
+          ? `${window.location.pathname}${window.location.search}`
+          : '/account';
+      window.location.href = `/api/v1/auth/google/start?next=${encodeURIComponent(nextPath)}`;
+      return true;
+    }
+
     if (!isGoogleOAuthConfigured) {
       toast.info(
         localeRef.current === 'en'
@@ -378,7 +499,14 @@ export function FirebaseAuthProvider({
   }, []);
 
   const signOut = React.useCallback(async () => {
-    await logoutFirebase().catch(() => undefined);
+    if (authModeRef.current === 'bff' || BFF_OAUTH_ENABLED) {
+      await fetch('/api/v1/auth/logout', { method: 'POST' }).catch(
+        () => undefined
+      );
+      authModeRef.current = null;
+    } else {
+      await logoutFirebase().catch(() => undefined);
+    }
     setUser(null);
     setProfile(null);
     try {
@@ -421,6 +549,23 @@ export function FirebaseAuthProvider({
         return next;
       });
 
+      if (authModeRef.current === 'bff') {
+        const res = await fetch('/api/v1/auth/profile', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: clean.displayName,
+            phone: clean.phone,
+            address: clean.address,
+            city: clean.city,
+          }),
+        });
+        if (!res.ok) {
+          throw new Error('Failed to update customer profile');
+        }
+        return;
+      }
+
       if (user.emailVerified && db) {
         const path = `users/${user.uid}`;
         try {
@@ -446,6 +591,10 @@ export function FirebaseAuthProvider({
     }) => {
       if (!user) return;
       setProfile((prev) => (prev ? { ...prev, ...prefs } : prev));
+      if (authModeRef.current === 'bff') {
+        return;
+      }
+
       if (user.emailVerified && db) {
         const path = `users/${user.uid}`;
         try {
@@ -468,7 +617,7 @@ export function FirebaseAuthProvider({
       authReady,
       signingIn,
       isRedirecting,
-      oauthConfigured: isGoogleOAuthConfigured,
+      oauthConfigured: BFF_OAUTH_ENABLED || isGoogleOAuthConfigured,
       platform,
       signInWithGoogle,
       signOut,

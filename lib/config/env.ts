@@ -18,6 +18,11 @@ export interface ServerEnvConfig {
   tenantCode: string;
   adminApiUrl: string | null;
   adminApiToken: string | null;
+  serviceKey: string | null;
+  authSecret: string | null;
+  authGoogleId: string | null;
+  authGoogleSecret: string | null;
+  googleOAuthEnabled: boolean;
   revalidateSecret: string | null;
   defaultLocale: 'vi' | 'en';
   dataSourceMode: DataSourceMode;
@@ -81,6 +86,13 @@ export function getServerEnv(): ServerEnvConfig {
     normalizeHttpUrl(process.env.DEPLOY_PRIME_URL) ??
     'http://localhost:3000';
   const adminApiToken = process.env.TM_ADMIN_API_TOKEN?.trim() || null;
+  const serviceKey = process.env.TM_SITE_SERVICE_KEY?.trim() || null;
+  const authSecret = process.env.AUTH_SECRET?.trim() || null;
+  const authGoogleId = process.env.AUTH_GOOGLE_ID?.trim() || null;
+  const authGoogleSecret = process.env.AUTH_GOOGLE_SECRET?.trim() || null;
+  const googleOAuthEnabled =
+    process.env.NEXT_PUBLIC_TM_GOOGLE_OAUTH_ENABLED?.trim().toLowerCase() ===
+    'true';
   const revalidateSecret =
     process.env.TM_ADMIN_REVALIDATE_SECRET?.trim() || null;
   const rawLocale = process.env.TM_SITE_DEFAULT_LOCALE?.trim().toLowerCase();
@@ -133,6 +145,11 @@ export function getServerEnv(): ServerEnvConfig {
     tenantCode,
     adminApiUrl,
     adminApiToken,
+    serviceKey,
+    authSecret,
+    authGoogleId,
+    authGoogleSecret,
+    googleOAuthEnabled,
     revalidateSecret,
     defaultLocale,
     dataSourceMode,
