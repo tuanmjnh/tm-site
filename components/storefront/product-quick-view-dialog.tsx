@@ -33,6 +33,10 @@ import { useCompare } from '@/components/storefront/compare-provider';
 import { useLocale } from '@/components/i18n/locale-provider';
 import { formatCurrency } from '@/lib/i18n/formatters';
 import { getSizedImageUrl } from '@/lib/media/image-sizing';
+import {
+  formatAttributeKeyLabel,
+  formatVariantAttributesInline,
+} from '@/lib/storefront/display-labels';
 import { cn } from '@/lib/utils';
 
 interface QuickViewBodyProps {
@@ -302,9 +306,10 @@ function ProductQuickViewBody({ card, onClose }: QuickViewBodyProps) {
                 {effectiveVariant &&
                   effectiveVariant.attributes.length > 0 && (
                     <span className="text-text-secondary">
-                      {effectiveVariant.attributes
-                        .map((a) => `${a.k}: ${a.v}`)
-                        .join(' · ')}
+                      {formatVariantAttributesInline(
+                        effectiveVariant.attributes,
+                        locale
+                      )}
                     </span>
                   )}
               </p>
@@ -334,8 +339,10 @@ function ProductQuickViewBody({ card, onClose }: QuickViewBodyProps) {
             <div className="space-y-2">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-medium text-foreground">
-                  {variants[0]?.optionName ?? dict.product.variantLabel} (
-                  {variants.length})
+                  {variants[0]?.optionName
+                    ? formatAttributeKeyLabel(variants[0].optionName, locale)
+                    : dict.product.variantLabel}{' '}
+                  ({variants.length})
                 </span>
                 {effectiveVariant && (
                   <span className="text-text-secondary truncate max-w-[55%]">
@@ -346,7 +353,9 @@ function ProductQuickViewBody({ card, onClose }: QuickViewBodyProps) {
               <div
                 role="radiogroup"
                 aria-label={
-                  variants[0]?.optionName ?? dict.product.variantLabel
+                  variants[0]?.optionName
+                    ? formatAttributeKeyLabel(variants[0].optionName, locale)
+                    : dict.product.variantLabel
                 }
                 className="flex flex-wrap gap-1.5"
               >
@@ -420,7 +429,9 @@ function ProductQuickViewBody({ card, onClose }: QuickViewBodyProps) {
                   key={`${attr.label}-${attr.value}`}
                   className="flex items-baseline justify-between gap-3 py-1.5"
                 >
-                  <dt className="text-text-muted">{attr.label}</dt>
+                  <dt className="text-text-muted">
+                    {formatAttributeKeyLabel(attr.label, locale)}
+                  </dt>
                   <dd className="text-right font-medium text-foreground">
                     {attr.value}
                   </dd>

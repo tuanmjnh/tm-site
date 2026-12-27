@@ -30,6 +30,12 @@ import { useConsultationContext } from '@/components/site/consultation-context';
 import { useLocale } from '@/components/i18n/locale-provider';
 import { formatCurrency } from '@/lib/i18n/formatters';
 import { getSizedImageUrl } from '@/lib/media/image-sizing';
+import {
+  formatAttributeKeyLabel,
+  formatOptionValueLabel,
+  formatVariantAttributesInline,
+} from '@/lib/storefront/display-labels';
+import { copyTextToClipboard } from '@/lib/utils/clipboard';
 import { cn } from '@/lib/utils';
 
 export function ProductDetailPurchase({
@@ -118,26 +124,46 @@ export function ProductDetailPurchase({
     activePriceText,
   ]);
 
-  const variantOptionName =
-    product.variants[0]?.optionName ?? dict.product.variantLabel;
+  const variantOptionName = product.variants[0]?.optionName
+    ? formatAttributeKeyLabel(product.variants[0].optionName, locale)
+    : dict.product.variantLabel;
 
   const hasMultiOptionAxes =
     product.options.length >= 2 &&
     product.variants.some((v) => v.attributes.length >= 2);
 
-  function selectByOptionAxis(optionTitle: string, optionValue: string) {
+  function matchesOptionAxis(
+    attrKey: string,
+    optTitle: string,
+    optCode?: string
+  ): boolean {
+    const norm = attrKey.toLowerCase();
+    return (
+      norm === optTitle.toLowerCase() ||
+      Boolean(optCode && norm === optCode.toLowerCase())
+    );
+  }
+
+  function selectByOptionAxis(
+    optionTitle: string,
+    optionCode: string | undefined,
+    optionValue: string
+  ) {
     const currentAttrs = selectedVariant?.attributes ?? [];
     const desired = new Map<string, string>(
       currentAttrs.map((a) => [a.k.toLowerCase(), a.v])
     );
     desired.set(optionTitle.toLowerCase(), optionValue);
+    if (optionCode) {
+      desired.set(optionCode.toLowerCase(), optionValue);
+    }
 
     let bestVariant = product.variants[0];
     let bestScore = -1;
     for (const v of product.variants) {
       const hasClickedValue = v.attributes.some(
         (a) =>
-          a.k.toLowerCase() === optionTitle.toLowerCase() &&
+          matchesOptionAxis(a.k, optionTitle, optionCode) &&
           a.v === optionValue
       );
       if (!hasClickedValue) continue;
@@ -198,17 +224,8 @@ export function ProductDetailPurchase({
         });
         return;
       }
-      await navigator.clipboard.writeText(shareUrl);
-      setSharedCopied(true);
-      toast.success(
-        isEn
-          ? 'Product link copied to clipboard.'
-          : 'Đã sao chép đường dẫn sản phẩm.'
-      );
-      window.setTimeout(() => setSharedCopied(false), 2000);
-    } catch {
-      try {
-        await navigator.clipboard.writeText(shareUrl);
+      const ok = await copyTextToClipboard(shareUrl);
+      if (ok) {
         setSharedCopied(true);
         toast.success(
           isEn
@@ -216,11 +233,26 @@ export function ProductDetailPurchase({
             : 'Đã sao chép đường dẫn sản phẩm.'
         );
         window.setTimeout(() => setSharedCopied(false), 2000);
-      } catch {
-        toast.error(
-          isEn ? 'Could not copy link.' : 'Không thể sao chép đường dẫn.'
-        );
+        return;
       }
+      toast.error(
+        isEn ? 'Could not copy link.' : 'Không thể sao chép đường dẫn.'
+      );
+    } catch {
+      const ok = await copyTextToClipboard(shareUrl);
+      if (ok) {
+        setSharedCopied(true);
+        toast.success(
+          isEn
+            ? 'Product link copied to clipboard.'
+            : 'Đã sao chép đường dẫn sản phẩm.'
+        );
+        window.setTimeout(() => setSharedCopied(false), 2000);
+        return;
+      }
+      toast.error(
+        isEn ? 'Could not copy link.' : 'Không thể sao chép đường dẫn.'
+      );
     }
   }
 
@@ -302,9 +334,10 @@ export function ProductDetailPurchase({
                   <span aria-hidden="true">·</span>
                 )}
                 <span className="text-text-secondary">
-                  {selectedVariant.attributes
-                    .map((a) => `${a.k}: ${a.v}`)
-                    .join(' · ')}
+                  {formatVariantAttributesInline(
+                    selectedVariant.attributes,
+                    locale
+                  )}
                 </span>
               </>
             )}
@@ -327,15 +360,23 @@ export function ProductDetailPurchase({
       {hasMultiOptionAxes && (
         <div className="space-y-3">
           {product.options.map((opt) => {
-            const activeVal = selectedVariant?.attributes.find(
-              (a) => a.k.toLowerCase() === opt.title.toLowerCase()
+            const activeVal = selectedVariant?.attributes.find((a) =>
+              matchesOptionAxis(a.k, opt.title, opt.code)
             )?.v;
+            const displayOptTitle = formatAttributeKeyLabel(
+              opt.title || opt.code,
+              locale
+            );
             return (
               <div key={opt.code || opt.title} className="space-y-1.5">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-medium text-foreground">{opt.title}</span>
+                  <span className="font-medium text-foreground">
+                    {displayOptTitle}
+                  </span>
                   {activeVal && (
-                    <span className="text-text-secondary">{activeVal}</span>
+                    <span className="text-text-secondary">
+                      {formatOptionValueLabel(activeVal, locale)}
+                    </span>
                   )}
                 </div>
                 <div className="flex flex-wrap gap-1.5">
@@ -345,7 +386,9 @@ export function ProductDetailPurchase({
                       <button
                         key={val}
                         type="button"
-                        onClick={() => selectByOptionAxis(opt.title, val)}
+                        onClick={() =>
+                          selectByOptionAxis(opt.title, opt.code, val)
+                        }
                         className={cn(
                           'inline-flex h-8 items-center rounded-lg border px-2.5 text-xs transition-colors cursor-pointer whitespace-nowrap',
                           isSelected
@@ -353,7 +396,7 @@ export function ProductDetailPurchase({
                             : 'border-border bg-elevated text-text-secondary hover:border-[var(--border-strong)] hover:text-foreground'
                         )}
                       >
-                        {val}
+                        {formatOptionValueLabel(val, locale)}
                       </button>
                     );
                   })}

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getServerEnv } from '@/lib/config/env';
+import { checkRateLimit, extractClientKey } from '@/lib/security/rate-limit';
 import { findPublicOrderInMongo } from '@/server/db/tm-admin-repository';
 
 export const dynamic = 'force-dynamic';
@@ -69,6 +70,24 @@ function noStoreJson(body: unknown, status = 200) {
 }
 
 export async function GET(request: NextRequest) {
+  const rl = checkRateLimit({
+    key: `orders-lookup:${extractClientKey(request.headers)}`,
+    limit: 20,
+    windowMs: 10 * 60_000,
+  });
+
+  if (!rl.allowed) {
+    return noStoreJson(
+      {
+        found: false,
+        error: 'RATE_LIMITED',
+        message:
+          'Bạn đã tra cứu quá nhiều lần trong thời gian ngắn. Vui lòng thử lại sau ít phút.',
+      },
+      429
+    );
+  }
+
   const rawCode = request.nextUrl.searchParams.get('code') ?? '';
   const rawPhone = request.nextUrl.searchParams.get('phone') ?? '';
 

@@ -5,7 +5,6 @@ import Link from 'next/link';
 import Image from 'next/image';
 import {
   ArrowUpRight,
-  BookOpen,
   Check,
   CheckSquare,
   Clock,
@@ -13,10 +12,7 @@ import {
   Expand,
   ExternalLink,
   FileText,
-  Film,
   Headphones,
-  Image as ImageIcon,
-  ListChecks,
   Mail,
   MapPin,
   Pause,
@@ -31,7 +27,6 @@ import {
 import { sanitizePublicHref } from '@tuanmjnh/tm-core';
 import { toast } from 'sonner';
 import type {
-  ArticleFormat,
   PageTemplate,
   PublicBootstrapDTO,
   PublicContentPageDTO,
@@ -47,50 +42,14 @@ import {
 import { RichContentRenderer } from '@/components/content/rich-content-renderer';
 import { SectionRegistry } from '@/components/content/section-registry';
 import { ContentCard } from '@/components/content/content-card';
+import {
+  FormatIcon,
+  getFormatLabel,
+} from '@/components/content/article-format-meta';
 import { useLocale } from '@/components/i18n/locale-provider';
 import { formatDate } from '@/lib/i18n/formatters';
+import { copyTextToClipboard } from '@/lib/utils/clipboard';
 import { cn } from '@/lib/utils';
-
-export function getFormatLabel(
-  format: ArticleFormat,
-  dict: ReturnType<typeof useLocale>['dict']
-): string {
-  switch (format) {
-    case 'gallery':
-      return dict.articles.formatGallery;
-    case 'video':
-      return dict.articles.formatVideo;
-    case 'audio':
-      return dict.articles.formatAudio;
-    case 'guide':
-      return dict.articles.formatGuide;
-    case 'quote':
-      return dict.articles.formatQuote;
-    case 'link':
-      return dict.articles.formatLink;
-    default:
-      return dict.articles.formatStandard;
-  }
-}
-
-export function FormatIcon({ format }: { format: ArticleFormat }) {
-  switch (format) {
-    case 'gallery':
-      return <ImageIcon className="size-3.5" aria-hidden="true" />;
-    case 'video':
-      return <Film className="size-3.5" aria-hidden="true" />;
-    case 'audio':
-      return <Headphones className="size-3.5" aria-hidden="true" />;
-    case 'guide':
-      return <ListChecks className="size-3.5" aria-hidden="true" />;
-    case 'quote':
-      return <Quote className="size-3.5" aria-hidden="true" />;
-    case 'link':
-      return <ExternalLink className="size-3.5" aria-hidden="true" />;
-    default:
-      return <BookOpen className="size-3.5" aria-hidden="true" />;
-  }
-}
 
 function getPageTemplateLabel(
   template: PageTemplate | undefined,
@@ -253,7 +212,16 @@ export function MultiFormatArticleView({
   const [checkedSteps, setCheckedSteps] = React.useState<number[]>([]);
   const [activeChapter, setActiveChapter] = React.useState(0);
   const [audioPlaying, setAudioPlaying] = React.useState(false);
+  const [activeAudioSeg, setActiveAudioSeg] = React.useState(0);
   const [copied, setCopied] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!audioPlaying || article.format !== 'audio') return;
+    const timer = window.setInterval(() => {
+      setActiveAudioSeg((prev) => (prev + 1) % 3);
+    }, 4000);
+    return () => window.clearInterval(timer);
+  }, [audioPlaying, article.format]);
 
   const isCmsPage = article.contentKind === 'page';
 
@@ -293,19 +261,32 @@ export function MultiFormatArticleView({
   const videoChapters = isEn ? VIDEO_CHAPTERS_EN : VIDEO_CHAPTERS_VI;
 
   async function handleCopyLink() {
-    try {
-      await navigator.clipboard.writeText(window.location.href);
+    if (typeof window === 'undefined') return;
+    const ok = await copyTextToClipboard(window.location.href);
+    if (ok) {
       setCopied(true);
       toast.success(dict.articles.linkCopied);
-      setTimeout(() => setCopied(false), 1800);
-    } catch {
-      // ignore clipboard errors
+      window.setTimeout(() => setCopied(false), 1800);
+      return;
     }
+    toast.error(
+      isEn
+        ? 'Could not copy link. Please copy it from the address bar.'
+        : 'Không thể sao chép liên kết. Vui lòng sao chép từ thanh địa chỉ.'
+    );
   }
 
   function handlePrint() {
     if (typeof window === 'undefined') return;
-    window.print();
+    try {
+      window.print();
+    } catch {
+      toast.error(
+        isEn
+          ? 'Printing is blocked in this preview window.'
+          : 'Trình duyệt xem trước đang chặn chức năng in.'
+      );
+    }
   }
 
   function toggleStep(index: number) {
@@ -553,7 +534,7 @@ export function MultiFormatArticleView({
                           media={img}
                           preset="card"
                           aspectClass="aspect-[4/3]"
-                          className="group-hover:[&_img]:scale-[1.03]"
+                          className=""
                         />
                       </button>
                     ))}
@@ -863,22 +844,32 @@ export function MultiFormatArticleView({
                     ? 'Silent LED driver design'
                     : 'Bộ nguồn LED không tiếng rít',
                 },
-              ].map((seg, idx) => (
-                <div
-                  key={seg.t}
-                  className={cn(
-                    'rounded-lg border px-3 py-2.5 text-xs transition-colors',
-                    audioPlaying && idx === 0
-                      ? 'border-primary bg-[var(--accent-selected)]'
-                      : 'border-border bg-subtle/40'
-                  )}
-                >
-                  <span className="font-mono font-semibold text-primary">
-                    {seg.t}
-                  </span>
-                  <p className="mt-0.5 text-text-secondary">{seg.label}</p>
-                </div>
-              ))}
+              ].map((seg, idx) => {
+                const isActive = activeAudioSeg === idx;
+                return (
+                  <button
+                    key={seg.t}
+                    type="button"
+                    onClick={() => {
+                      setActiveAudioSeg(idx);
+                      setAudioPlaying(true);
+                    }}
+                    className={cn(
+                      'rounded-lg border px-3 py-2.5 text-left text-xs transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+                      isActive && audioPlaying
+                        ? 'border-primary bg-[var(--accent-selected)]'
+                        : isActive
+                          ? 'border-primary/50 bg-subtle/70'
+                          : 'border-border bg-subtle/40 hover:border-primary/40 hover:bg-subtle/70'
+                    )}
+                  >
+                    <span className="font-mono font-semibold text-primary">
+                      {seg.t}
+                    </span>
+                    <p className="mt-0.5 text-text-secondary">{seg.label}</p>
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}
@@ -1022,7 +1013,7 @@ export function MultiFormatArticleView({
                           ? '(max-width: 768px) 100vw, 66vw'
                           : '(max-width: 768px) 100vw, 33vw'
                       }
-                      className="group-hover:[&_img]:scale-[1.03]"
+                      className=""
                     />
                     <span
                       aria-hidden="true"
@@ -1233,7 +1224,7 @@ export function MultiFormatArticleView({
                         media={img}
                         preset="card"
                         aspectClass="aspect-[4/3]"
-                        className="group-hover:[&_img]:scale-[1.03]"
+                        className=""
                       />
                     </button>
                   ))}

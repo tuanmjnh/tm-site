@@ -171,6 +171,10 @@ export function CartProvider({
   const { user } = useFirebaseAuth();
   const [items, setItems] = React.useState<CartItem[]>([]);
   const [wishlist, setWishlist] = React.useState<WishlistItem[]>([]);
+  const wishlistRef = React.useRef<WishlistItem[]>(wishlist);
+  React.useEffect(() => {
+    wishlistRef.current = wishlist;
+  }, [wishlist]);
   const [orders, setOrders] = React.useState<CustomerOrder[]>([]);
   const [ordersLoading] = React.useState(false);
   const [drawerOpen, setDrawerOpen] = React.useState(false);
@@ -422,14 +426,19 @@ export function CartProvider({
   const toggleWishlist = React.useCallback(
     async (item: WishlistItem) => {
       const safePid = sanitizeId(item.productId).slice(0, 80);
-      const exists = wishlist.some((w) => w.productId === safePid);
+      const exists = wishlistRef.current.some((w) => w.productId === safePid);
 
       if (exists) {
         setWishlist((prev) => {
           const updated = prev.filter((w) => w.productId !== safePid);
+          wishlistRef.current = updated;
           writeLocalJson(GUEST_WISHLIST_KEY, updated);
           return updated;
         });
+        toast.message(
+          locale === 'en' ? 'Removed from saved products' : 'Đã bỏ khỏi yêu thích',
+          { description: sanitizeText(item.name, 200) }
+        );
         return;
       }
 
@@ -443,20 +452,25 @@ export function CartProvider({
       };
 
       setWishlist((prev) => {
-        const updated = [cleanItem, ...prev];
+        const updated = [cleanItem, ...prev.filter((w) => w.productId !== safePid)];
+        wishlistRef.current = updated;
         writeLocalJson(GUEST_WISHLIST_KEY, updated);
         return updated;
       });
 
       toast.success(dict.product.savedWishlist, { description: cleanItem.name });
     },
-    [wishlist, dict.product.savedWishlist]
+    [locale, dict.product.savedWishlist]
   );
 
   const clearWishlist = React.useCallback(async () => {
+    wishlistRef.current = [];
     setWishlist([]);
     writeLocalJson(GUEST_WISHLIST_KEY, []);
-  }, []);
+    toast.message(
+      locale === 'en' ? 'Cleared saved products' : 'Đã xóa danh sách yêu thích'
+    );
+  }, [locale]);
 
   const isWishlisted = React.useCallback(
     (productId: string) => {

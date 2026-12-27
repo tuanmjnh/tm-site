@@ -269,10 +269,11 @@ export function ProductGallery({
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
                 key={`${current.url ?? current.alt}-${activeIndex}`}
-                initial={{ opacity: 0, scale: 0.985 }}
+                initial={false}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.985 }}
                 transition={{ duration: 0.24, ease: ARCHITECTURAL_EASE }}
+                className="animate-in fade-in-0 duration-150"
               >
                 <button
                   type="button"

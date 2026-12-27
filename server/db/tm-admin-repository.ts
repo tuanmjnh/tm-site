@@ -26,9 +26,12 @@ export {
 export {
   listRedirectsFromMongo,
   loadAllSitemapRecordsFromMongo,
+  loadArticleFacetsFromMongo,
   loadPagesFromMongo,
   loadPostsFromMongo,
   lookupRedirectInMongo,
+  type ArticleFacetsFromMongo,
+  type ArticleMongoSort,
 } from '@/server/db/repositories/content-repository';
 
 export {

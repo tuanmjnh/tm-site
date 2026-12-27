@@ -45,6 +45,7 @@ export function OrderLookupClient({
   const [phone, setPhone] = React.useState('');
   const [loading, setLoading] = React.useState(false);
   const [searched, setSearched] = React.useState(false);
+  const [lookupError, setLookupError] = React.useState<string | null>(null);
   const [result, setResult] = React.useState<PublicOrderLookupResult | null>(
     null
   );
@@ -56,6 +57,7 @@ export function OrderLookupClient({
 
     setLoading(true);
     setSearched(true);
+    setLookupError(null);
     setResult(null);
 
     try {
@@ -66,6 +68,14 @@ export function OrderLookupClient({
       const res = await fetch(`/api/v1/public/orders/lookup?${params}`, {
         cache: 'no-store',
       });
+      if (res.status === 429) {
+        setLookupError(
+          locale === 'en'
+            ? 'Too many lookup attempts. Please wait a few minutes and try again.'
+            : 'Bạn đã tra cứu quá nhiều lần. Vui lòng chờ vài phút rồi thử lại.'
+        );
+        return;
+      }
       if (res.ok) {
         const data = (await res.json()) as {
           found?: boolean;
@@ -198,7 +208,7 @@ export function OrderLookupClient({
             <PackageSearch className="size-5" aria-hidden="true" />
           </div>
           <p className="max-w-md text-sm text-text-secondary">
-            {dict.orderLookup.notFound}
+            {lookupError ?? dict.orderLookup.notFound}
           </p>
         </div>
       )}

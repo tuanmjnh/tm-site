@@ -12,7 +12,6 @@ import {
   MapPin,
   Newspaper,
   Phone,
-  Search,
 } from 'lucide-react';
 import { getServerEnv } from '@/lib/config/env';
 import { getServerLocale } from '@/lib/i18n/server-locale';
@@ -27,12 +26,11 @@ import { SiteContainer } from '@/components/site/site-container';
 import { Breadcrumbs } from '@/components/site/breadcrumbs';
 import { PageHeading, SectionHeading } from '@/components/site/page-heading';
 import { ProductCatalogControls } from '@/components/storefront/product-filters';
-import { ProductGrid } from '@/components/storefront/product-grid';
-import { ProductPagination } from '@/components/storefront/product-pagination';
+import { InfiniteProductCatalog } from '@/components/storefront/infinite-product-catalog';
 import { ContentCard } from '@/components/content/content-card';
 import { EmptyState } from '@/components/site/states';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { SearchPageAutocomplete } from '@/components/search/search-autocomplete';
 
 export const dynamic = 'force-dynamic';
 
@@ -156,34 +154,8 @@ export default async function SearchPage({
           className="mb-6"
         />
 
-        {/* Inline search bar */}
-        <form
-          action="/search"
-          method="get"
-          className="flex flex-col gap-3 sm:flex-row sm:items-center max-w-2xl"
-        >
-          <div className="relative flex-1">
-            <Search
-              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-muted"
-              aria-hidden="true"
-            />
-            <Input
-              name="q"
-              defaultValue={query}
-              placeholder={
-                isEn
-                  ? 'Search product, SKU, category, news type, about, contact...'
-                  : 'Nhập sản phẩm, mã SKU, danh mục, loại tin, giới thiệu, liên hệ...'
-              }
-              className="pl-9 h-10"
-            />
-          </div>
-          <div className="flex items-center gap-2">
-            <Button type="submit" className="h-10">
-              {isEn ? 'Search' : 'Tìm kiếm'}
-            </Button>
-          </div>
-        </form>
+        {/* Inline debounced search bar with autocomplete */}
+        <SearchPageAutocomplete key={query} initialQuery={query} />
       </div>
 
       {/* Matched Pages, Contact & About */}
@@ -394,13 +366,21 @@ export default async function SearchPage({
                 actionHref="/products"
               />
             ) : (
-              <>
-                <ProductGrid products={listing.items} columns={3} />
-                <ProductPagination
-                  page={listing.page}
-                  totalPages={listing.totalPages}
-                />
-              </>
+              <InfiniteProductCatalog
+                key={`search:${query}|${sp.category ?? ''}|${sp.availability ?? ''}|${sp.sort ?? ''}|${listing.page}|${locale}`}
+                initialItems={listing.items}
+                initialPage={listing.page}
+                totalPages={listing.totalPages}
+                total={listing.total}
+                limit={9}
+                columns={3}
+                queryParams={{
+                  q: query || undefined,
+                  category: sp.category,
+                  availability: sp.availability,
+                  sort: sp.sort,
+                }}
+              />
             )}
           </ProductCatalogControls>
         )}

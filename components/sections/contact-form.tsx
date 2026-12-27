@@ -2,10 +2,9 @@
 
 import * as React from 'react';
 import { motion } from 'motion/react';
-import { useForm, Controller } from 'react-hook-form';
+import { useForm, Controller, type FieldErrors } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { z } from 'zod';
-import { CheckCircle2, Loader2 } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -20,19 +19,23 @@ import {
 } from '@/components/ui/select';
 import { useLocale } from '@/components/i18n/locale-provider';
 import { useFirebaseAuth } from '@/components/firebase/firebase-provider';
+import {
+  StrictInquirySchema,
+  getInquiryErrorMessage,
+  type InquiryFieldName,
+  type StrictInquiryFormValues,
+  type StrictInquiryInput,
+} from '@/lib/validation/inquiry';
 import { ARCHITECTURAL_EASE } from '@/components/motion/motion-primitives';
 
-const InquiryFormSchema = z.object({
-  type: z.enum(['contact', 'wholesale', 'warranty', 'support']),
-  customerName: z.string().trim().min(2).max(120),
-  email: z.string().trim().email().max(160),
-  phone: z.string().trim().max(30).optional().or(z.literal('')),
-  company: z.string().trim().max(120).optional().or(z.literal('')),
-  subject: z.string().trim().min(3).max(160),
-  message: z.string().trim().min(10).max(2000),
-});
-
-type InquiryFormValues = z.infer<typeof InquiryFormSchema>;
+const FIELD_ORDER: InquiryFieldName[] = [
+  'customerName',
+  'email',
+  'phone',
+  'company',
+  'subject',
+  'message',
+];
 
 export function ContactForm({
   initialProduct,
@@ -45,12 +48,13 @@ export function ContactForm({
   const isEn = locale === 'en';
   const { user, profile } = useFirebaseAuth();
 
+  const [submitError, setSubmitError] = React.useState<string | null>(null);
   const [submittedTicket, setSubmittedTicket] = React.useState<{
     ticketCode: string;
     createdAt: string;
   } | null>(null);
 
-  const inquiryTypes: { value: InquiryFormValues['type']; label: string }[] =
+  const inquiryTypes: { value: StrictInquiryInput['type']; label: string }[] =
     isEn
       ? [
           { value: 'contact', label: 'General inquiry & consultation' },
@@ -70,9 +74,15 @@ export function ContactForm({
     control,
     handleSubmit,
     reset,
-    formState: { errors, isSubmitting },
-  } = useForm<InquiryFormValues>({
-    resolver: zodResolver(InquiryFormSchema),
+    setError,
+    setFocus,
+    setValue,
+    getValues,
+    formState: { errors, isSubmitting, dirtyFields },
+  } = useForm<StrictInquiryFormValues, unknown, StrictInquiryInput>({
+    resolver: zodResolver(StrictInquirySchema),
+    mode: 'onTouched',
+    reValidateMode: 'onChange',
     defaultValues: {
       type: initialProduct ? 'wholesale' : 'contact',
       customerName: profile?.displayName ?? user?.displayName ?? '',
@@ -92,41 +102,115 @@ export function ContactForm({
     },
   });
 
-  async function onSubmit(values: InquiryFormValues) {
+  // Pre-fill signed-in profile values once auth resolves without overwriting user edits
+  const profileName = profile?.displayName ?? user?.displayName ?? '';
+  const profileEmail = profile?.email ?? user?.email ?? '';
+  const profilePhone = profile?.phone ?? '';
+
+  React.useEffect(() => {
+    if (profileName && !dirtyFields.customerName && !getValues('customerName')) {
+      setValue('customerName', profileName, { shouldValidate: false });
+    }
+    if (profileEmail && !dirtyFields.email && !getValues('email')) {
+      setValue('email', profileEmail, { shouldValidate: false });
+    }
+    if (profilePhone && !dirtyFields.phone && !getValues('phone')) {
+      setValue('phone', profilePhone, { shouldValidate: false });
+    }
+  }, [
+    profileName,
+    profileEmail,
+    profilePhone,
+    dirtyFields.customerName,
+    dirtyFields.email,
+    dirtyFields.phone,
+    getValues,
+    setValue,
+  ]);
+
+  function onInvalid(formErrors: FieldErrors<StrictInquiryFormValues>) {
+    const firstField = FIELD_ORDER.find((name) => Boolean(formErrors[name]));
+    const firstCode = firstField ? formErrors[firstField]?.message : undefined;
+    const msg = getInquiryErrorMessage(
+      typeof firstCode === 'string' ? firstCode : undefined,
+      locale
+    );
+    setSubmitError(
+      isEn
+        ? `Please review the form: ${msg}`
+        : `Chưa thể gửi yêu cầu: ${msg}`
+    );
+    toast.error(msg);
+    if (firstField) {
+      setFocus(firstField);
+    }
+  }
+
+  async function onSubmit(values: StrictInquiryInput) {
+    setSubmitError(null);
     try {
       const res = await fetch('/api/v1/public/inquiries', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(values),
       });
-      const json = await res.json();
+      const json = (await res.json().catch(() => null)) as {
+        ticketCode?: string;
+        createdAt?: string;
+        error?: {
+          message?: string;
+          fieldErrors?: Partial<Record<InquiryFieldName, string>>;
+        };
+      } | null;
 
       if (!res.ok) {
+        const fieldErrors = json?.error?.fieldErrors;
+        if (fieldErrors) {
+          let focused = false;
+          for (const key of FIELD_ORDER) {
+            const msg = fieldErrors[key];
+            if (!msg) continue;
+            setError(key, { type: 'server', message: msg });
+            if (!focused) {
+              setFocus(key);
+              focused = true;
+            }
+          }
+        }
         const errMessage =
           json?.error?.message ??
           (isEn
             ? 'Unable to send your request right now.'
             : 'Không thể gửi yêu cầu lúc này.');
+        setSubmitError(errMessage);
         toast.error(errMessage);
         return;
       }
 
       setSubmittedTicket({
-        ticketCode: json.ticketCode ?? 'TM-INQ',
-        createdAt: json.createdAt ?? '',
+        ticketCode: json?.ticketCode ?? 'TM-INQ',
+        createdAt: json?.createdAt ?? '',
       });
       toast.success(
         isEn
-          ? `Inquiry ticket ${json.ticketCode ?? ''} created.`
-          : `Đã tạo phiếu tiếp nhận ${json.ticketCode ?? ''}.`
+          ? `Inquiry ticket ${json?.ticketCode ?? ''} created.`
+          : `Đã tạo phiếu tiếp nhận ${json?.ticketCode ?? ''}.`
       );
-      reset();
+      reset({
+        type: 'contact',
+        customerName: profileName,
+        email: profileEmail,
+        phone: profilePhone,
+        company: '',
+        subject: '',
+        message: '',
+      });
     } catch {
-      toast.error(
-        isEn
-          ? 'Network error. Please try again.'
-          : 'Lỗi kết nối mạng. Vui lòng thử lại.'
-      );
+      const netMsg = isEn
+        ? 'Network error. Please check your connection and try again.'
+        : 'Lỗi kết nối mạng. Vui lòng kiểm tra đường truyền và thử lại.';
+      setSubmitError(netMsg);
+      toast.error(netMsg);
     }
   }
 
@@ -154,7 +238,10 @@ export function ContactForm({
           type="button"
           variant="outline"
           size="sm"
-          onClick={() => setSubmittedTicket(null)}
+          onClick={() => {
+            setSubmitError(null);
+            setSubmittedTicket(null);
+          }}
         >
           {isEn ? 'Send another request' : 'Gửi yêu cầu khác'}
         </Button>
@@ -162,12 +249,35 @@ export function ContactForm({
     );
   }
 
+  const fieldErrorText = (name: InquiryFieldName): string | null => {
+    const err = errors[name];
+    if (!err?.message) return null;
+    if (err.type === 'server') return String(err.message);
+    return getInquiryErrorMessage(String(err.message), locale);
+  };
+
+  const nameError = fieldErrorText('customerName');
+  const emailError = fieldErrorText('email');
+  const phoneError = fieldErrorText('phone');
+  const subjectError = fieldErrorText('subject');
+  const messageError = fieldErrorText('message');
+
   return (
     <form
-      onSubmit={handleSubmit(onSubmit)}
+      onSubmit={handleSubmit(onSubmit, onInvalid)}
       noValidate
       className="tm-bento-surface p-6 sm:p-8 space-y-5"
     >
+      {submitError && (
+        <div
+          role="alert"
+          className="flex items-start gap-2.5 rounded-lg border border-status-danger/40 bg-[var(--status-danger-surface)] px-4 py-3 text-xs leading-relaxed text-status-danger"
+        >
+          <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          <span>{submitError}</span>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor="inquiry-type">
@@ -217,51 +327,55 @@ export function ContactForm({
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor="contact-name">
-            {isEn ? 'Full name' : 'Họ và tên'}
+            {isEn ? 'Full name' : 'Họ và tên'}{' '}
+            <span className="text-status-danger" aria-hidden="true">
+              *
+            </span>
           </Label>
           <Input
             id="contact-name"
+            required
             autoComplete="name"
             placeholder={isEn ? 'Alex Nguyen' : 'Nguyễn Minh Tuấn'}
-            aria-invalid={Boolean(errors.customerName)}
-            aria-describedby={
-              errors.customerName ? 'contact-name-error' : undefined
-            }
+            aria-invalid={Boolean(nameError)}
+            aria-describedby={nameError ? 'contact-name-error' : undefined}
             {...register('customerName')}
           />
-          {errors.customerName && (
+          {nameError && (
             <p
               id="contact-name-error"
               role="alert"
               className="text-xs text-status-danger"
             >
-              {isEn
-                ? 'Please enter at least 2 characters.'
-                : 'Vui lòng nhập họ tên tối thiểu 2 ký tự.'}
+              {nameError}
             </p>
           )}
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="contact-email">Email</Label>
+          <Label htmlFor="contact-email">
+            Email{' '}
+            <span className="text-status-danger" aria-hidden="true">
+              *
+            </span>
+          </Label>
           <Input
             id="contact-email"
             type="email"
+            required
             autoComplete="email"
             placeholder="name@company.vn"
-            aria-invalid={Boolean(errors.email)}
-            aria-describedby={errors.email ? 'contact-email-error' : undefined}
+            aria-invalid={Boolean(emailError)}
+            aria-describedby={emailError ? 'contact-email-error' : undefined}
             {...register('email')}
           />
-          {errors.email && (
+          {emailError && (
             <p
               id="contact-email-error"
               role="alert"
               className="text-xs text-status-danger"
             >
-              {isEn
-                ? 'Please enter a valid email address.'
-                : 'Địa chỉ email không hợp lệ.'}
+              {emailError}
             </p>
           )}
         </div>
@@ -277,36 +391,49 @@ export function ContactForm({
             type="tel"
             autoComplete="tel"
             placeholder="+84 90 123 4567"
+            aria-invalid={Boolean(phoneError)}
+            aria-describedby={phoneError ? 'contact-phone-error' : undefined}
             {...register('phone')}
           />
+          {phoneError && (
+            <p
+              id="contact-phone-error"
+              role="alert"
+              className="text-xs text-status-danger"
+            >
+              {phoneError}
+            </p>
+          )}
         </div>
 
         <div className="space-y-2">
           <Label htmlFor="contact-subject">
-            {isEn ? 'Subject' : 'Chủ đề'}
+            {isEn ? 'Subject' : 'Chủ đề'}{' '}
+            <span className="text-status-danger" aria-hidden="true">
+              *
+            </span>
           </Label>
           <Input
             id="contact-subject"
+            required
             placeholder={
               isEn
                 ? 'Project quote or hardware specification'
                 : 'Tư vấn báo giá hoặc cấu hình sản phẩm'
             }
-            aria-invalid={Boolean(errors.subject)}
+            aria-invalid={Boolean(subjectError)}
             aria-describedby={
-              errors.subject ? 'contact-subject-error' : undefined
+              subjectError ? 'contact-subject-error' : undefined
             }
             {...register('subject')}
           />
-          {errors.subject && (
+          {subjectError && (
             <p
               id="contact-subject-error"
               role="alert"
               className="text-xs text-status-danger"
             >
-              {isEn
-                ? 'Please enter a subject (min 3 characters).'
-                : 'Vui lòng nhập chủ đề yêu cầu.'}
+              {subjectError}
             </p>
           )}
         </div>
@@ -314,31 +441,31 @@ export function ContactForm({
 
       <div className="space-y-2">
         <Label htmlFor="contact-message">
-          {isEn ? 'Message details' : 'Nội dung chi tiết'}
+          {isEn ? 'Message details' : 'Nội dung chi tiết'}{' '}
+          <span className="text-status-danger" aria-hidden="true">
+            *
+          </span>
         </Label>
         <Textarea
           id="contact-message"
+          required
           rows={5}
           placeholder={
             isEn
               ? 'Describe your studio setup, estimated quantities, or technical requirements...'
               : 'Mô tả nhu cầu sử dụng, số lượng dự kiến hoặc yêu cầu kỹ thuật...'
           }
-          aria-invalid={Boolean(errors.message)}
-          aria-describedby={
-            errors.message ? 'contact-message-error' : undefined
-          }
+          aria-invalid={Boolean(messageError)}
+          aria-describedby={messageError ? 'contact-message-error' : undefined}
           {...register('message')}
         />
-        {errors.message && (
+        {messageError && (
           <p
             id="contact-message-error"
             role="alert"
             className="text-xs text-status-danger"
           >
-            {isEn
-              ? 'Please enter at least 10 characters.'
-              : 'Nội dung cần tối thiểu 10 ký tự.'}
+            {messageError}
           </p>
         )}
       </div>

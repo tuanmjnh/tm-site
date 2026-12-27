@@ -43,6 +43,7 @@ export function ProductDetailExperience({
     : product.attributes.length > 0
       ? 'specs'
       : 'variants';
+  const [activeTab, setActiveTab] = React.useState<string>(defaultTab);
 
   return (
     <div className="space-y-12">
@@ -71,7 +72,7 @@ export function ProductDetailExperience({
       {/* Detailed Description, Technical Specifications, and Variant Matrix */}
       {hasTabs && (
         <section className="border-t border-border pt-10 space-y-10">
-          <Tabs defaultValue={defaultTab} className="w-full">
+          <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
             <TabsList>
               {product.descriptionHtml && (
                 <TabsTrigger value="description">
@@ -100,7 +101,10 @@ export function ProductDetailExperience({
 
             {product.attributes.length > 0 && (
               <TabsContent value="specs" className="pt-4 max-w-3xl">
-                <ProductAttributeList attributes={product.attributes} />
+                <ProductAttributeList
+                  attributes={product.attributes}
+                  locale={locale}
+                />
               </TabsContent>
             )}
 
@@ -115,8 +119,8 @@ export function ProductDetailExperience({
             )}
           </Tabs>
 
-          {/* Always keep Variant Comparison Matrix scannable on multi-variant pages when viewing specs/description */}
-          {hasVariantsMatrix && (
+          {/* Keep Variant Comparison Matrix scannable only when viewing specs/description */}
+          {hasVariantsMatrix && activeTab !== 'variants' && (
             <div className="border-t border-border pt-8">
               <ProductVariantMatrix
                 product={product}

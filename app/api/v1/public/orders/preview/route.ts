@@ -2,6 +2,8 @@ import crypto from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { TmApiError } from '@/lib/api/errors';
+import { isAllowedSameOrigin } from '@/lib/security/origin';
+import { checkRateLimit, extractClientKey } from '@/lib/security/rate-limit';
 import { previewPublicOrder } from '@/server/loaders/storefront';
 
 export const dynamic = 'force-dynamic';
@@ -27,9 +29,41 @@ function noStoreJson(body: unknown, status = 200) {
   });
 }
 
+function verifySameOrigin(req: NextRequest): boolean {
+  return isAllowedSameOrigin(req);
+}
+
 export async function POST(request: NextRequest) {
   const requestId =
     request.headers.get('x-request-id')?.trim() || crypto.randomUUID();
+
+  if (!verifySameOrigin(request)) {
+    return noStoreJson(
+      {
+        ok: false,
+        error: 'INVALID_ORIGIN',
+        message: 'Nguồn gửi yêu cầu không hợp lệ.',
+      },
+      403
+    );
+  }
+
+  const rl = checkRateLimit({
+    key: `orders-preview:${extractClientKey(request.headers)}`,
+    limit: 60,
+    windowMs: 5 * 60_000,
+  });
+
+  if (!rl.allowed) {
+    return noStoreJson(
+      {
+        ok: false,
+        error: 'RATE_LIMITED',
+        message: 'Quá nhiều yêu cầu tính giá đơn hàng. Vui lòng thử lại sau.',
+      },
+      429
+    );
+  }
 
   let rawBody: unknown;
   try {

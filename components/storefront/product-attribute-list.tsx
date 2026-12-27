@@ -1,15 +1,22 @@
 import type { PublicProductAttributeDTO } from '@/lib/api/schemas';
+import {
+  formatAttributeGroupLabel,
+  formatAttributeKeyLabel,
+  type DisplayLocale,
+} from '@/lib/storefront/display-labels';
 
 export function ProductAttributeList({
   attributes,
+  locale = 'vi',
 }: {
   attributes: PublicProductAttributeDTO[];
+  locale?: DisplayLocale;
 }) {
   if (!attributes.length) return null;
 
   const grouped = new Map<string, PublicProductAttributeDTO[]>();
   for (const attr of attributes) {
-    const groupName = attr.group || 'Thông số kỹ thuật';
+    const groupName = formatAttributeGroupLabel(attr.group, locale);
     const existing = grouped.get(groupName) ?? [];
     existing.push(attr);
     grouped.set(groupName, existing);
@@ -28,7 +35,9 @@ export function ProductAttributeList({
                 key={`${groupName}-${row.label}`}
                 className="grid grid-cols-1 gap-1 px-4 py-3 text-sm sm:grid-cols-12 sm:gap-4"
               >
-                <dt className="text-text-secondary sm:col-span-5">{row.label}</dt>
+                <dt className="text-text-secondary sm:col-span-5">
+                  {formatAttributeKeyLabel(row.label, locale)}
+                </dt>
                 <dd className="font-medium text-foreground tm-tabular sm:col-span-7">
                   {row.value}
                 </dd>

@@ -11,6 +11,10 @@ import type {
   PublicProductVariantAttrDTO,
 } from '@/lib/api/schemas';
 import { useLocale } from '@/components/i18n/locale-provider';
+import {
+  formatAttributeKeyLabel,
+  formatVariantAttributesInline,
+} from '@/lib/storefront/display-labels';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -20,6 +24,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
+import { copyTextToClipboard } from '@/lib/utils/clipboard';
 
 function escapeHtml(text: string): string {
   return text
@@ -100,9 +105,10 @@ export function buildSpecSheetPlainText(params: {
   }
   if (activeAttributes && activeAttributes.length > 0) {
     lines.push(
-      `${isEn ? 'Configuration options' : 'Thông số phiên bản'}: ${activeAttributes
-        .map((a) => `${a.k}: ${a.v}`)
-        .join(' · ')}`
+      `${isEn ? 'Configuration options' : 'Thông số phiên bản'}: ${formatVariantAttributesInline(
+        activeAttributes,
+        locale
+      )}`
     );
   }
   const stockNote =
@@ -120,7 +126,9 @@ export function buildSpecSheetPlainText(params: {
     lines.push('');
     lines.push(isEn ? 'TECHNICAL SPECIFICATIONS:' : 'THÔNG SỐ KỸ THUẬT:');
     for (const attr of product.attributes) {
-      lines.push(`- ${attr.label}: ${attr.value}`);
+      lines.push(
+        `- ${formatAttributeKeyLabel(attr.label, locale)}: ${attr.value}`
+      );
     }
   }
   if (product.variants.length > 1) {
@@ -193,8 +201,8 @@ export function ProductSpecSheetDialog({
       pageUrl,
       locale,
     });
-    try {
-      await navigator.clipboard.writeText(plain);
+    const ok = await copyTextToClipboard(plain);
+    if (ok) {
       setCopied(true);
       toast.success(
         isEn
@@ -202,16 +210,26 @@ export function ProductSpecSheetDialog({
           : 'Đã sao chép bảng thông số kỹ thuật.'
       );
       window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      toast.error(
-        isEn ? 'Could not copy to clipboard.' : 'Không thể sao chép vào bộ nhớ tạm.'
-      );
+      return;
     }
+    toast.error(
+      isEn
+        ? 'Could not copy to clipboard.'
+        : 'Không thể sao chép vào bộ nhớ tạm.'
+    );
   }
 
   function handlePrint() {
     if (typeof window === 'undefined') return;
-    window.print();
+    try {
+      window.print();
+    } catch {
+      toast.error(
+        isEn
+          ? 'Printing is blocked in this preview window.'
+          : 'Trình duyệt xem trước đang chặn chức năng in.'
+      );
+    }
   }
 
   function handleDownloadHtml() {
@@ -219,7 +237,7 @@ export function ProductSpecSheetDialog({
     const rowsHtml = product.attributes
       .map(
         (attr) =>
-          `<tr><th>${escapeHtml(attr.label)}</th><td>${escapeHtml(attr.value)}</td></tr>`
+          `<tr><th>${escapeHtml(formatAttributeKeyLabel(attr.label, locale))}</th><td>${escapeHtml(attr.value)}</td></tr>`
       )
       .join('');
     const variantsRowsHtml = product.variants
@@ -421,7 +439,7 @@ export function ProductSpecSheetDialog({
               </div>
               {activeAttributes && activeAttributes.length > 0 && (
                 <p className="text-xs text-text-secondary">
-                  {activeAttributes.map((a) => `${a.k}: ${a.v}`).join(' · ')}
+                  {formatVariantAttributesInline(activeAttributes, locale)}
                 </p>
               )}
             </div>
@@ -491,7 +509,7 @@ export function ProductSpecSheetDialog({
                     {product.attributes.map((attr, idx) => (
                       <tr key={`${attr.label}-${idx}`}>
                         <th className="w-2/5 bg-subtle/40 px-3.5 py-2.5 font-medium text-text-secondary">
-                          {attr.label}
+                          {formatAttributeKeyLabel(attr.label, locale)}
                         </th>
                         <td className="px-3.5 py-2.5 text-foreground tm-tabular">
                           {attr.value}

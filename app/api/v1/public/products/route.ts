@@ -23,7 +23,7 @@ export async function GET(req: NextRequest) {
   try {
     const result = await loadProducts(
       {
-        q: sp.get('q')?.slice(0, 120) ?? undefined,
+        q: sp.get('q')?.trim().slice(0, 500) || undefined,
         category: sp.get('category')?.slice(0, 80) ?? undefined,
         availability: sp.get('availability')?.slice(0, 40) ?? undefined,
         minPrice,

@@ -123,18 +123,33 @@ export function CompareProvider({ children }: { children: React.ReactNode }) {
     [items]
   );
 
-  const removeCompare = React.useCallback((productId: string) => {
-    const next = getClientSnapshot().filter((entry) => entry.id !== productId);
-    writeToStorage(next);
-    if (next.length === 0) {
-      setModalOpen(false);
-    }
-  }, []);
+  const removeCompare = React.useCallback(
+    (productId: string) => {
+      const current = getClientSnapshot();
+      const target = current.find((entry) => entry.id === productId);
+      const next = current.filter((entry) => entry.id !== productId);
+      writeToStorage(next);
+      if (target) {
+        toast.message(
+          isEn
+            ? `Removed ${target.name} from comparison`
+            : `Đã bỏ ${target.name} khỏi danh sách so sánh`
+        );
+      }
+      if (next.length === 0) {
+        setModalOpen(false);
+      }
+    },
+    [isEn]
+  );
 
   const clearCompare = React.useCallback(() => {
     writeToStorage([]);
     setModalOpen(false);
-  }, []);
+    toast.message(
+      isEn ? 'Comparison list cleared' : 'Đã xóa toàn bộ danh sách so sánh'
+    );
+  }, [isEn]);
 
   const toggleCompare = React.useCallback(
     (item: CompareItemSummary) => {

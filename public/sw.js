@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tm-site-v6';
+const CACHE_NAME = 'tm-site-v7';
 const STATIC_ASSETS = [
   '/',
   '/products',
@@ -93,10 +93,10 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Stale-while-revalidate for tenant branding assets, static images, and immutable bundles
+  // Stale-while-revalidate for tenant branding assets and static images
+  // Do NOT cache /_next/static/ bundles here so new deployments/dev rebuilds never mismatch SSR HTML
   if (
     url.pathname.startsWith('/tenants/') ||
-    url.pathname.startsWith('/_next/static/') ||
     url.pathname.startsWith('/_next/image') ||
     url.pathname.endsWith('.png') ||
     url.pathname.endsWith('.webp') ||

@@ -18,7 +18,10 @@ export function FeaturedProductsSection({
   const isEn = locale === 'en';
 
   return (
-    <SectionContainer id="featured-products" className="border-b border-border">
+    <SectionContainer
+      id="featured-products"
+      className="overflow-x-clip border-b border-border"
+    >
       <Reveal>
         <SectionHeading
           eyebrow={isEn ? 'Public selection' : 'Tuyển chọn công khai'}
@@ -39,7 +42,7 @@ export function FeaturedProductsSection({
           }
         />
       </Reveal>
-      <ProductGrid products={products} columns={3} />
+      <ProductGrid products={products} columns={3} directionalScroll />
     </SectionContainer>
   );
 }

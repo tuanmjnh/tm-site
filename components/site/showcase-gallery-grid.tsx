@@ -68,7 +68,7 @@ export function ShowcaseGalleryGrid({
                 preset="card"
                 aspectClass="aspect-[4/3]"
                 sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 384px"
-                className="group-hover:[&_img]:scale-[1.03]"
+                className=""
               />
               <span
                 aria-hidden="true"

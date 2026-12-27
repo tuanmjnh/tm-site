@@ -7,6 +7,11 @@ import { PriceDisplay } from '@/components/site/price-display';
 import { AvailabilityBadge } from '@/components/site/availability-badge';
 import { useLocale } from '@/components/i18n/locale-provider';
 import { getSizedImageUrl } from '@/lib/media/image-sizing';
+import {
+  formatAttributeKeyLabel,
+  formatOptionValueLabel,
+  formatVariantAttributesInline,
+} from '@/lib/storefront/display-labels';
 import { cn } from '@/lib/utils';
 
 export function ProductVariantMatrix({
@@ -98,7 +103,7 @@ export function ProductVariantMatrix({
 
               {variant.attributes.length > 0 && (
                 <p className="text-xs text-text-secondary">
-                  {variant.attributes.map((a) => `${a.k}: ${a.v}`).join(' · ')}
+                  {formatVariantAttributesInline(variant.attributes, locale)}
                 </p>
               )}
 
@@ -138,7 +143,7 @@ export function ProductVariantMatrix({
       <div className="hidden md:block tm-bento-surface overflow-x-auto">
         <table className="w-full border-collapse text-left text-xs">
           <thead>
-            <tr className="border-b border-border bg-subtle/50 text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+            <tr className="border-b border-border bg-subtle/50 text-xs font-medium text-text-muted">
               <th className="px-4 py-3">{isEn ? 'Variant' : 'Phiên bản'}</th>
               <th className="px-4 py-3">SKU / Barcode</th>
               <th className="px-4 py-3">{isEn ? 'Specs' : 'Thuộc tính'}</th>
@@ -204,7 +209,7 @@ export function ProductVariantMatrix({
                           </span>
                         </div>
                         <span className="text-[11px] text-text-muted">
-                          {variant.optionName}
+                          {formatAttributeKeyLabel(variant.optionName, locale)}
                         </span>
                       </div>
                     </div>
@@ -227,9 +232,11 @@ export function ProductVariantMatrix({
                             {idx > 0 && (
                               <span className="mr-2 text-text-muted">·</span>
                             )}
-                            <span className="text-text-muted">{attr.k}:</span>{' '}
+                            <span className="text-text-muted">
+                              {formatAttributeKeyLabel(attr.k, locale)}:
+                            </span>{' '}
                             <span className="font-medium text-foreground">
-                              {attr.v}
+                              {formatOptionValueLabel(attr.v, locale)}
                             </span>
                           </span>
                         ))}

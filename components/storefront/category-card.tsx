@@ -39,7 +39,7 @@ export function CategoryCard({
           preset="card"
           aspectClass={featured ? 'aspect-[16/9]' : 'aspect-[16/10]'}
           caption={category.slug}
-          className="group-hover:[&_img]:scale-[1.03]"
+          className=""
         />
 
         <div className="space-y-1.5">

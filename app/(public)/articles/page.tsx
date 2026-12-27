@@ -4,7 +4,8 @@ import { getServerLocale } from '@/lib/i18n/server-locale';
 import { getDictionary } from '@/lib/i18n/dictionaries';
 import { buildPageMetadata } from '@/lib/seo/metadata';
 import { ArticleFormatSchema, type ArticleFormat } from '@/lib/api/schemas';
-import { loadArticles, loadBootstrap } from '@/server/loaders/storefront';
+import { loadArticlesPage, loadBootstrap } from '@/server/loaders/storefront';
+import type { ArticleMongoSort } from '@/server/db/repositories/content-repository';
 import { SiteContainer } from '@/components/site/site-container';
 import { Breadcrumbs } from '@/components/site/breadcrumbs';
 import { PageHeading } from '@/components/site/page-heading';
@@ -12,10 +13,14 @@ import { ArticlesDirectoryClient } from '@/components/content/articles-directory
 
 export const dynamic = 'force-dynamic';
 
+const ARTICLES_PAGE_LIMIT = 12;
+
 type ArticlesSearchParams = Promise<{
   format?: string;
   category?: string;
+  sort?: string;
   q?: string;
+  page?: string;
 }>;
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -44,7 +49,6 @@ export default async function ArticlesPage({
 }) {
   const [sp, locale] = await Promise.all([searchParams, getServerLocale()]);
   const dict = getDictionary(locale);
-  const { data: articles } = await loadArticles({}, locale);
 
   const parsedFormat = sp.format
     ? ArticleFormatSchema.safeParse(sp.format)
@@ -53,7 +57,33 @@ export default async function ArticlesPage({
     ? parsedFormat.data
     : 'all';
   const initialCategory = sp.category?.trim() || 'all';
-  const initialQuery = sp.q?.trim() || '';
+  const initialSort: ArticleMongoSort =
+    sp.sort === 'oldest' || sp.sort === 'title' ? sp.sort : 'newest';
+  const initialQuery = sp.q?.trim().slice(0, 500) || '';
+  const parsedPage = Number.parseInt(sp.page ?? '1', 10);
+  const initialPage = Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1;
+
+  const { data: pageData } = await loadArticlesPage(
+    {
+      format: initialFormat,
+      category: initialCategory,
+      sort: initialSort,
+      q: initialQuery || undefined,
+      page: initialPage,
+      limit: ARTICLES_PAGE_LIMIT,
+      includeFacets: true,
+    },
+    locale
+  );
+
+  const directoryKey = [
+    locale,
+    initialFormat,
+    initialCategory,
+    initialSort,
+    initialQuery,
+    pageData.page,
+  ].join('|');
 
   return (
     <SiteContainer className="py-8 sm:py-12 space-y-8">
@@ -72,9 +102,16 @@ export default async function ArticlesPage({
       </div>
 
       <ArticlesDirectoryClient
-        articles={articles}
+        key={directoryKey}
+        initialItems={pageData.items}
+        initialPage={pageData.page}
+        totalPages={pageData.totalPages}
+        total={pageData.total}
+        limit={pageData.limit}
+        facets={pageData.facets}
         initialFormat={initialFormat}
         initialCategory={initialCategory}
+        initialSort={initialSort}
         initialQuery={initialQuery}
       />
     </SiteContainer>

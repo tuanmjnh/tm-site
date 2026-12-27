@@ -97,13 +97,21 @@ let db: Firestore | null = null;
 let googleProvider: GoogleAuthProvider | null = null;
 
 if (isFirebaseConfigured) {
-  app = getApps().length ? getApp() : initializeApp(firebaseConfig);
-  auth = getAuth(app);
-  db = firestoreDatabaseId
-    ? getFirestore(app, firestoreDatabaseId)
-    : getFirestore(app);
-  googleProvider = new GoogleAuthProvider();
-  googleProvider.setCustomParameters({ prompt: 'select_account' });
+  try {
+    app = getApps().length ? getApp() : initializeApp(firebaseConfig);
+    auth = getAuth(app);
+    db = firestoreDatabaseId
+      ? getFirestore(app, firestoreDatabaseId)
+      : getFirestore(app);
+    googleProvider = new GoogleAuthProvider();
+    googleProvider.setCustomParameters({ prompt: 'select_account' });
+  } catch (error) {
+    console.warn('Firebase client initialization skipped:', error);
+    app = null;
+    auth = null;
+    db = null;
+    googleProvider = null;
+  }
 }
 
 export { auth, db, googleProvider };

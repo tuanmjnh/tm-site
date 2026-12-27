@@ -5,7 +5,7 @@ import { getServerLocale } from '@/lib/i18n/server-locale';
 
 export async function GET(req: NextRequest) {
   try {
-    const q = req.nextUrl.searchParams.get('q') ?? '';
+    const q = (req.nextUrl.searchParams.get('q') ?? '').trim().slice(0, 500);
     const limitParam = req.nextUrl.searchParams.get('limit');
     const localeParam = req.nextUrl.searchParams.get('locale');
     const locale =

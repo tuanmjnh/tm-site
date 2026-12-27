@@ -13,7 +13,12 @@ import {
   type PublicRedirectListResponse,
   type PublicRedirectLookupResponse,
 } from '@tuanmjnh/tm-admin-contracts/public/v1';
-import { clampPagination, removeVietnameseAccents } from '@tuanmjnh/tm-core';
+import { clampPagination } from '@tuanmjnh/tm-core';
+import {
+  matchesVietnameseSearch,
+  normalizeVietnameseSearchText,
+  scoreVietnameseSearchMatch,
+} from '@/lib/search/vietnamese';
 import {
   adaptBootstrapResponse,
   adaptCategoriesFromBootstrap,
@@ -62,6 +67,7 @@ import {
   createPublicOrderInMongo,
   listRedirectsFromMongo,
   loadAllSitemapRecordsFromMongo,
+  loadArticleFacetsFromMongo,
   loadBootstrapFromMongo,
   loadBrandingFromMongo,
   loadCategoryThumbnailsFromMongo,
@@ -76,6 +82,8 @@ import {
   lookupRedirectInMongo,
   previewPublicOrderInMongo,
   submitInquiryToMongo,
+  type ArticleFacetsFromMongo,
+  type ArticleMongoSort,
   type CompanyShowcaseData,
   type CreatePublicOrderInput,
   type CreatedPublicOrder,
@@ -104,7 +112,7 @@ export interface ProductQueryParams {
 export type UniversalSearchResult = UniversalSearchResultDTO;
 
 function normalizeSearchText(input: string): string {
-  return removeVietnameseAccents(input).toLowerCase().trim();
+  return normalizeVietnameseSearchText(input);
 }
 
 function stripHtmlTags(html: string): string {
@@ -112,11 +120,7 @@ function stripHtmlTags(html: string): string {
 }
 
 function matchesSearchQuery(haystack: string, rawQuery: string): boolean {
-  const qNorm = normalizeSearchText(rawQuery);
-  if (!qNorm) return true;
-  const hayNorm = normalizeSearchText(haystack);
-  const tokens = qNorm.split(/\s+/).filter(Boolean);
-  return tokens.every((token) => hayNorm.includes(token));
+  return matchesVietnameseSearch(haystack, rawQuery);
 }
 
 const ARTICLE_FORMAT_META: Record<
@@ -354,24 +358,39 @@ async function fetchRawProducts(options: {
 async function fetchRawPosts(options: {
   locale?: 'vi' | 'en';
   slug?: string;
+  q?: string;
+  format?: string;
+  category?: string;
+  sort?: ArticleMongoSort;
   page?: number;
   limit?: number;
+  maxLimit?: number;
 }): Promise<{ raw: PublicPostsResponse; source: DataSourceMode }> {
   const mode = assertConfiguredOrFixture();
   const activeLocale = options.locale ?? getServerEnv().defaultLocale;
 
   if (mode === 'mongo') {
     const page = options.page ?? 1;
-    const limit = options.limit ?? 20;
+    const limit = options.limit ?? 12;
+    const qKey = options.q?.trim().toLowerCase() ?? '';
+    const formatKey = options.format?.trim().toLowerCase() ?? 'all';
+    const catKey = options.category?.trim().toLowerCase() ?? 'all';
+    const sortKey = options.sort ?? 'newest';
+    const cacheKey = `mongo:posts:${activeLocale}:${options.slug ?? 'all'}:${formatKey}:${catKey}:${sortKey}:${page}:${limit}:${qKey}`;
     const raw = await withServerTtlCache(
-      `mongo:posts:${activeLocale}:${options.slug ?? 'all'}:${page}:${limit}`,
+      cacheKey,
       CONTENT_TTL_MS,
       () =>
         loadPostsFromMongo({
           locale: activeLocale,
           slug: options.slug,
+          q: options.q,
+          format: options.format,
+          category: options.category,
+          sort: options.sort,
           page,
           limit,
+          maxLimit: options.maxLimit,
         }),
       {
         tags: options.slug
@@ -385,11 +404,54 @@ async function fetchRawPosts(options: {
 
   if (mode === 'fixture') {
     const all = getFixturePostsV1(activeLocale);
-    const filtered = options.slug
+    let filtered = options.slug
       ? all.items.filter((p) => p.slug === options.slug)
       : all.items;
+
+    if (options.format && options.format !== 'all') {
+      const targetFmt = options.format.toLowerCase();
+      filtered = filtered.filter((p) => {
+        const pf = String(p.format ?? 'standard').toLowerCase();
+        if (targetFmt === 'guide') return pf === 'guide' || pf === 'dynamic';
+        return pf === targetFmt;
+      });
+    }
+    if (options.category && options.category !== 'all') {
+      const targetCat = options.category.trim().toLowerCase();
+      filtered = filtered.filter(
+        (p) => (p.category ?? '').trim().toLowerCase() === targetCat
+      );
+    }
+    if (options.q?.trim()) {
+      const q = options.q.trim();
+      filtered = filtered.filter((p) =>
+        matchesVietnameseSearch(
+          `${p.title} ${p.excerpt} ${p.category} ${p.author ?? ''} ${(p.tags ?? []).join(' ')}`,
+          q
+        )
+      );
+    }
+    if (options.sort === 'oldest') {
+      filtered = [...filtered].sort(
+        (a, b) => Date.parse(String(a.updatedAt)) - Date.parse(String(b.updatedAt))
+      );
+    } else if (options.sort === 'title') {
+      filtered = [...filtered].sort((a, b) => a.title.localeCompare(b.title));
+    }
+
+    const page = Math.max(1, options.page ?? 1);
+    const limit = Math.min(options.maxLimit ?? 24, Math.max(1, options.limit ?? 12));
+    const start = (page - 1) * limit;
+    const paged = options.slug ? filtered : filtered.slice(start, start + limit);
+
     return {
-      raw: { ...all, total: filtered.length, items: filtered },
+      raw: {
+        ...all,
+        page,
+        limit,
+        total: filtered.length,
+        items: paged,
+      },
       source: 'fixture',
     };
   }
@@ -401,7 +463,7 @@ async function fetchRawPosts(options: {
         locale: activeLocale,
         slug: options.slug,
         page: options.page ?? 1,
-        limit: options.limit ?? 20,
+        limit: options.limit ?? 12,
       })
   );
   return { raw, source: 'live' };
@@ -1232,41 +1294,147 @@ export async function loadProducts(
   };
 }
 
+export interface ArticleFacetsDTO {
+  total: number;
+  formats: Record<string, number>;
+  categories: Array<{ name: string; count: number }>;
+}
+
+export interface ArticleListPageDTO {
+  items: PublicContentSummaryDTO[];
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+  facets: ArticleFacetsDTO;
+}
+
+export async function loadArticleFacets(
+  locale?: 'vi' | 'en'
+): Promise<LoaderResult<ArticleFacetsDTO>> {
+  const mode = assertConfiguredOrFixture();
+  const activeLocale = locale ?? getServerEnv().defaultLocale;
+
+  if (mode === 'mongo') {
+    const facets: ArticleFacetsFromMongo = await withServerTtlCache(
+      `mongo:post-facets:${activeLocale}`,
+      CONTENT_TTL_MS,
+      () => loadArticleFacetsFromMongo(activeLocale),
+      {
+        tags: [CACHE_TAGS.content],
+        staleWhileRevalidateMs: CONTENT_TTL_MS * 2,
+      }
+    );
+    return { data: facets, source: 'mongo' };
+  }
+
+  const fallbackPosts = await fetchRawPosts({
+    locale: activeLocale,
+    page: 1,
+    limit: 50,
+    maxLimit: 50,
+  });
+  const summaries = fallbackPosts.raw.items.map(adaptPostToSummary);
+  const formats: Record<string, number> = {};
+  const catMap = new Map<string, number>();
+  for (const item of summaries) {
+    formats[item.format] = (formats[item.format] ?? 0) + 1;
+    const cat = item.category?.trim() || 'Journal';
+    catMap.set(cat, (catMap.get(cat) ?? 0) + 1);
+  }
+  const categories = Array.from(catMap.entries())
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+
+  return {
+    data: {
+      total: fallbackPosts.raw.total,
+      formats,
+      categories,
+    },
+    source: fallbackPosts.source,
+  };
+}
+
+export async function loadArticlesPage(
+  options?: {
+    format?: ArticleFormat | 'all';
+    category?: string;
+    q?: string;
+    sort?: ArticleMongoSort;
+    page?: number;
+    limit?: number;
+    includeFacets?: boolean;
+  },
+  locale?: 'vi' | 'en'
+): Promise<LoaderResult<ArticleListPageDTO>> {
+  const activeLocale = locale ?? getServerEnv().defaultLocale;
+  const page = Math.max(1, Math.trunc(options?.page ?? 1));
+  const limit = Math.min(24, Math.max(1, Math.trunc(options?.limit ?? 12)));
+  const q = options?.q?.trim().slice(0, 500) || undefined;
+  const format =
+    options?.format && options.format !== 'all' ? options.format : undefined;
+  const category =
+    options?.category && options.category !== 'all'
+      ? options.category.trim().slice(0, 120)
+      : undefined;
+  const sort: ArticleMongoSort =
+    options?.sort === 'oldest' || options?.sort === 'title'
+      ? options.sort
+      : 'newest';
+
+  const shouldIncludeFacets = options?.includeFacets !== false;
+  const [postsRes, facetsRes] = await Promise.all([
+    fetchRawPosts({
+      locale: activeLocale,
+      q,
+      format,
+      category,
+      sort,
+      page,
+      limit,
+      maxLimit: 24,
+    }),
+    shouldIncludeFacets
+      ? loadArticleFacets(activeLocale)
+      : Promise.resolve(null),
+  ]);
+
+  const items = postsRes.raw.items.map(adaptPostToSummary);
+  const total = postsRes.raw.total;
+  const totalPages = total === 0 ? 0 : Math.ceil(total / limit);
+
+  return {
+    data: {
+      items,
+      page,
+      limit,
+      total,
+      totalPages,
+      facets: facetsRes?.data ?? { total, formats: {}, categories: [] },
+    },
+    source: postsRes.source,
+  };
+}
+
 export async function loadArticles(
-  options?: { format?: ArticleFormat | 'all'; q?: string },
+  options?: { format?: ArticleFormat | 'all'; q?: string; limit?: number },
   locale?: 'vi' | 'en'
 ): Promise<LoaderResult<PublicContentSummaryDTO[]>> {
   const activeLocale = locale ?? getServerEnv().defaultLocale;
   const postsRes = await fetchRawPosts({
     locale: activeLocale,
+    format: options?.format,
+    q: options?.q,
     page: 1,
-    limit: 50,
+    limit: Math.min(24, Math.max(1, options?.limit ?? 12)),
+    maxLimit: 24,
   });
 
-  const all = postsRes.raw.items.map(adaptPostToSummary);
-  const q = options?.q?.trim() ?? '';
-
-  const filtered = all.filter((item) => {
-    if (options?.format && options.format !== 'all' && item.format !== options.format) {
-      return false;
-    }
-    if (q) {
-      const formatMeta = ARTICLE_FORMAT_META[item.format];
-      const hay = [
-        item.title,
-        item.excerpt,
-        item.category,
-        item.tags.join(' '),
-        formatMeta?.vi ?? '',
-        formatMeta?.en ?? '',
-        formatMeta?.keywords ?? '',
-      ].join(' ');
-      if (!matchesSearchQuery(hay, q)) return false;
-    }
-    return true;
-  });
-
-  return { data: filtered, source: postsRes.source };
+  return {
+    data: postsRes.raw.items.map(adaptPostToSummary),
+    source: postsRes.source,
+  };
 }
 
 export async function loadUniversalSearch(
@@ -1282,7 +1450,8 @@ export async function loadUniversalSearch(
     bootstrapRes,
     showcaseRes,
     productsRes,
-    allArticlesRes,
+    articlesPageRes,
+    articleFacetsRes,
     categoriesRes,
     rawPagesRes,
     rawBootstrapRes,
@@ -1292,7 +1461,11 @@ export async function loadUniversalSearch(
     hasQuery
       ? loadProducts({ q, page: 1, limit: 12 }, activeLocale)
       : loadProducts({ page: 1, limit: 6 }, activeLocale),
-    loadArticles({}, activeLocale),
+    loadArticlesPage(
+      { q: hasQuery ? q : undefined, page: 1, limit: hasQuery ? 12 : 4, includeFacets: false },
+      activeLocale
+    ),
+    loadArticleFacets(activeLocale),
     loadCategories(activeLocale),
     fetchRawPages({ locale: activeLocale }).catch(() => ({
       raw: { items: [], total: 0 },
@@ -1303,46 +1476,54 @@ export async function loadUniversalSearch(
 
   const bootstrap = bootstrapRes.data;
   const showcase = showcaseRes.data;
-  const allArticles = allArticlesRes.data;
+  const searchedArticles = articlesPageRes.data.items;
 
-  // 1. Matched articles (title, excerpt, category, tags, format keywords)
+  // 1. Matched articles ranked by exact-accent priority (already filtered across full MongoDB)
   const matchedArticles = hasQuery
-    ? allArticles.filter((item) => {
-        const fmtMeta = ARTICLE_FORMAT_META[item.format];
-        const hay = [
-          item.title,
-          item.excerpt,
-          item.category,
-          item.tags.join(' '),
-          fmtMeta?.vi ?? '',
-          fmtMeta?.en ?? '',
-          fmtMeta?.keywords ?? '',
-        ].join(' ');
-        return matchesSearchQuery(hay, q);
+    ? [...searchedArticles].sort((a, b) => {
+        const score = (item: PublicContentSummaryDTO) => {
+          const fmtMeta = ARTICLE_FORMAT_META[item.format];
+          const hay = [
+            item.title,
+            item.excerpt,
+            item.category,
+            item.tags.join(' '),
+            fmtMeta?.vi ?? '',
+            fmtMeta?.en ?? '',
+            fmtMeta?.keywords ?? '',
+          ].join(' ');
+          return scoreVietnameseSearchMatch(hay, q);
+        };
+        return score(b) - score(a);
       })
-    : allArticles.slice(0, 4);
+    : searchedArticles.slice(0, 4);
 
   // 2. Matched product categories (also match broad keywords like "danh muc", "san pham")
   const matchedCategories = hasQuery
-    ? categoriesRes.data.filter((c) => {
-        const hay = [
-          c.name,
-          c.slug,
-          c.description ?? '',
-          'danh muc san pham nhom hang catalog category products',
-        ].join(' ');
-        return matchesSearchQuery(hay, q);
-      })
+    ? categoriesRes.data
+        .map((c) => {
+          const hay = [
+            c.name,
+            c.slug,
+            c.description ?? '',
+            'danh muc san pham nhom hang catalog category products',
+          ].join(' ');
+          return { item: c, score: scoreVietnameseSearchMatch(hay, q) };
+        })
+        .filter((entry) => entry.score > 0)
+        .sort((a, b) => b.score - a.score)
+        .map((entry) => entry.item)
     : categoriesRes.data.slice(0, 8);
 
-  // 3. Article categories & article formats (loại tin & chuyên mục bài viết)
+  // 3. Full-collection article categories & article formats (no 50-record cap)
   const formatCounts = new Map<ArticleFormat, number>();
+  for (const [fmtKey, count] of Object.entries(articleFacetsRes.data.formats)) {
+    formatCounts.set(fmtKey as ArticleFormat, count);
+  }
   const articleCatCounts = new Map<string, number>();
-  for (const article of allArticles) {
-    formatCounts.set(article.format, (formatCounts.get(article.format) ?? 0) + 1);
-    const catName = article.category?.trim();
-    if (catName) {
-      articleCatCounts.set(catName, (articleCatCounts.get(catName) ?? 0) + 1);
+  for (const cat of articleFacetsRes.data.categories) {
+    if (cat.name.trim()) {
+      articleCatCounts.set(cat.name.trim(), cat.count);
     }
   }
 
@@ -1508,7 +1689,7 @@ export async function loadUniversalSearch(
         subtitle: isEn
           ? 'Check live fulfillment and shipping status by order code and phone.'
           : 'Kiểm tra trạng thái xử lý và giao nhận theo mã đơn hàng & số điện thoại.',
-        href: '/orders',
+        href: '/orders/lookup',
         badge: isEn ? 'Orders' : 'Đơn hàng',
       },
       searchable:

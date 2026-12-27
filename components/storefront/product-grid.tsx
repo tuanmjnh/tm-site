@@ -7,8 +7,10 @@ import {
 } from '@/components/storefront/catalog-view-context';
 import { ProductCard } from '@/components/storefront/product-card';
 import {
+  ScrollDirectional,
   StaggerGrid,
   StaggerItem,
+  type ScrollMotionDirection,
 } from '@/components/motion/motion-primitives';
 import { cn } from '@/lib/utils';
 
@@ -17,12 +19,14 @@ export function ProductGrid({
   compact = false,
   columns = 3,
   layout,
+  directionalScroll = false,
   className,
 }: {
   products: PublicProductCardDTO[];
   compact?: boolean;
   columns?: 2 | 3;
   layout?: CatalogViewMode;
+  directionalScroll?: boolean;
   className?: string;
 }) {
   const { viewMode } = useCatalogViewMode();
@@ -52,15 +56,27 @@ export function ProductGrid({
         className
       )}
     >
-      {products.map((product) => (
-        <StaggerItem key={product.id}>
+      {products.map((product, idx) => {
+        const card = (
           <ProductCard
             product={product}
             compact={compact || activeLayout === 'compact'}
             layout={activeLayout}
           />
-        </StaggerItem>
-      ))}
+        );
+
+        if (directionalScroll) {
+          const dir: ScrollMotionDirection =
+            idx % 3 === 0 ? 'left' : idx % 3 === 1 ? 'up' : 'right';
+          return (
+            <ScrollDirectional key={product.id} direction={dir} distance={36}>
+              {card}
+            </ScrollDirectional>
+          );
+        }
+
+        return <StaggerItem key={product.id}>{card}</StaggerItem>;
+      })}
     </StaggerGrid>
   );
 }

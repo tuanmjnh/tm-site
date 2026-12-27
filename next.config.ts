@@ -100,8 +100,32 @@ const remotePatterns: NonNullable<NextConfig["images"]>["remotePatterns"] = [
   },
 ];
 
+function resolveAllowedDevOrigins(): string[] {
+  const origins = new Set<string>(["**.run.app", "127.0.0.1"]);
+
+  for (const rawUrl of [process.env.APP_URL, process.env.NEXT_PUBLIC_APP_URL]) {
+    if (!rawUrl) continue;
+    try {
+      const host = new URL(rawUrl).hostname.toLowerCase();
+      if (host) origins.add(host);
+    } catch {
+      // ignore invalid URL
+    }
+  }
+
+  for (const entry of (process.env.TM_ALLOWED_DEV_ORIGINS ?? "").split(",")) {
+    const cleaned = entry.trim().toLowerCase();
+    if (cleaned) origins.add(cleaned);
+  }
+
+  return Array.from(origins);
+}
+
+const allowedDevOrigins = resolveAllowedDevOrigins();
+
 const nextConfig: NextConfig = {
   ...(nextDistDir ? { distDir: nextDistDir } : {}),
+  allowedDevOrigins,
   reactStrictMode: true,
   devIndicators: false,
   typescript: {
@@ -132,6 +156,76 @@ const nextConfig: NextConfig = {
         source: "/manifest.json",
         destination: "/manifest.webmanifest",
       },
+    ];
+  },
+  async redirects() {
+    return [
+      { source: "/old-shop", destination: "/products", permanent: true },
+      { source: "/san-pham", destination: "/products", permanent: true },
+      {
+        source: "/san-pham/:slug",
+        destination: "/categories/:slug",
+        permanent: true,
+      },
+      {
+        source: "/danh-muc/:slug",
+        destination: "/categories/:slug",
+        permanent: true,
+      },
+      { source: "/blog", destination: "/articles", permanent: true },
+      { source: "/blog/:path*", destination: "/articles", permanent: true },
+      { source: "/tin-tuc", destination: "/articles", permanent: true },
+      {
+        source: "/tin-tuc/huong-dan",
+        destination: "/articles?format=guide",
+        permanent: false,
+      },
+      {
+        source: "/tin-tuc/:slug",
+        destination: "/content/:slug",
+        permanent: true,
+      },
+      {
+        source: "/huong-dan",
+        destination: "/articles?format=guide",
+        permanent: false,
+      },
+      { source: "/gioi-thieu", destination: "/about", permanent: true },
+      { source: "/lien-he", destination: "/contact", permanent: true },
+      { source: "/contact-us", destination: "/contact", permanent: true },
+      { source: "/ho-tro", destination: "/contact", permanent: false },
+      {
+        source: "/bao-hanh",
+        destination: "/content/chinh-sach-bao-hanh",
+        permanent: true,
+      },
+      {
+        source: "/chinh-sach-bao-hanh",
+        destination: "/content/chinh-sach-bao-hanh",
+        permanent: true,
+      },
+      {
+        source: "/privacy",
+        destination: "/content/chinh-sach-bao-mat",
+        permanent: false,
+      },
+      {
+        source: "/chinh-sach-bao-mat",
+        destination: "/content/chinh-sach-bao-mat",
+        permanent: true,
+      },
+      {
+        source: "/terms",
+        destination: "/content/dieu-khoan-su-dung",
+        permanent: false,
+      },
+      {
+        source: "/dieu-khoan-su-dung",
+        destination: "/content/dieu-khoan-su-dung",
+        permanent: true,
+      },
+      { source: "/khuyen-mai-tet", destination: "/products", permanent: false },
+      { source: "/orders", destination: "/orders/lookup", permanent: false },
     ];
   },
   async headers() {

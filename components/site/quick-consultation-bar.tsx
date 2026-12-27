@@ -197,13 +197,13 @@ export function QuickConsultationBar({
         {open && (
           <motion.div
             key="quick-consult-panel"
-            initial={{ opacity: 0, y: 12, scale: 0.96 }}
+            initial={false}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 12, scale: 0.96 }}
             transition={SPRING_SNAPPY}
             role="dialog"
             aria-label={isEn ? 'Quick consultation' : 'Tư vấn & báo giá nhanh'}
-            className="mb-3 w-[calc(100vw-2rem)] max-w-sm rounded-xl border border-border bg-elevated shadow-xl overflow-hidden"
+            className="mb-3 w-[calc(100vw-2rem)] max-w-sm rounded-xl border border-border bg-elevated shadow-xl overflow-hidden animate-in fade-in-0 zoom-in-95 slide-in-from-bottom-2 duration-150"
           >
             {/* Header */}
             <div className="flex items-center justify-between gap-2 border-b border-border bg-subtle/60 px-4 py-3">

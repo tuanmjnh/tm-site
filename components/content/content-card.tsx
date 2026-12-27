@@ -8,7 +8,7 @@ import { ResponsiveImage } from '@/components/site/responsive-image';
 import {
   FormatIcon,
   getFormatLabel,
-} from '@/components/content/multi-format-article-view';
+} from '@/components/content/article-format-meta';
 import { useLocale } from '@/components/i18n/locale-provider';
 
 export function ContentCard({
@@ -81,7 +81,7 @@ export function ContentCard({
               preset="card"
               aspectClass="aspect-[16/10]"
               sizes="(max-width: 640px) 100vw, 288px"
-              className="group-hover:[&_img]:scale-[1.03]"
+              className=""
             />
           </div>
 
@@ -110,7 +110,10 @@ export function ContentCard({
 
             <span className="inline-flex items-center gap-1 text-xs font-medium text-foreground transition-colors duration-200 group-hover:text-primary">
               <span>{dict.common.learnMore}</span>
-              <ArrowUpRight className="size-3.5" aria-hidden="true" />
+              <ArrowUpRight
+                className="size-3.5 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                aria-hidden="true"
+              />
             </span>
           </div>
         </Link>
@@ -132,7 +135,7 @@ export function ContentCard({
             }
             preset="card"
             aspectClass="aspect-[16/10]"
-            className="group-hover:[&_img]:scale-[1.03]"
+            className=""
           />
         </div>
 
@@ -151,7 +154,10 @@ export function ContentCard({
 
           <span className="inline-flex items-center gap-1 text-xs font-medium text-foreground transition-colors duration-200 group-hover:text-primary">
             <span>{dict.common.learnMore}</span>
-            <ArrowUpRight className="size-3.5" aria-hidden="true" />
+            <ArrowUpRight
+              className="size-3.5 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+              aria-hidden="true"
+            />
           </span>
         </div>
       </Link>

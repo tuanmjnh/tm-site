@@ -20,14 +20,41 @@ import { cn } from '@/lib/utils';
 export function ServiceWorkerRegistrar() {
   React.useEffect(() => {
     if (
-      typeof window !== 'undefined' &&
-      'serviceWorker' in navigator &&
-      window.isSecureContext
+      typeof window === 'undefined' ||
+      !('serviceWorker' in navigator) ||
+      !window.isSecureContext
     ) {
-      navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {
-        // Ignore registration errors in restricted preview sandboxes
-      });
+      return;
     }
+
+    if (process.env.NODE_ENV !== 'production') {
+      // Unregister any stale service workers and clear old caches in dev/preview
+      // so mismatched /_next/static/ chunks never break React hydration.
+      navigator.serviceWorker
+        .getRegistrations()
+        .then((registrations) =>
+          Promise.all(registrations.map((reg) => reg.unregister()))
+        )
+        .catch(() => undefined);
+
+      if ('caches' in window) {
+        window.caches
+          .keys()
+          .then((keys) =>
+            Promise.all(
+              keys
+                .filter((key) => key.startsWith('tm-site-'))
+                .map((key) => window.caches.delete(key))
+            )
+          )
+          .catch(() => undefined);
+      }
+      return;
+    }
+
+    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {
+      // Ignore registration errors in restricted preview sandboxes
+    });
   }, []);
 
   return null;

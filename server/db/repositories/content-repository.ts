@@ -19,6 +19,10 @@ import {
 } from '@tuanmjnh/tm-core';
 import { getSiteMongoDb } from '@/server/db/mongo';
 import {
+  buildVietnameseAccentInsensitiveRegex,
+  tokenizeSearchQuery,
+} from '@/lib/search/vietnamese';
+import {
   ACTIVE_NOT_DELETED_FILTER,
   PRIVATE_FIELD_EXCLUSION,
   type RawDoc,
@@ -37,19 +41,87 @@ import {
   resolveCollection,
 } from '@/server/db/repositories/shared';
 
+export type ArticleMongoSort = 'newest' | 'oldest' | 'title';
+
+function escapeRegExp(input: string): string {
+  return input.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function buildPublishedPostsBaseFilter(): Record<string, unknown>[] {
+  return [
+    ACTIVE_NOT_DELETED_FILTER,
+    {
+      $or: [
+        { status: { $in: ['published', 'active'] } },
+        { isPublished: true },
+      ],
+    },
+  ];
+}
+
+function buildFormatFilterClause(rawFormat: string): Record<string, unknown> {
+  const lowered = rawFormat.trim().toLowerCase();
+  if (lowered === 'guide' || lowered === 'dynamic') {
+    const match = { $in: ['guide', 'dynamic', 'GUIDE', 'DYNAMIC'] };
+    return {
+      $or: [{ format: match }, { postFormat: match }, { type: match }],
+    };
+  }
+  if (lowered === 'standard') {
+    const nonStandard = [
+      'gallery',
+      'video',
+      'audio',
+      'quote',
+      'link',
+      'guide',
+      'dynamic',
+      'GALLERY',
+      'VIDEO',
+      'AUDIO',
+      'QUOTE',
+      'LINK',
+      'GUIDE',
+      'DYNAMIC',
+    ];
+    return {
+      $and: [
+        { format: { $nin: nonStandard } },
+        { postFormat: { $nin: nonStandard } },
+        { type: { $nin: nonStandard } },
+      ],
+    };
+  }
+  const exactRe = new RegExp(`^${escapeRegExp(lowered)}$`, 'i');
+  return {
+    $or: [{ format: exactRe }, { postFormat: exactRe }, { type: exactRe }],
+  };
+}
+
+function mapRawFormatToUiKey(raw: unknown): string {
+  const normalized = normalizePostFormat(raw);
+  return normalized === 'dynamic' ? 'guide' : normalized;
+}
+
 export async function loadPostsFromMongo(options: {
   locale: 'vi' | 'en';
   slug?: string;
+  q?: string;
+  format?: string;
+  category?: string;
+  sort?: ArticleMongoSort;
   page?: number;
   limit?: number;
+  maxLimit?: number;
 }): Promise<PublicPostsResponse> {
   const db = await getSiteMongoDb();
   const { locale } = options;
+  const maxAllowed = Math.min(Math.max(1, options.maxLimit ?? 24), 50);
   const clamped = clampPagination({
     page: options.page,
     limit: options.limit,
-    defaultLimit: 20,
-    maxLimit: 50,
+    defaultLimit: 12,
+    maxLimit: maxAllowed,
   });
 
   const collName = await resolveCollection(db, ['posts', 'articles']);
@@ -63,15 +135,7 @@ export async function loadPostsFromMongo(options: {
     });
   }
 
-  const andClauses: Record<string, unknown>[] = [
-    ACTIVE_NOT_DELETED_FILTER,
-    {
-      $or: [
-        { status: { $in: ['published', 'active'] } },
-        { isPublished: true },
-      ],
-    },
-  ];
+  const andClauses: Record<string, unknown>[] = buildPublishedPostsBaseFilter();
 
   if (typeof options.slug === 'string' && options.slug.trim()) {
     const cleanSlug = options.slug.trim();
@@ -86,6 +150,82 @@ export async function loadPostsFromMongo(options: {
     });
   }
 
+  if (
+    typeof options.format === 'string' &&
+    options.format.trim() &&
+    options.format.trim().toLowerCase() !== 'all'
+  ) {
+    andClauses.push(buildFormatFilterClause(options.format));
+  }
+
+  if (
+    typeof options.category === 'string' &&
+    options.category.trim() &&
+    options.category.trim().toLowerCase() !== 'all'
+  ) {
+    const cleanCat = options.category.trim().slice(0, 120);
+    const catRe = new RegExp(`^${escapeRegExp(cleanCat)}$`, 'i');
+    andClauses.push({
+      $or: [
+        { categoryName: catRe },
+        { 'categoryName.vi': catRe },
+        { 'categoryName.en': catRe },
+        { category: catRe },
+        { 'category.vi': catRe },
+        { 'category.en': catRe },
+      ],
+    });
+  }
+
+  if (typeof options.q === 'string' && options.q.trim()) {
+    const tokens = tokenizeSearchQuery(options.q.trim().slice(0, 500)).slice(
+      0,
+      16
+    );
+    for (const token of tokens) {
+      const safeRegex = buildVietnameseAccentInsensitiveRegex(token);
+      andClauses.push({
+        $or: [
+          { title: safeRegex },
+          { 'title.vi': safeRegex },
+          { 'title.en': safeRegex },
+          { name: safeRegex },
+          { 'name.vi': safeRegex },
+          { 'name.en': safeRegex },
+          { slug: safeRegex },
+          { 'slug.vi': safeRegex },
+          { 'slug.en': safeRegex },
+          { excerpt: safeRegex },
+          { 'excerpt.vi': safeRegex },
+          { 'excerpt.en': safeRegex },
+          { summary: safeRegex },
+          { 'summary.vi': safeRegex },
+          { 'summary.en': safeRegex },
+          { description: safeRegex },
+          { 'description.vi': safeRegex },
+          { 'description.en': safeRegex },
+          { categoryName: safeRegex },
+          { 'categoryName.vi': safeRegex },
+          { 'categoryName.en': safeRegex },
+          { category: safeRegex },
+          { 'category.vi': safeRegex },
+          { 'category.en': safeRegex },
+          { authorName: safeRegex },
+          { author: safeRegex },
+          { tags: safeRegex },
+          { 'seo.keywords': safeRegex },
+        ],
+      });
+    }
+  }
+
+  const sortSpec: Record<string, 1 | -1> =
+    options.sort === 'oldest'
+      ? { publishedAt: 1, updatedAt: 1, createdAt: 1 }
+      : options.sort === 'title'
+        ? { [`title.${locale}`]: 1, title: 1, publishedAt: -1 }
+        : { publishedAt: -1, updatedAt: -1, createdAt: -1 };
+
   const filter = { $and: andClauses };
   const coll = db.collection(collName);
 
@@ -93,7 +233,7 @@ export async function loadPostsFromMongo(options: {
     coll.countDocuments(filter),
     coll
       .find(filter, { projection: PRIVATE_FIELD_EXCLUSION })
-      .sort({ publishedAt: -1, updatedAt: -1, createdAt: -1 })
+      .sort(sortSpec)
       .skip(clamped.skip)
       .limit(clamped.limit)
       .toArray(),
@@ -150,6 +290,85 @@ export async function loadPostsFromMongo(options: {
   });
   assertNoPrivatePublicFields(parsed);
   return parsed;
+}
+
+export interface ArticleFacetsFromMongo {
+  total: number;
+  formats: Record<string, number>;
+  categories: Array<{ name: string; count: number }>;
+}
+
+/**
+ * Full-collection facet aggregation for articles (no 50-record cap).
+ */
+export async function loadArticleFacetsFromMongo(
+  locale: 'vi' | 'en'
+): Promise<ArticleFacetsFromMongo> {
+  const db = await getSiteMongoDb();
+  const collName = await resolveCollection(db, ['posts', 'articles']);
+  if (!collName) {
+    return { total: 0, formats: {}, categories: [] };
+  }
+
+  const matchFilter = { $and: buildPublishedPostsBaseFilter() };
+  const coll = db.collection(collName);
+
+  const [facetResult] = (await coll
+    .aggregate([
+      { $match: matchFilter },
+      {
+        $facet: {
+          total: [{ $count: 'count' }],
+          formats: [
+            {
+              $project: {
+                rawFormat: {
+                  $ifNull: [
+                    '$format',
+                    { $ifNull: ['$postFormat', { $ifNull: ['$type', 'standard'] }] },
+                  ],
+                },
+              },
+            },
+            { $group: { _id: '$rawFormat', count: { $sum: 1 } } },
+          ],
+          categories: [
+            {
+              $project: {
+                rawCategory: { $ifNull: ['$categoryName', '$category'] },
+              },
+            },
+            { $group: { _id: '$rawCategory', count: { $sum: 1 } } },
+            { $sort: { count: -1 } },
+            { $limit: 40 },
+          ],
+        },
+      },
+    ])
+    .toArray()) as Array<{
+    total?: Array<{ count?: number }>;
+    formats?: Array<{ _id: unknown; count?: number }>;
+    categories?: Array<{ _id: unknown; count?: number }>;
+  }>;
+
+  const total = facetResult?.total?.[0]?.count ?? 0;
+
+  const formats: Record<string, number> = {};
+  for (const row of facetResult?.formats ?? []) {
+    const key = mapRawFormatToUiKey(row._id);
+    formats[key] = (formats[key] ?? 0) + (row.count ?? 0);
+  }
+
+  const catMap = new Map<string, number>();
+  for (const row of facetResult?.categories ?? []) {
+    const label = asText(row._id, locale, 'Journal').trim() || 'Journal';
+    catMap.set(label, (catMap.get(label) ?? 0) + (row.count ?? 0));
+  }
+  const categories = Array.from(catMap.entries())
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+
+  return { total, formats, categories };
 }
 
 export async function loadPagesFromMongo(options: {

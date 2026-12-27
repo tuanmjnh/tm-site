@@ -1,7 +1,8 @@
 'use client';
 
+import * as React from 'react';
 import Link from 'next/link';
-import { motion } from 'motion/react';
+import { motion, useScroll, useSpring, useTransform } from 'motion/react';
 import { ArrowRight } from 'lucide-react';
 import type { PublicHomeResponseDTO } from '@/lib/api/schemas';
 import { Button } from '@/components/ui/button';
@@ -14,12 +15,45 @@ export function HeroSection({
 }: {
   hero: PublicHomeResponseDTO['hero'];
 }) {
+  const sectionRef = React.useRef<HTMLElement | null>(null);
+  const { scrollYProgress } = useScroll({
+    target: sectionRef,
+    offset: ['start start', 'end start'],
+  });
+
+  const textY = useSpring(useTransform(scrollYProgress, [0, 1], [0, -32]), {
+    stiffness: 160,
+    damping: 26,
+    mass: 0.35,
+  });
+  const textX = useSpring(useTransform(scrollYProgress, [0, 1], [0, -24]), {
+    stiffness: 160,
+    damping: 26,
+    mass: 0.35,
+  });
+  const mediaY = useSpring(useTransform(scrollYProgress, [0, 1], [0, 42]), {
+    stiffness: 160,
+    damping: 26,
+    mass: 0.35,
+  });
+  const mediaX = useSpring(useTransform(scrollYProgress, [0, 1], [0, 24]), {
+    stiffness: 160,
+    damping: 26,
+    mass: 0.35,
+  });
+
   return (
-    <section className="border-b border-border py-12 sm:py-16 lg:py-20">
+    <section
+      ref={sectionRef}
+      className="overflow-x-clip border-b border-border py-12 sm:py-16 lg:py-20"
+    >
       <SiteContainer>
         <div className="grid grid-cols-1 items-stretch gap-8 lg:grid-cols-12 lg:gap-10">
-          {/* Primary typographic column with staggered architectural reveal */}
-          <div className="flex flex-col justify-between gap-8 lg:col-span-7">
+          {/* Primary typographic column with subtle left+up scroll parallax */}
+          <motion.div
+            style={{ x: textX, y: textY }}
+            className="flex flex-col justify-between gap-8 will-change-transform lg:col-span-7"
+          >
             <div className="space-y-5">
               {hero.eyebrow && (
                 <motion.p
@@ -87,18 +121,19 @@ export function HeroSection({
                 )}
               </motion.div>
             </div>
-          </div>
+          </motion.div>
 
-          {/* Focal visual Bento frame */}
+          {/* Focal visual Bento frame with opposite right+down scroll parallax */}
           <motion.div
+            style={{ x: mediaX, y: mediaY }}
             initial={false}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
+            animate={{ opacity: 1, scale: 1 }}
             transition={{
               duration: 0.56,
               delay: 0.12,
               ease: ARCHITECTURAL_EASE,
             }}
-            className="lg:col-span-5"
+            className="will-change-transform lg:col-span-5"
           >
             <div className="tm-bento-surface flex h-full flex-col justify-between p-4">
               <ResponsiveImage

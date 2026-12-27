@@ -4,7 +4,6 @@ import * as React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useSearchParams } from 'next/navigation';
-import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeftRight,
   ArrowUpRight,
@@ -29,6 +28,7 @@ import { useCart } from '@/components/commerce/cart-provider';
 import { useLocale } from '@/components/i18n/locale-provider';
 import { PriceDisplay } from '@/components/site/price-display';
 import { AvailabilityBadge } from '@/components/site/availability-badge';
+import { formatAttributeKeyLabel } from '@/lib/storefront/display-labels';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -37,7 +37,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { SPRING_SNAPPY } from '@/components/motion/motion-primitives';
+import { copyTextToClipboard } from '@/lib/utils/clipboard';
 import { cn } from '@/lib/utils';
 
 interface ComparedProductDetail {
@@ -140,8 +140,8 @@ export function CompareTray() {
   async function handleCopyCompareLink() {
     if (typeof window === 'undefined' || items.length < 2) return;
     const shareUrl = `${window.location.origin}/products?compare=${encodeURIComponent(slugsKey)}`;
-    try {
-      await navigator.clipboard.writeText(shareUrl);
+    const ok = await copyTextToClipboard(shareUrl);
+    if (ok) {
       setCopiedShare(true);
       toast.success(
         isEn
@@ -149,13 +149,13 @@ export function CompareTray() {
           : 'Đã sao chép đường dẫn so sánh sản phẩm.'
       );
       window.setTimeout(() => setCopiedShare(false), 2000);
-    } catch {
-      toast.error(
-        isEn
-          ? 'Unable to copy link.'
-          : 'Không thể sao chép đường dẫn vào bộ nhớ tạm.'
-      );
+      return;
     }
+    toast.error(
+      isEn
+        ? 'Unable to copy link.'
+        : 'Không thể sao chép đường dẫn vào bộ nhớ tạm.'
+    );
   }
 
   React.useEffect(() => {
@@ -240,17 +240,11 @@ export function CompareTray() {
         <CompareShareUrlLoader />
       </React.Suspense>
       {/* Compact Floating Comparison Dock */}
-      <AnimatePresence>
-        <motion.div
-          key="compare-dock"
-          initial={{ y: 36, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          exit={{ y: 36, opacity: 0 }}
-          transition={SPRING_SNAPPY}
-          role="region"
-          aria-label={isEn ? 'Product comparison dock' : 'Thanh so sánh sản phẩm'}
-          className="fixed bottom-16 left-1/2 z-30 w-[calc(100%-1.5rem)] max-w-2xl -translate-x-1/2 md:bottom-5"
-        >
+      <div
+        role="region"
+        aria-label={isEn ? 'Product comparison dock' : 'Thanh so sánh sản phẩm'}
+        className="fixed bottom-16 left-1/2 z-40 w-[calc(100%-1.5rem)] max-w-2xl -translate-x-1/2 md:bottom-5 animate-in fade-in-0 slide-in-from-bottom-4 duration-200"
+      >
           <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-elevated/95 px-3 py-2 shadow-lg backdrop-blur-md">
             <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
               <span className="hidden items-center gap-1.5 text-xs font-medium text-text-secondary sm:inline-flex shrink-0">
@@ -309,8 +303,7 @@ export function CompareTray() {
               </Button>
             </div>
           </div>
-        </motion.div>
-      </AnimatePresence>
+      </div>
 
       {/* Side-by-side Spec Comparison Dialog */}
       <Dialog open={modalOpen} onOpenChange={setModalOpen}>
@@ -535,7 +528,7 @@ export function CompareTray() {
                       className={cn(row.differs && 'bg-[var(--accent-selected)]/35')}
                     >
                       <td className="p-3.5 text-xs font-medium text-text-muted bg-subtle/25">
-                        {row.label}
+                        {formatAttributeKeyLabel(row.label, locale)}
                       </td>
                       {row.values.map((val, idx) => (
                         <td

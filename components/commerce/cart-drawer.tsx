@@ -3,8 +3,6 @@
 import * as React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { AnimatePresence, motion } from 'motion/react';
-import { SPRING_SNAPPY } from '@/components/motion/motion-primitives';
 import {
   ArrowRight,
   Minus,
@@ -81,20 +79,14 @@ export function CartDrawer() {
           className="relative size-8 text-text-secondary hover:text-foreground"
         >
           <ShoppingBag className="size-4" aria-hidden="true" />
-          <AnimatePresence>
-            {totalCount > 0 && (
-              <motion.span
-                key={totalCount}
-                initial={{ scale: 0.5, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                exit={{ scale: 0.5, opacity: 0 }}
-                transition={SPRING_SNAPPY}
-                className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 font-mono text-[10px] font-semibold text-primary-foreground tm-tabular"
-              >
-                {totalCount > 99 ? '99+' : totalCount}
-              </motion.span>
-            )}
-          </AnimatePresence>
+          {totalCount > 0 && (
+            <span
+              key={totalCount}
+              className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 font-mono text-[10px] font-semibold text-primary-foreground tm-tabular animate-in zoom-in-75 duration-150"
+            >
+              {totalCount > 99 ? '99+' : totalCount}
+            </span>
+          )}
         </Button>
       </SheetTrigger>
 

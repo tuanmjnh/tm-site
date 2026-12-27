@@ -187,7 +187,7 @@ export function RecentlyViewedStrip({
                       fill
                       sizes="(max-width: 768px) 50vw, 25vw"
                       referrerPolicy="no-referrer"
-                      className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                      className="object-cover"
                     />
                   ) : (
                     <div className="flex h-full items-center justify-center px-3 text-center text-xs text-text-muted">

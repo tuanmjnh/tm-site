@@ -225,11 +225,11 @@ function ImageLightboxInner({
       aria-label={
         isEn ? 'Fullscreen image slideshow' : 'Trình chiếu ảnh toàn màn hình'
       }
-      initial={{ opacity: 0 }}
+      initial={false}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.18 }}
-      className="fixed inset-0 z-[70] flex flex-col bg-neutral-950/96 text-white backdrop-blur-md select-none"
+      className="fixed inset-0 z-[70] flex flex-col bg-neutral-950/96 text-white backdrop-blur-md select-none animate-in fade-in-0 duration-150"
     >
       {/* Slideshow progress bar along very top edge */}
       {isPlaying && total > 1 && (
@@ -439,13 +439,13 @@ function ImageLightboxInner({
         <AnimatePresence mode="wait">
           <motion.div
             key={`${highResSrc ?? current.media.alt}-${index}`}
-            initial={{ opacity: 0, scale: 0.985 }}
+            initial={false}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.985 }}
             transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
             onDoubleClick={handleToggleDoubleClickZoom}
             className={cn(
-              'relative flex h-full w-full max-w-[1600px] items-center justify-center',
+              'relative flex h-full w-full max-w-[1600px] items-center justify-center animate-in fade-in-0 duration-150',
               zoomStep > 0 ? 'cursor-zoom-out' : 'cursor-zoom-in'
             )}
           >

@@ -46,10 +46,11 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { PriceDisplay } from '@/components/site/price-display';
+import { HighlightedText } from '@/components/search/search-autocomplete';
 import {
   FormatIcon,
   getFormatLabel,
-} from '@/components/content/multi-format-article-view';
+} from '@/components/content/article-format-meta';
 import { useCart } from '@/components/commerce/cart-provider';
 import { useLocale } from '@/components/i18n/locale-provider';
 import { getSizedImageUrl } from '@/lib/media/image-sizing';
@@ -370,7 +371,7 @@ export function SearchOverlay() {
       } finally {
         setLoading(false);
       }
-    }, 180);
+    }, 300);
 
     return () => {
       clearTimeout(timer);
@@ -994,7 +995,10 @@ export function SearchOverlay() {
                                   </div>
                                   <div className="min-w-0">
                                     <p className="truncate text-sm font-medium text-foreground">
-                                      {item.name}
+                                      <HighlightedText
+                                        text={item.name}
+                                        query={trimmedQuery}
+                                      />
                                     </p>
                                     <p className="mt-0.5 flex items-center gap-1.5 text-xs text-text-muted">
                                       <span className="truncate">
@@ -1003,9 +1007,11 @@ export function SearchOverlay() {
                                       {item.sku && (
                                         <>
                                           <span aria-hidden="true">·</span>
-                                          <span className="font-mono shrink-0">
-                                            {item.sku}
-                                          </span>
+                                          <HighlightedText
+                                            text={item.sku}
+                                            query={trimmedQuery}
+                                            className="font-mono shrink-0"
+                                          />
                                         </>
                                       )}
                                     </p>
@@ -1127,7 +1133,10 @@ export function SearchOverlay() {
                               </span>
                               <div className="min-w-0 flex-1">
                                 <p className="truncate text-sm font-medium text-foreground">
-                                  {article.title}
+                                  <HighlightedText
+                                    text={article.title}
+                                    query={trimmedQuery}
+                                  />
                                 </p>
                                 <p className="mt-0.5 flex items-center gap-1.5 truncate text-xs text-text-muted">
                                   <span>

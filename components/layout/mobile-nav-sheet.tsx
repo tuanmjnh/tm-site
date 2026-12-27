@@ -120,11 +120,11 @@ export function MobileNavSheet({
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
               key={levelKey}
-              initial={{ opacity: 0, x: slideDir * 20 }}
+              initial={false}
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: slideDir * -20 }}
               transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-              className="space-y-3"
+              className="space-y-3 animate-in fade-in-0 duration-150"
             >
               {currentParent && (
                 <div className="space-y-2 border-b border-border pb-3">

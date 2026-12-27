@@ -21,8 +21,7 @@ import { Breadcrumbs } from '@/components/site/breadcrumbs';
 import { PageHeading } from '@/components/site/page-heading';
 import { JsonLd } from '@/components/site/json-ld';
 import { ProductCatalogControls } from '@/components/storefront/product-filters';
-import { ProductGrid } from '@/components/storefront/product-grid';
-import { ProductPagination } from '@/components/storefront/product-pagination';
+import { InfiniteProductCatalog } from '@/components/storefront/infinite-product-catalog';
 import { EmptyState } from '@/components/site/states';
 
 export const dynamic = 'force-dynamic';
@@ -171,13 +170,24 @@ export default async function CategoryPage({
             actionHref="/products"
           />
         ) : (
-          <>
-            <ProductGrid products={listing.items} columns={3} />
-            <ProductPagination
-              page={listing.page}
-              totalPages={listing.totalPages}
-            />
-          </>
+          <InfiniteProductCatalog
+            key={`cat:${category.slug}|${sp.q ?? ''}|${sp.availability ?? ''}|${minPrice ?? ''}|${maxPrice ?? ''}|${attrs.map((a) => `${a.key}:${a.value}`).join(',')}|${sp.sort ?? ''}|${listing.page}|${locale}`}
+            initialItems={listing.items}
+            initialPage={listing.page}
+            totalPages={listing.totalPages}
+            total={listing.total}
+            limit={9}
+            columns={3}
+            queryParams={{
+              category: slug,
+              q: sp.q,
+              availability: sp.availability,
+              minPrice,
+              maxPrice,
+              attrs,
+              sort: sp.sort,
+            }}
+          />
         )}
       </ProductCatalogControls>
     </SiteContainer>

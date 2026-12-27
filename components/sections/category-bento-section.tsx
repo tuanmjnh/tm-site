@@ -7,8 +7,7 @@ import { SectionHeading } from '@/components/site/page-heading';
 import { CategoryCard } from '@/components/storefront/category-card';
 import {
   Reveal,
-  StaggerGrid,
-  StaggerItem,
+  ScrollDirectional,
 } from '@/components/motion/motion-primitives';
 
 export function CategoryBentoSection({
@@ -22,7 +21,10 @@ export function CategoryBentoSection({
   const isEn = locale === 'en';
 
   return (
-    <SectionContainer id="categories" className="border-b border-border">
+    <SectionContainer
+      id="categories"
+      className="overflow-x-clip border-b border-border"
+    >
       <Reveal>
         <SectionHeading
           eyebrow={isEn ? 'Catalog structure' : 'Cấu trúc danh mục'}
@@ -44,8 +46,8 @@ export function CategoryBentoSection({
         />
       </Reveal>
 
-      {/* Asymmetric Bento grid: 7/5 on top row, 5/7 on second row */}
-      <StaggerGrid className="grid grid-cols-1 gap-6 md:grid-cols-12">
+      {/* Asymmetric Bento grid: top-left/bottom-left glide from left, top-right/bottom-right from right */}
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-12">
         {categories.slice(0, 4).map((category, idx) => {
           const spanClass =
             idx === 0
@@ -55,17 +57,23 @@ export function CategoryBentoSection({
                 : idx === 2
                   ? 'md:col-span-5'
                   : 'md:col-span-7';
+          const direction = idx % 2 === 0 ? 'left' : 'right';
 
           return (
-            <StaggerItem key={category.id} className={spanClass}>
+            <ScrollDirectional
+              key={category.id}
+              direction={direction}
+              distance={44}
+              className={spanClass}
+            >
               <CategoryCard
                 category={category}
                 featured={idx === 0 || idx === 3}
               />
-            </StaggerItem>
+            </ScrollDirectional>
           );
         })}
-      </StaggerGrid>
+      </div>
     </SectionContainer>
   );
 }

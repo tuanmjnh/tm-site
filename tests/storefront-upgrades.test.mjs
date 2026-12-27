@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 
 import {
   buildDynamicOgImageUrl,
@@ -23,6 +25,13 @@ import {
   buildWishlistShareText,
 } from '../lib/storefront/wishlist-helpers.ts';
 import {
+  formatAttributeGroupLabel,
+  formatAttributeKeyLabel,
+  formatOptionValueLabel,
+  formatProductTagLabel,
+  formatVariantAttributesInline,
+} from '../lib/storefront/display-labels.ts';
+import {
   extractMediaGallery,
   extractMediaUrl,
   extractPrimaryThumbnail,
@@ -35,6 +44,18 @@ import {
   adaptProductToDetail,
   adaptStaticPageToContentPage,
 } from '../lib/api/adapters.ts';
+import { isAllowedSameOrigin } from '../lib/security/origin.ts';
+import {
+  StrictInquirySchema,
+  extractInquiryFieldErrors,
+} from '../lib/validation/inquiry.ts';
+import {
+  buildVietnameseAccentInsensitiveRegex,
+  matchesVietnameseSearch,
+  normalizeVietnameseSearchText,
+  scoreVietnameseSearchMatch,
+} from '../lib/search/vietnamese.ts';
+import { splitHighlightSegments } from '../lib/search/highlight.ts';
 
 test('Dynamic OG URL builder produces canonical /api/og URLs and safely rejects malformed slugs', () => {
   assert.equal(
@@ -627,4 +648,294 @@ test('adaptBootstrapResponse drives announcement and commerce config solely from
   assert.equal(withDataDrivenPromo.commerce?.standardShippingFee, 35_000);
 });
 
+test('Display labels localize raw DB attribute groups, keys, option values, and product tags', () => {
+  assert.equal(formatAttributeGroupLabel('general', 'vi'), 'Thông tin chung');
+  assert.equal(formatAttributeGroupLabel('policy', 'vi'), 'Chính sách & Bảo hành');
+  assert.equal(formatAttributeGroupLabel('policy', 'en'), 'Policy & Warranty');
+
+  assert.equal(formatAttributeKeyLabel('material', 'vi'), 'Chất liệu');
+  assert.equal(formatAttributeKeyLabel('warranty', 'vi'), 'Bảo hành');
+  assert.equal(formatAttributeKeyLabel('color', 'vi'), 'Màu sắc');
+  assert.equal(formatAttributeKeyLabel('color', 'en'), 'Color');
+  // Preserve already-localized Vietnamese labels
+  assert.equal(formatAttributeKeyLabel('Switch bàn phím', 'vi'), 'Switch bàn phím');
+
+  assert.equal(formatOptionValueLabel('black', 'vi'), 'Đen');
+  assert.equal(formatOptionValueLabel('silver', 'vi'), 'Bạc');
+  assert.equal(formatOptionValueLabel('xl', 'vi'), 'XL');
+  assert.equal(formatOptionValueLabel('m', 'en'), 'M');
+  assert.equal(formatOptionValueLabel('Nhôm CNC', 'vi'), 'Nhôm CNC');
+  assert.equal(formatOptionValueLabel('12 tháng (IMEI)', 'vi'), '12 tháng (IMEI)');
+
+  assert.equal(formatProductTagLabel('imei', 'vi'), 'Bảo hành IMEI');
+  assert.equal(formatProductTagLabel('new-arrival', 'vi'), 'Hàng mới về');
+  assert.equal(formatProductTagLabel('new-arrival', 'en'), 'New arrival');
+  assert.equal(formatProductTagLabel('custom-edition', 'vi'), 'Custom edition');
+
+  assert.equal(
+    formatVariantAttributesInline([{ k: 'color', v: 'black' }, { k: 'size', v: 'xl' }], 'vi'),
+    'Màu sắc: Đen · Kích cỡ: XL'
+  );
+});
+
+test('Article/header decoupling, iframe-safe clipboard, and search limits stay intact', () => {
+  const read = (rel) => fs.readFileSync(path.join(process.cwd(), rel), 'utf8');
+
+  for (const rel of [
+    'components/content/content-card.tsx',
+    'components/content/articles-directory-client.tsx',
+    'components/site/search-overlay.tsx',
+  ]) {
+    const src = read(rel);
+    assert.ok(
+      src.includes('components/content/article-format-meta'),
+      `${rel} should import format helpers from article-format-meta`
+    );
+    assert.ok(
+      !src.includes('components/content/multi-format-article-view'),
+      `${rel} must not import from multi-format-article-view`
+    );
+  }
+
+  const articlesClient = read('components/content/articles-directory-client.tsx');
+  assert.ok(
+    !articlesClient.includes('{filtered.length}/{articles.length}'),
+    'Inline search counter badge must stay hidden in article search input'
+  );
+  assert.ok(
+    !/maxLength=/.test(articlesClient),
+    'Article search input must not impose a low visible maxLength'
+  );
+
+  for (const rel of [
+    'components/content/multi-format-article-view.tsx',
+    'components/commerce/wishlist-drawer.tsx',
+    'components/storefront/compare-tray.tsx',
+    'components/storefront/product-detail-purchase.tsx',
+    'components/storefront/product-spec-sheet-dialog.tsx',
+  ]) {
+    const src = read(rel);
+    assert.ok(
+      src.includes('copyTextToClipboard'),
+      `${rel} should use copyTextToClipboard for iframe compatibility`
+    );
+    assert.ok(
+      !src.includes('navigator.clipboard.writeText'),
+      `${rel} must not call navigator.clipboard.writeText directly`
+    );
+  }
+
+  const catalogRepo = read('server/db/repositories/catalog-repository.ts');
+  assert.ok(catalogRepo.includes('slice(0, 500)'), 'catalog-repository q cap should be 500');
+  assert.ok(catalogRepo.includes('.slice(0, 16)'), 'catalog-repository token cap should be 16');
+
+  const productsRoute = read('app/api/v1/public/products/route.ts');
+  assert.ok(productsRoute.includes('slice(0, 500)'), 'products route q cap should be 500');
+
+  const searchRoute = read('app/api/v1/public/search/route.ts');
+  assert.ok(searchRoute.includes('slice(0, 500)'), 'search route q cap should be 500');
+});
+
+test('StrictInquirySchema rejects malformed payloads and returns localized fieldErrors', () => {
+  const invalid = StrictInquirySchema.safeParse({
+    type: 'contact',
+    customerName: 'A',
+    email: 'not-an-email',
+    phone: 'abc!!!',
+    subject: 'Hi',
+    message: 'Too short',
+  });
+  assert.equal(invalid.success, false);
+  const viErrors = extractInquiryFieldErrors(invalid.error.issues, 'vi');
+  assert.ok(viErrors.customerName?.includes('2 ký tự'));
+  assert.ok(viErrors.email?.includes('định dạng'));
+  assert.ok(viErrors.phone?.includes('định dạng'));
+  assert.ok(viErrors.subject?.includes('3 ký tự'));
+  assert.ok(viErrors.message?.includes('10 ký tự'));
+
+  const enErrors = extractInquiryFieldErrors(invalid.error.issues, 'en');
+  assert.ok(enErrors.email?.includes('valid email'));
+
+  const valid = StrictInquirySchema.safeParse({
+    type: 'contact',
+    customerName: 'Nguyễn Minh Tuấn',
+    email: 'tuan@example.com',
+    phone: '+84 909 123 456',
+    company: 'Studio TM',
+    subject: 'Yêu cầu báo giá đèn bàn',
+    message: 'Tôi cần báo giá 10 bộ đèn bàn CNC cho văn phòng mới.',
+  });
+  assert.equal(valid.success, true);
+  assert.equal(valid.data.email, 'tuan@example.com');
+});
+
+test('isAllowedSameOrigin handles comma-separated x-forwarded-host and blocks foreign origins', () => {
+  const makeReq = (headers) => new Request('http://127.0.0.1:3000/api/v1/public/inquiries', { headers });
+
+  assert.equal(isAllowedSameOrigin(makeReq({})), true);
+  assert.equal(
+    isAllowedSameOrigin(
+      makeReq({
+        origin: 'https://preview.example.com',
+        'x-forwarded-host': 'preview.example.com, 127.0.0.1:3000',
+        host: '127.0.0.1:3000',
+      })
+    ),
+    true
+  );
+  assert.equal(
+    isAllowedSameOrigin(
+      makeReq({
+        origin: 'https://evil.example.com',
+        'x-forwarded-host': 'preview.example.com, 127.0.0.1:3000',
+        host: '127.0.0.1:3000',
+      })
+    ),
+    false
+  );
+  assert.equal(
+    isAllowedSameOrigin(
+      makeReq({
+        origin: 'not-a-valid-url',
+        host: '127.0.0.1:3000',
+      })
+    ),
+    false
+  );
+});
+
+test('View-mode contexts keep in-memory fallback and Firebase client init is guarded', () => {
+  const read = (rel) => fs.readFileSync(path.join(process.cwd(), rel), 'utf8');
+
+  const catalogView = read('components/storefront/catalog-view-context.tsx');
+  assert.ok(catalogView.includes('memoryMode = mode'));
+  assert.ok(
+    catalogView.indexOf('memoryMode = mode') < catalogView.indexOf('localStorage.setItem'),
+    'catalog-view-context must update memoryMode before localStorage.setItem'
+  );
+
+  const articlesClient = read('components/content/articles-directory-client.tsx');
+  assert.ok(articlesClient.includes('memoryArticleViewMode = mode'));
+  assert.ok(
+    articlesClient.indexOf('memoryArticleViewMode = mode') < articlesClient.indexOf('localStorage.setItem'),
+    'articles-directory-client must update memoryArticleViewMode before localStorage.setItem'
+  );
+
+  const firebaseClient = read('lib/firebase/client.ts');
+  assert.ok(firebaseClient.includes('try {'), 'lib/firebase/client.ts must guard initialization with try/catch');
+
+  const nextConfig = read('next.config.ts');
+  assert.ok(nextConfig.includes('allowedDevOrigins'), 'next.config.ts must define allowedDevOrigins');
+  assert.ok(nextConfig.includes('**.run.app'), 'next.config.ts allowedDevOrigins must allow **.run.app preview hosts');
+});
+
+test('Vietnamese search matches accented, unaccented, mixed, NFC/NFD, and d/đ queries and ranks exact accents first', () => {
+  assert.equal(normalizeVietnameseSearchText('Đèn bàn   HƯỞNG'), 'den ban huong');
+  assert.equal(
+    normalizeVietnameseSearchText('hươ\u0309ng'.normalize('NFD')),
+    'huong'
+  );
+
+  assert.equal(matchesVietnameseSearch('Hướng dẫn sử dụng đèn bàn CNC', 'huong dan den ban'), true);
+  assert.equal(matchesVietnameseSearch('Huong dan su dung den ban CNC', 'hướng dẫn đèn bàn'), true);
+  assert.equal(matchesVietnameseSearch('Đèn bàn nhôm nguyên khối', 'den nhom'), true);
+  assert.equal(matchesVietnameseSearch('Den ban nhom nguyen khoi', 'đèn nhôm'), true);
+  assert.equal(matchesVietnameseSearch('Đèn bàn CNC', 'ghe xoay'), false);
+
+  const exactScore = scoreVietnameseSearchMatch('Tận hưởng ánh sáng tự nhiên', 'hưởng');
+  const foldedScore = scoreVietnameseSearchMatch('Hướng dẫn chọn ánh sáng', 'hưởng');
+  const multiTokenScore = scoreVietnameseSearchMatch('Đèn chiếu sáng cho bàn làm việc', 'den ban');
+  assert.ok(exactScore > foldedScore, 'exact accented match must outrank accent-folded match');
+  assert.equal(exactScore, 3);
+  assert.equal(foldedScore, 2);
+  assert.equal(multiTokenScore, 1);
+
+  const re = buildVietnameseAccentInsensitiveRegex('huong');
+  assert.ok(!re.source.includes('\\u'), 'MongoDB PCRE2 rejects literal \\u escapes in regex source');
+  assert.equal(re.test('hưởng'), true);
+  assert.equal(re.test('HƯỚNG'), true);
+  assert.equal(re.test('huong'), true);
+  assert.equal(re.test('hu\u031bo\u031b\u0309ng'), true);
+  assert.equal(re.test('hưo\u031b\u0309ng'), true);
+
+  const reD = buildVietnameseAccentInsensitiveRegex('đèn');
+  assert.equal(reD.test('Đèn bàn'), true);
+  assert.equal(reD.test('den ban'), true);
+  assert.equal(reD.test('de\u0300n'), true);
+
+  const specialRe = buildVietnameseAccentInsensitiveRegex('a+b(1)');
+  assert.equal(specialRe.test('A+B(1)'), true);
+  assert.equal(specialRe.test('aaab1'), false);
+
+  const articlesClient = fs.readFileSync(
+    path.join(process.cwd(), 'components/content/articles-directory-client.tsx'),
+    'utf8'
+  );
+  assert.ok(articlesClient.includes('scoreVietnameseSearchMatch'));
+  const catalogRepo = fs.readFileSync(
+    path.join(process.cwd(), 'server/db/repositories/catalog-repository.ts'),
+    'utf8'
+  );
+  assert.ok(catalogRepo.includes('buildVietnameseAccentInsensitiveRegex'));
+});
+
+test('splitHighlightSegments highlights Vietnamese accented/unaccented tokens safely and autocomplete is wired across search UIs', () => {
+  assert.deepEqual(splitHighlightSegments('Đèn bàn nhôm CNC', ''), [
+    { text: 'Đèn bàn nhôm CNC', match: false },
+  ]);
+
+  const segments = splitHighlightSegments('Đèn bàn nhôm CNC', 'den ban');
+  assert.deepEqual(segments, [
+    { text: 'Đèn', match: true },
+    { text: ' ', match: false },
+    { text: 'bàn', match: true },
+    { text: ' nhôm CNC', match: false },
+  ]);
+
+  const huongSegments = splitHighlightSegments('Tận hưởng ánh sáng', 'hưởng');
+  assert.deepEqual(huongSegments, [
+    { text: 'Tận ', match: false },
+    { text: 'hưởng', match: true },
+    { text: ' ánh sáng', match: false },
+  ]);
+
+  const foldedHuongSegments = splitHighlightSegments('Hướng dẫn lắp đặt', 'huong');
+  assert.deepEqual(foldedHuongSegments, [
+    { text: 'Hướng', match: true },
+    { text: ' dẫn lắp đặt', match: false },
+  ]);
+
+  // Overlapping / repeated tokens merge cleanly without duplicating text
+  const merged = splitHighlightSegments('Đèn đèn bàn', 'den den ba');
+  assert.equal(merged.map((s) => s.text).join(''), 'Đèn đèn bàn');
+  assert.ok(merged.some((s) => s.match && s.text.includes('Đèn')));
+
+  // Plain-text XSS safety (never injects HTML markup)
+  const xss = splitHighlightSegments('<script>alert(1)</script> Đèn', 'script den');
+  assert.equal(xss.map((s) => s.text).join(''), '<script>alert(1)</script> Đèn');
+  assert.ok(xss.some((s) => s.match && s.text === 'script'));
+  assert.ok(xss.some((s) => s.match && s.text === 'Đèn'));
+
+  const read = (rel) => fs.readFileSync(path.join(process.cwd(), rel), 'utf8');
+  const productFilters = read('components/storefront/product-filters.tsx');
+  assert.ok(productFilters.includes('CatalogSearchAutocomplete'));
+  assert.ok(!productFilters.includes('replaceParam('), '/products should not auto-reload URL in parallel with autocomplete');
+  assert.ok(read('components/search/search-autocomplete.tsx').includes('useDebouncedValue(trimmed, 300)'));
+  assert.ok(read('app/(public)/search/page.tsx').includes('SearchPageAutocomplete'));
+  const articlesClient = read('components/content/articles-directory-client.tsx');
+  assert.ok(articlesClient.includes('useDebouncedValue'));
+  assert.ok(articlesClient.includes('HighlightedText'));
+  const searchOverlay = read('components/site/search-overlay.tsx');
+  assert.ok(searchOverlay.includes('import { HighlightedText }'));
+  assert.ok(searchOverlay.includes('}, 300);'));
+
+  // Scalable large-dataset articles assertions
+  const contentApi = read('app/api/v1/public/content/route.ts');
+  assert.ok(contentApi.includes('Math.min(parsedLimit, 24)'), '/api/v1/public/content must cap limit to 24');
+  const contentRepo = read('server/db/repositories/content-repository.ts');
+  assert.ok(contentRepo.includes('buildVietnameseAccentInsensitiveRegex'));
+  assert.ok(contentRepo.includes('loadArticleFacetsFromMongo'));
+  assert.ok(articlesClient.includes('/api/v1/public/content'));
+  assert.ok(articlesClient.includes('useDebouncedValue(trimmedInput, 300)'));
+});
 

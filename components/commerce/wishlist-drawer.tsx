@@ -3,7 +3,6 @@
 import * as React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeftRight,
   ArrowUpRight,
@@ -26,13 +25,13 @@ import {
 import { useCart, type WishlistItem } from '@/components/commerce/cart-provider';
 import { useCompare } from '@/components/storefront/compare-provider';
 import { useLocale } from '@/components/i18n/locale-provider';
-import { SPRING_SNAPPY } from '@/components/motion/motion-primitives';
 import { formatPrice } from '@/lib/i18n/formatters';
 import { getSizedImageUrl } from '@/lib/media/image-sizing';
 import {
   buildWishlistInquiryHref,
   buildWishlistShareText,
 } from '@/lib/storefront/wishlist-helpers';
+import { copyTextToClipboard } from '@/lib/utils/clipboard';
 import { cn } from '@/lib/utils';
 
 export function WishlistDrawer() {
@@ -58,8 +57,8 @@ export function WishlistDrawer() {
       origin: window.location.origin,
       locale,
     });
-    try {
-      await navigator.clipboard.writeText(text);
+    const ok = await copyTextToClipboard(text);
+    if (ok) {
       setCopied(true);
       toast.success(
         isEn
@@ -67,13 +66,13 @@ export function WishlistDrawer() {
           : 'Đã sao chép danh sách sản phẩm yêu thích.'
       );
       window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      toast.error(
-        isEn
-          ? 'Could not copy saved list.'
-          : 'Không thể sao chép danh sách đã lưu.'
-      );
+      return;
     }
+    toast.error(
+      isEn
+        ? 'Could not copy saved list.'
+        : 'Không thể sao chép danh sách đã lưu.'
+    );
   }
 
   function handleCompareAll() {
@@ -129,20 +128,14 @@ export function WishlistDrawer() {
             className={cn('size-4', count > 0 && 'text-foreground')}
             aria-hidden="true"
           />
-          <AnimatePresence>
-            {count > 0 && (
-              <motion.span
-                key={count}
-                initial={{ scale: 0.5, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                exit={{ scale: 0.5, opacity: 0 }}
-                transition={SPRING_SNAPPY}
-                className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 font-mono text-[10px] font-semibold text-primary-foreground tm-tabular"
-              >
-                {count > 99 ? '99+' : count}
-              </motion.span>
-            )}
-          </AnimatePresence>
+          {count > 0 && (
+            <span
+              key={count}
+              className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 font-mono text-[10px] font-semibold text-primary-foreground tm-tabular animate-in zoom-in-75 duration-150"
+            >
+              {count > 99 ? '99+' : count}
+            </span>
+          )}
         </Button>
       </SheetTrigger>
 

@@ -17,11 +17,15 @@ const CatalogViewContext = React.createContext<CatalogViewContextValue>({
   setViewMode: () => {},
 });
 
+let memoryMode: CatalogViewMode | null = null;
+
 function readStoredMode(fallback: CatalogViewMode): CatalogViewMode {
+  if (memoryMode) return memoryMode;
   if (typeof window === 'undefined') return fallback;
   try {
     const saved = window.localStorage.getItem(STORAGE_KEY);
     if (saved === 'grid' || saved === 'compact' || saved === 'list') {
+      memoryMode = saved;
       return saved;
     }
   } catch {
@@ -32,10 +36,16 @@ function readStoredMode(fallback: CatalogViewMode): CatalogViewMode {
 
 function subscribeStorage(callback: () => void): () => void {
   if (typeof window === 'undefined') return () => {};
-  window.addEventListener('storage', callback);
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === STORAGE_KEY) {
+      memoryMode = null;
+      callback();
+    }
+  };
+  window.addEventListener('storage', onStorage);
   window.addEventListener(VIEW_CHANGE_EVENT, callback);
   return () => {
-    window.removeEventListener('storage', callback);
+    window.removeEventListener('storage', onStorage);
     window.removeEventListener(VIEW_CHANGE_EVENT, callback);
   };
 }
@@ -54,11 +64,14 @@ export function CatalogViewProvider({
   );
 
   const setViewMode = React.useCallback((mode: CatalogViewMode) => {
+    memoryMode = mode;
     try {
       window.localStorage.setItem(STORAGE_KEY, mode);
-      window.dispatchEvent(new Event(VIEW_CHANGE_EVENT));
     } catch {
-      // Ignore storage write errors
+      // Ignore storage write errors in restricted iframes
+    }
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event(VIEW_CHANGE_EVENT));
     }
   }, []);
 

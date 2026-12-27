@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { AnimatePresence, motion } from 'motion/react';
+import { motion } from 'motion/react';
 import {
   BookOpen,
   Compass,
@@ -117,20 +117,14 @@ export function MobileBottomNav({
         >
           <span className="relative">
             <ShoppingBag className="size-4.5" aria-hidden="true" />
-            <AnimatePresence>
-              {totalCount > 0 && (
-                <motion.span
-                  key={totalCount}
-                  initial={{ scale: 0.5, opacity: 0 }}
-                  animate={{ scale: 1, opacity: 1 }}
-                  exit={{ scale: 0.5, opacity: 0 }}
-                  transition={SPRING_SNAPPY}
-                  className="absolute -right-2 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 font-mono text-[10px] font-semibold text-primary-foreground tm-tabular"
-                >
-                  {totalCount > 99 ? '99+' : totalCount}
-                </motion.span>
-              )}
-            </AnimatePresence>
+            {totalCount > 0 && (
+              <span
+                key={totalCount}
+                className="absolute -right-2 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 font-mono text-[10px] font-semibold text-primary-foreground tm-tabular animate-in zoom-in-75 duration-150"
+              >
+                {totalCount > 99 ? '99+' : totalCount}
+              </span>
+            )}
           </span>
           <span className="truncate max-w-[68px]">{dict.common.cart}</span>
         </motion.button>

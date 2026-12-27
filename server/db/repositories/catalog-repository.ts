@@ -15,6 +15,10 @@ import {
 } from '@tuanmjnh/tm-core';
 import type { PublicProductModel3DDTO } from '@/lib/api/schemas';
 import { getSiteMongoDb } from '@/server/db/mongo';
+import {
+  buildVietnameseAccentInsensitiveRegex,
+  scoreVietnameseSearchMatch,
+} from '@/lib/search/vietnamese';
 import { serializePublicProductModel3D } from '@/server/serializers/product-model3d';
 import {
   ACTIVE_NOT_DELETED_FILTER,
@@ -560,30 +564,14 @@ export async function loadProductsFromMongo(options: {
   }
 
   if (typeof options.q === 'string' && options.q.trim()) {
-    const tokens = removeVietnameseAccents(options.q.trim().slice(0, 80))
+    const tokens = removeVietnameseAccents(options.q.trim().slice(0, 500))
       .toLowerCase()
       .split(/\s+/)
       .filter(Boolean)
-      .slice(0, 6);
-
-    const buildAccentInsensitiveRegex = (token: string): RegExp => {
-      const vietCharMap: Record<string, string> = {
-        a: '[aàáảãạăằắẳẵặâầấẩẫậ]',
-        e: '[eèéẻẽẹêềếểễệ]',
-        i: '[iìíỉĩị]',
-        o: '[oòóỏõọôồốổỗộơờớởỡợ]',
-        u: '[uùúủũụưừứửữự]',
-        y: '[yỳýỷỹỵ]',
-        d: '[dđ]',
-      };
-      const pattern = Array.from(token)
-        .map((ch) => vietCharMap[ch] ?? escapeRegExp(ch))
-        .join('');
-      return new RegExp(pattern, 'i');
-    };
+      .slice(0, 16);
 
     for (const token of tokens) {
-      const safeRegex = buildAccentInsensitiveRegex(token);
+      const safeRegex = buildVietnameseAccentInsensitiveRegex(token);
       andClauses.push({
         $or: [
           { name: safeRegex },
@@ -688,6 +676,22 @@ export async function loadProductsFromMongo(options: {
       mediaSupplements.get(id)
     );
     if (mapped) items.push(mapped);
+  }
+
+  if (
+    typeof options.q === 'string' &&
+    options.q.trim() &&
+    options.sort !== 'price_asc' &&
+    options.sort !== 'price_desc' &&
+    items.length > 1
+  ) {
+    const rawQ = options.q.trim();
+    const scoreById = new Map<string, number>();
+    for (const item of items) {
+      const hay = `${item.name} ${item.sku} ${item.categoryName} ${item.tags.join(' ')}`;
+      scoreById.set(item.id, scoreVietnameseSearchMatch(hay, rawQ));
+    }
+    items.sort((a, b) => (scoreById.get(b.id) ?? 0) - (scoreById.get(a.id) ?? 0));
   }
 
   const parsed = parsePublicContract(PublicProductsResponseSchema, {

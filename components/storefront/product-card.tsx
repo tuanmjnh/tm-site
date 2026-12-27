@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { motion } from 'motion/react';
 import {
   ArrowLeftRight,
   ArrowUpRight,
@@ -21,7 +20,7 @@ import { useCompare } from '@/components/storefront/compare-provider';
 import { useQuickView } from '@/components/storefront/quick-view-provider';
 import { useLocale } from '@/components/i18n/locale-provider';
 import { formatCurrency } from '@/lib/i18n/formatters';
-import { SPRING_SNAPPY } from '@/components/motion/motion-primitives';
+import { formatProductTagLabel } from '@/lib/storefront/display-labels';
 import { cn } from '@/lib/utils';
 
 export function ProductCard({
@@ -51,6 +50,9 @@ export function ProductCard({
     product.availability !== 'out_of_stock';
 
   const variantCount = product.variantCount ?? 0;
+  const localizedTag = product.highlightLabel
+    ? formatProductTagLabel(product.highlightLabel, locale)
+    : '';
   const priceRangeText =
     product.priceRange && product.priceRange.max > product.priceRange.min
       ? `${formatCurrency(product.priceRange.min, product.priceRange.currency, locale)} – ${formatCurrency(product.priceRange.max, product.priceRange.currency, locale)}`
@@ -130,7 +132,7 @@ export function ProductCard({
               preset="card"
               aspectClass="aspect-[4/3]"
               caption={product.sku}
-              className="group-hover:[&_img]:scale-[1.03]"
+              className=""
             />
           </Link>
 
@@ -146,11 +148,11 @@ export function ProductCard({
                     </span>
                   </>
                 )}
-                {product.highlightLabel && (
+                {localizedTag && (
                   <>
                     <span aria-hidden="true">·</span>
-                    <span className="font-mono text-text-secondary">
-                      {product.highlightLabel}
+                    <span className="text-text-secondary">
+                      {localizedTag}
                     </span>
                   </>
                 )}
@@ -302,7 +304,10 @@ export function ProductCard({
                     className="inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-subtle px-3 text-xs font-medium text-foreground transition-colors hover:border-primary/45 whitespace-nowrap"
                   >
                     <span>{isEn ? 'Details' : 'Chi tiết'}</span>
-                    <ArrowUpRight className="size-3.5" aria-hidden="true" />
+                    <ArrowUpRight
+                      className="size-3.5 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                      aria-hidden="true"
+                    />
                   </Link>
                 )}
               </div>
@@ -323,36 +328,35 @@ export function ProductCard({
       {/* Floating wishlist, compare & quick view buttons */}
       <div
         className={cn(
-          'absolute z-10 flex flex-col gap-1.5',
+          'absolute z-20 flex flex-col gap-1.5 pointer-events-auto',
           isCompact ? 'right-4 top-4' : 'right-6 top-6'
         )}
       >
-        <motion.button
+        <button
           type="button"
-          whileTap={{ scale: 0.85 }}
-          animate={saved ? { scale: [1, 1.24, 1] } : { scale: 1 }}
-          transition={SPRING_SNAPPY}
           onClick={handleToggleWishlist}
+          title={
+            saved ? dict.product.savedWishlist : dict.product.saveWishlist
+          }
           aria-label={
             saved ? dict.product.savedWishlist : dict.product.saveWishlist
           }
           aria-pressed={saved}
           className={cn(
-            'inline-flex size-8 items-center justify-center rounded-lg border backdrop-blur-md transition-colors cursor-pointer',
+            'inline-flex size-8 items-center justify-center rounded-lg border backdrop-blur-md shadow-xs transition-all duration-150 active:scale-90 cursor-pointer',
             saved
-              ? 'border-primary/40 bg-primary text-primary-foreground'
-              : 'border-border bg-elevated/85 text-text-secondary hover:text-foreground'
+              ? 'border-primary/60 bg-primary text-primary-foreground ring-2 ring-primary/25'
+              : 'border-border bg-elevated/90 text-text-secondary hover:border-primary/45 hover:text-foreground'
           )}
         >
           <Heart
             className={cn('size-4', saved && 'fill-current')}
             aria-hidden="true"
           />
-        </motion.button>
+        </button>
 
-        <motion.button
+        <button
           type="button"
-          whileTap={{ scale: 0.85 }}
           onClick={handleToggleCompare}
           title={
             compared
@@ -374,27 +378,26 @@ export function ProductCard({
           }
           aria-pressed={compared}
           className={cn(
-            'inline-flex size-8 items-center justify-center rounded-lg border backdrop-blur-md transition-colors cursor-pointer',
+            'inline-flex size-8 items-center justify-center rounded-lg border backdrop-blur-md shadow-xs transition-all duration-150 active:scale-90 cursor-pointer',
             compared
-              ? 'border-primary/40 bg-primary text-primary-foreground'
-              : 'border-border bg-elevated/85 text-text-secondary hover:text-foreground'
+              ? 'border-primary/60 bg-primary text-primary-foreground ring-2 ring-primary/25'
+              : 'border-border bg-elevated/90 text-text-secondary hover:border-primary/45 hover:text-foreground'
           )}
         >
           <ArrowLeftRight className="size-3.5" aria-hidden="true" />
-        </motion.button>
+        </button>
 
-        <motion.button
+        <button
           type="button"
-          whileTap={{ scale: 0.85 }}
           onClick={handleQuickView}
           title={isEn ? 'Quick view' : 'Xem nhanh'}
           aria-label={
             isEn ? `Quick view ${product.name}` : `Xem nhanh ${product.name}`
           }
-          className="inline-flex size-8 items-center justify-center rounded-lg border border-border bg-elevated/85 text-text-secondary backdrop-blur-md transition-colors hover:text-foreground cursor-pointer"
+          className="inline-flex size-8 items-center justify-center rounded-lg border border-border bg-elevated/90 text-text-secondary backdrop-blur-md shadow-xs transition-all duration-150 hover:border-primary/45 hover:text-foreground active:scale-90 cursor-pointer"
         >
           <Eye className="size-3.5" aria-hidden="true" />
-        </motion.button>
+        </button>
       </div>
 
       <Link
@@ -407,25 +410,25 @@ export function ProductCard({
             preset="card"
             aspectClass="aspect-[4/3]"
             caption={product.sku}
-            className="group-hover:[&_img]:scale-[1.03]"
+            className=""
           />
         </div>
 
         <div
           className={cn(
-            'flex flex-1 flex-col justify-between gap-4',
-            isCompact ? 'p-3 pt-3' : 'p-4 pt-4'
+            'flex flex-1 flex-col',
+            isCompact ? 'p-3' : 'p-4'
           )}
         >
           <div className="space-y-1.5">
             {/* Zero-pill unboxed metadata line */}
             <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-text-muted">
               <span className="truncate">{product.category.name}</span>
-              {product.highlightLabel && (
+              {localizedTag && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span className="font-mono text-text-secondary">
-                    {product.highlightLabel}
+                  <span className="truncate text-text-secondary">
+                    {localizedTag}
                   </span>
                 </>
               )}
@@ -477,34 +480,38 @@ export function ProductCard({
               </p>
             )}
           </div>
-
-          <div className="space-y-2.5 border-t border-border pt-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="space-y-0.5">
-                <PriceDisplay price={product.price} size="sm" />
-                {!isCompact && priceRangeText && (
-                  <p className="font-mono text-[11px] text-text-muted tm-tabular">
-                    {isEn ? 'Range:' : 'Khoảng:'} {priceRangeText}
-                  </p>
-                )}
-              </div>
-              <AvailabilityBadge status={product.availability} />
-            </div>
-
-            {canQuickAdd && (
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.97 }}
-                onClick={handleQuickAdd}
-                className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-border bg-subtle/80 px-3 py-2 text-xs font-medium text-foreground transition-colors hover:border-primary hover:bg-primary hover:text-primary-foreground cursor-pointer"
-              >
-                <ShoppingBag className="size-3.5" aria-hidden="true" />
-                <span>{dict.product.quickAdd}</span>
-              </motion.button>
-            )}
-          </div>
         </div>
       </Link>
+
+      <div
+        className={cn(
+          'mt-auto space-y-2.5 border-t border-border pt-3',
+          isCompact ? 'px-3 pb-3' : 'px-4 pb-4'
+        )}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Link href={product.canonicalPath} className="space-y-0.5 focus-visible:outline-none">
+            <PriceDisplay price={product.price} size="sm" />
+            {!isCompact && priceRangeText && (
+              <p className="font-mono text-[11px] text-text-muted tm-tabular">
+                {isEn ? 'Range:' : 'Khoảng:'} {priceRangeText}
+              </p>
+            )}
+          </Link>
+          <AvailabilityBadge status={product.availability} />
+        </div>
+
+        {canQuickAdd && (
+          <button
+            type="button"
+            onClick={handleQuickAdd}
+            className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-border bg-subtle/80 px-3 py-2 text-xs font-medium text-foreground transition-all duration-150 hover:border-primary hover:bg-primary hover:text-primary-foreground active:scale-[0.98] cursor-pointer"
+          >
+            <ShoppingBag className="size-3.5" aria-hidden="true" />
+            <span>{dict.product.quickAdd}</span>
+          </button>
+        )}
+      </div>
     </article>
   );
 }

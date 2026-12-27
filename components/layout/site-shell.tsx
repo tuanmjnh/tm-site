@@ -6,7 +6,10 @@ import { SiteFooter } from '@/components/layout/site-footer';
 import { MobileBottomNav } from '@/components/layout/mobile-bottom-nav';
 import { CompareTray } from '@/components/storefront/compare-tray';
 import { QuickConsultationBar } from '@/components/site/quick-consultation-bar';
-import { PageTransition } from '@/components/motion/motion-primitives';
+import {
+  BackToTopButton,
+  PageTransition,
+} from '@/components/motion/motion-primitives';
 
 export function SiteShell({
   bootstrap,
@@ -39,6 +42,7 @@ export function SiteShell({
       </main>
       <SiteFooter bootstrap={bootstrap} navigation={navigation} />
       <CompareTray />
+      <BackToTopButton locale={bootstrap.locale} />
       <QuickConsultationBar
         contact={bootstrap.contact}
         brandName={bootstrap.brand.name}

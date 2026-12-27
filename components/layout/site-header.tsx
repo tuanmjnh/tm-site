@@ -257,14 +257,14 @@ function DesktopNavItem({
       <AnimatePresence>
         {open && (
           <motion.div
-            initial={{ opacity: 0, y: 6 }}
+            initial={false}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 4 }}
             transition={{ duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
             onMouseEnter={clearCloseTimer}
             onMouseLeave={scheduleClose}
             className={cn(
-              'absolute top-full z-50 pt-1.5',
+              'absolute top-full z-50 pt-1.5 animate-in fade-in-0 slide-in-from-top-1 duration-150',
               alignRight ? 'right-0' : 'left-0'
             )}
           >

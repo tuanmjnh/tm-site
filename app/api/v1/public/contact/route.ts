@@ -3,6 +3,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import { PublicCreateInquiryRequestSchema } from '@tuanmjnh/tm-admin-contracts/public/v1';
 import { TmApiError, toSafeErrorPayload } from '@/lib/api/errors';
 import { checkRateLimit, extractClientKey } from '@/lib/security/rate-limit';
+import { isAllowedSameOrigin } from '@/lib/security/origin';
+import {
+  StrictInquirySchema,
+  extractInquiryFieldErrors,
+  getInquiryErrorMessage,
+} from '@/lib/validation/inquiry';
 import { submitPublicInquiry } from '@/server/loaders/storefront';
 
 /**
@@ -11,35 +17,22 @@ import { submitPublicInquiry } from '@/server/loaders/storefront';
  */
 export async function POST(req: NextRequest) {
   const requestId = req.headers.get('x-request-id') ?? crypto.randomUUID();
-  const origin = req.headers.get('origin');
-  const host = req.headers.get('x-forwarded-host') ?? req.headers.get('host');
+  const locale = req.cookies.get('NEXT_LOCALE')?.value === 'en' ? 'en' : 'vi';
 
-  if (origin && host) {
-    try {
-      if (new URL(origin).host !== host) {
-        return NextResponse.json(
-          {
-            error: {
-              code: 'VALIDATION_ERROR',
-              message: 'Nguồn gửi yêu cầu không hợp lệ.',
-              requestId,
-            },
-          },
-          { status: 403 }
-        );
-      }
-    } catch {
-      return NextResponse.json(
-        {
-          error: {
-            code: 'VALIDATION_ERROR',
-            message: 'Nguồn gửi yêu cầu không hợp lệ.',
-            requestId,
-          },
+  if (!isAllowedSameOrigin(req)) {
+    return NextResponse.json(
+      {
+        error: {
+          code: 'VALIDATION_ERROR',
+          message:
+            locale === 'en'
+              ? 'Invalid request origin.'
+              : 'Nguồn gửi yêu cầu không hợp lệ.',
+          requestId,
         },
-        { status: 403 }
-      );
-    }
+      },
+      { status: 403 }
+    );
   }
 
   const rl = checkRateLimit({
@@ -52,7 +45,9 @@ export async function POST(req: NextRequest) {
     const mapped = toSafeErrorPayload(
       new TmApiError(
         'RATE_LIMITED',
-        'Bạn đã gửi quá nhiều yêu cầu trong thời gian ngắn. Vui lòng thử lại sau vài phút.',
+        locale === 'en'
+          ? 'Too many requests in a short time. Please try again in a few minutes.'
+          : 'Bạn đã gửi quá nhiều yêu cầu trong thời gian ngắn. Vui lòng thử lại sau vài phút.',
         429,
         requestId
       ),
@@ -66,7 +61,16 @@ export async function POST(req: NextRequest) {
     body = (await req.json()) as Record<string, unknown>;
   } catch {
     return NextResponse.json(
-      { error: { code: 'VALIDATION_ERROR', message: 'Dữ liệu JSON không hợp lệ.', requestId } },
+      {
+        error: {
+          code: 'VALIDATION_ERROR',
+          message:
+            locale === 'en'
+              ? 'Invalid JSON request payload.'
+              : 'Dữ liệu JSON không hợp lệ.',
+          requestId,
+        },
+      },
       { status: 400 }
     );
   }
@@ -81,7 +85,29 @@ export async function POST(req: NextRequest) {
     message: body.message,
   };
 
-  const parsed = PublicCreateInquiryRequestSchema.safeParse(normalizedInput);
+  const strictParsed = StrictInquirySchema.safeParse(normalizedInput);
+  if (!strictParsed.success) {
+    const fieldErrors = extractInquiryFieldErrors(
+      strictParsed.error.issues,
+      locale
+    );
+    return NextResponse.json(
+      {
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: getInquiryErrorMessage(
+            strictParsed.error.issues[0]?.message,
+            locale
+          ),
+          fieldErrors,
+          requestId,
+        },
+      },
+      { status: 400 }
+    );
+  }
+
+  const parsed = PublicCreateInquiryRequestSchema.safeParse(strictParsed.data);
   if (!parsed.success) {
     return NextResponse.json(
       {

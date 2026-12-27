@@ -12,9 +12,8 @@ import { SiteContainer } from '@/components/site/site-container';
 import { PageHeading } from '@/components/site/page-heading';
 import { Breadcrumbs } from '@/components/site/breadcrumbs';
 import { ProductCatalogControls } from '@/components/storefront/product-filters';
-import { ProductGrid } from '@/components/storefront/product-grid';
+import { InfiniteProductCatalog } from '@/components/storefront/infinite-product-catalog';
 import { RecentlyViewedStrip } from '@/components/storefront/recently-viewed-strip';
-import { ProductPagination } from '@/components/storefront/product-pagination';
 import { EmptyState, ErrorState } from '@/components/site/states';
 
 export const dynamic = 'force-dynamic';
@@ -163,13 +162,24 @@ export default async function ProductsPage({
             actionHref="/products"
           />
         ) : (
-          <>
-            <ProductGrid products={listing.items} columns={3} />
-            <ProductPagination
-              page={listing.page}
-              totalPages={listing.totalPages}
-            />
-          </>
+          <InfiniteProductCatalog
+            key={`products:${sp.q ?? ''}|${sp.category ?? ''}|${sp.availability ?? ''}|${minPrice ?? ''}|${maxPrice ?? ''}|${attrs.map((a) => `${a.key}:${a.value}`).join(',')}|${sp.sort ?? ''}|${listing.page}|${locale}`}
+            initialItems={listing.items}
+            initialPage={listing.page}
+            totalPages={listing.totalPages}
+            total={listing.total}
+            limit={9}
+            columns={3}
+            queryParams={{
+              q: sp.q,
+              category: sp.category,
+              availability: sp.availability,
+              minPrice,
+              maxPrice,
+              attrs,
+              sort: sp.sort,
+            }}
+          />
         )}
       </ProductCatalogControls>
       <RecentlyViewedStrip className="mt-14" />

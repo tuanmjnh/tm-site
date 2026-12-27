@@ -2,14 +2,16 @@
 
 import * as React from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { motion } from 'motion/react';
+import { SPRING_SNAPPY } from '@/components/motion/motion-primitives';
 import {
   ChevronDown,
   ChevronUp,
   Grid3x3,
   LayoutGrid,
   LayoutList,
+  Loader2,
   RotateCcw,
-  Search,
   SlidersHorizontal,
   X,
 } from 'lucide-react';
@@ -29,6 +31,10 @@ import {
   parseAttrFilters,
   parsePriceParam,
 } from '@/lib/storefront/catalog-filters';
+import {
+  formatAttributeKeyLabel,
+  formatOptionValueLabel,
+} from '@/lib/storefront/display-labels';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
@@ -48,6 +54,7 @@ import {
   SheetTrigger,
 } from '@/components/ui/sheet';
 import { useLocale } from '@/components/i18n/locale-provider';
+import { CatalogSearchAutocomplete } from '@/components/search/search-autocomplete';
 import { cn } from '@/lib/utils';
 
 function formatMoney(amount: number, currency: string, isEn: boolean): string {
@@ -78,6 +85,7 @@ export function useProductFiltersBar({
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const [isPending, startTransition] = React.useTransition();
   const { locale } = useLocale();
   const isEn = locale === 'en';
   const currency = priceRange?.currency ?? 'VND';
@@ -131,7 +139,9 @@ export function useProductFiltersBar({
   function pushParams(next: URLSearchParams) {
     next.delete('page');
     const qs = next.toString();
-    router.push(qs ? `${pathname}?${qs}` : pathname);
+    startTransition(() => {
+      router.push(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    });
   }
 
   function updateParam(key: string, value: string | null) {
@@ -203,17 +213,33 @@ export function useProductFiltersBar({
   }
 
   function resetAll() {
-    router.push(pathname);
+    startTransition(() => {
+      router.push(pathname, { scroll: false });
+    });
     setSearchDraft(null);
     setMinPriceDraft(null);
     setMaxPriceDraft(null);
     setDrawerOpen(false);
   }
 
-  function handleSearchSubmit(event: React.FormEvent) {
-    event.preventDefault();
-    updateParam('q', searchText.trim() || null);
+  function handleSubmitSearchQuery(nextRaw: string) {
+    const clean = nextRaw.trim();
+    setSearchDraft({ url: clean, value: clean });
+    if (clean === urlQuery.trim()) return;
+    updateParam('q', clean || null);
   }
+
+  function handleClearSearch() {
+    setSearchDraft(null);
+    if (urlQuery) {
+      updateParam('q', null);
+    }
+  }
+
+  const activeSortLabel =
+    availableSorts.find((sort) => sort.value === appliedSort)?.label ??
+    availableSorts[0]?.label ??
+    (isEn ? 'Sort' : 'Sắp xếp');
 
   const visibleFacets = lockedCategorySlug
     ? facets.filter((f) => f.key !== 'category')
@@ -284,7 +310,7 @@ export function useProductFiltersBar({
   for (const pair of activeAttrs) {
     activeTokens.push({
       id: `attr:${pair.key}:${pair.value}`,
-      label: `${pair.key}: ${pair.value}`,
+      label: `${formatAttributeKeyLabel(pair.key, locale)}: ${formatOptionValueLabel(pair.value, locale)}`,
       onRemove: () => toggleAttrFilter(pair.key, pair.value),
     });
   }
@@ -445,8 +471,10 @@ export function useProductFiltersBar({
                   className="flex w-full items-center justify-between gap-2 text-left text-xs font-medium text-foreground hover:text-primary transition-colors cursor-pointer"
                 >
                   <span className="truncate">
-                    {group.label}
-                    {activeForGroup ? ` · ${activeForGroup.value}` : ''}
+                    {formatAttributeKeyLabel(group.label || attrKey, locale)}
+                    {activeForGroup
+                      ? ` · ${formatOptionValueLabel(activeForGroup.value, locale)}`
+                      : ''}
                   </span>
                   {isExpanded ? (
                     <ChevronUp className="size-3.5 shrink-0 text-text-muted" aria-hidden="true" />
@@ -473,7 +501,9 @@ export function useProductFiltersBar({
                               : 'text-text-secondary hover:bg-subtle hover:text-foreground'
                           )}
                         >
-                          <span className="truncate">{opt.label}</span>
+                          <span className="truncate">
+                            {formatOptionValueLabel(opt.label || opt.value, locale)}
+                          </span>
                           <span className="font-mono text-[11px] text-text-muted tm-tabular">
                             {opt.count}
                           </span>
@@ -512,31 +542,29 @@ export function useProductFiltersBar({
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-1 flex-wrap items-center gap-3">
             {showSearchInput && (
-              <form
-                onSubmit={handleSearchSubmit}
-                className="relative w-full sm:max-w-xs"
-              >
-                <Search
-                  className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-muted"
-                  aria-hidden="true"
-                />
-                <Input
-                  value={searchText}
-                  onChange={(e) =>
-                    setSearchDraft({ url: urlQuery, value: e.target.value })
-                  }
-                  placeholder={
-                    isEn
-                      ? 'Filter by name, SKU, or spec...'
-                      : 'Lọc theo tên, SKU hoặc thông số...'
-                  }
-                  aria-label={isEn ? 'Filter products' : 'Lọc danh sách sản phẩm'}
-                  className="pl-9"
-                />
-              </form>
+              <CatalogSearchAutocomplete
+                value={searchText}
+                onValueChange={(next) =>
+                  setSearchDraft({ url: urlQuery, value: next })
+                }
+                onSubmitQuery={handleSubmitSearchQuery}
+                onClear={handleClearSearch}
+                placeholder={
+                  isEn
+                    ? 'Filter by name, SKU, or spec...'
+                    : 'Lọc theo tên, SKU hoặc thông số...'
+                }
+                ariaLabel={isEn ? 'Filter products' : 'Lọc danh sách sản phẩm'}
+                className="sm:max-w-sm"
+              />
             )}
-            <p className="text-xs text-text-muted tm-tabular">
-              {totalCount} {isEn ? 'products' : 'sản phẩm'}
+            <p className="inline-flex items-center gap-1.5 text-xs text-text-muted tm-tabular">
+              {isPending && (
+                <Loader2 className="size-3.5 animate-spin text-primary" aria-hidden="true" />
+              )}
+              <span>
+                {totalCount} {isEn ? 'products' : 'sản phẩm'}
+              </span>
             </p>
           </div>
 
@@ -577,7 +605,9 @@ export function useProductFiltersBar({
                   aria-label={isEn ? 'Sort products' : 'Sắp xếp sản phẩm'}
                   className="h-9 w-[170px] text-xs sm:text-sm"
                 >
-                  <SelectValue placeholder={isEn ? 'Sort' : 'Sắp xếp'} />
+                  <SelectValue placeholder={activeSortLabel}>
+                    {activeSortLabel}
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   {availableSorts.map((sort) => (
@@ -621,6 +651,7 @@ export function useProductFiltersBar({
       </div>
     ),
     sidebar: filterListContent,
+    isPending,
   };
 }
 
@@ -668,13 +699,21 @@ function CatalogViewToggle() {
             aria-label={item.label}
             aria-pressed={active}
             className={cn(
-              'inline-flex size-7.5 items-center justify-center rounded-md transition-colors cursor-pointer',
-              active
-                ? 'bg-surface text-primary shadow-xs border border-border'
-                : 'text-text-muted hover:text-foreground'
+              'relative inline-flex size-7.5 items-center justify-center rounded-md transition-colors cursor-pointer',
+              active ? 'text-primary' : 'text-text-muted hover:text-foreground'
             )}
           >
-            {item.icon}
+            {active && (
+              <motion.span
+                layoutId="catalog-view-pill"
+                transition={SPRING_SNAPPY}
+                aria-hidden="true"
+                className="absolute inset-0 rounded-md border border-border bg-surface shadow-xs"
+              />
+            )}
+            <span className="relative z-10 inline-flex items-center justify-center">
+              {item.icon}
+            </span>
           </button>
         );
       })}
@@ -693,7 +732,7 @@ function ProductCatalogControlsInner(props: {
   children: React.ReactNode;
 }) {
   const { locale } = useLocale();
-  const { toolbar, sidebar } = useProductFiltersBar(props);
+  const { toolbar, sidebar, isPending } = useProductFiltersBar(props);
 
   return (
     <div className="space-y-6">
@@ -709,7 +748,13 @@ function ProductCatalogControlsInner(props: {
             </div>
           </aside>
         )}
-        <div className={sidebar ? 'lg:col-span-9' : 'lg:col-span-12'}>
+        <div
+          className={cn(
+            sidebar ? 'lg:col-span-9' : 'lg:col-span-12',
+            'transition-opacity duration-150',
+            isPending && 'opacity-70'
+          )}
+        >
           {props.children}
         </div>
       </div>
