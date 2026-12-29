@@ -205,23 +205,13 @@ const nextConfig: NextConfig = {
         permanent: true,
       },
       {
-        source: "/privacy",
-        destination: "/content/chinh-sach-bao-mat",
-        permanent: false,
-      },
-      {
-        source: "/chinh-sach-bao-mat",
-        destination: "/content/chinh-sach-bao-mat",
+        source: "/chinh-sach-rieng-tu",
+        destination: "/privacy",
         permanent: true,
       },
       {
-        source: "/terms",
-        destination: "/content/dieu-khoan-su-dung",
-        permanent: false,
-      },
-      {
-        source: "/dieu-khoan-su-dung",
-        destination: "/content/dieu-khoan-su-dung",
+        source: "/dieu-khoan-dich-vu",
+        destination: "/terms",
         permanent: true,
       },
       { source: "/khuyen-mai-tet", destination: "/products", permanent: false },

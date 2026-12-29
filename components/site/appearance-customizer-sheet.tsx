@@ -10,7 +10,7 @@ import {
   Moon,
   Palette,
   RotateCcw,
-  SlidersHorizontal,
+  Settings,
   Sun,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -31,7 +31,7 @@ import {
   type RadiusPreset,
   type SurfacePreset,
 } from '@/components/site/appearance-provider';
-import { PWAInstallButton } from '@/components/pwa/pwa-controls';
+import { PWACacheManager } from '@/components/pwa/pwa-cache-manager';
 import { cn } from '@/lib/utils';
 
 const ACCENT_OPTIONS: {
@@ -57,6 +57,8 @@ export function AppearanceCustomizerSheet({
   onSyncPreferences,
   isSignedIn = false,
   triggerVariant = 'icon',
+  open,
+  onOpenChange,
 }: {
   onSyncPreferences?: (prefs: {
     accent: AccentPreset;
@@ -67,6 +69,8 @@ export function AppearanceCustomizerSheet({
   }) => void;
   isSignedIn?: boolean;
   triggerVariant?: 'icon' | 'button';
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
   const { locale, dict, setLocale } = useLocale();
   const { theme, setTheme } = useTheme();
@@ -98,7 +102,7 @@ export function AppearanceCustomizerSheet({
   }
 
   return (
-    <Sheet>
+    <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetTrigger asChild>
         {triggerVariant === 'button' ? (
           <Button
@@ -107,7 +111,7 @@ export function AppearanceCustomizerSheet({
             size="sm"
             className="gap-2 whitespace-nowrap shrink-0"
           >
-            <SlidersHorizontal className="size-4" aria-hidden="true" />
+            <Settings className="size-4" aria-hidden="true" />
             <span>{dict.common.customize}</span>
           </Button>
         ) : (
@@ -119,7 +123,7 @@ export function AppearanceCustomizerSheet({
             title={dict.header.openCustomizer}
             className="size-8 text-text-secondary hover:text-foreground"
           >
-            <Palette className="size-4" aria-hidden="true" />
+            <Settings className="size-4" aria-hidden="true" />
           </Button>
         )}
       </SheetTrigger>
@@ -130,7 +134,7 @@ export function AppearanceCustomizerSheet({
       >
         <SheetHeader className="p-0 pb-4 text-left">
           <SheetTitle className="flex items-center gap-2 text-base">
-            <SlidersHorizontal className="size-4 text-primary" aria-hidden="true" />
+            <Settings className="size-4 text-primary" aria-hidden="true" />
             <span>{dict.customizer.title}</span>
           </SheetTitle>
           <SheetDescription className="text-xs leading-relaxed">
@@ -204,10 +208,11 @@ export function AppearanceCustomizerSheet({
 
           <Separator />
 
-          {/* Accent Color Palette */}
+          {/* Theme Color Palette */}
           <div className="space-y-2.5">
-            <p className="text-xs font-semibold text-foreground">
-              {dict.customizer.accentLabel}
+            <p className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+              <Palette className="size-3.5 text-text-muted" aria-hidden="true" />
+              <span>{dict.customizer.accentLabel}</span>
             </p>
             <div className="grid grid-cols-3 gap-2">
               {ACCENT_OPTIONS.map((option) => {
@@ -345,16 +350,8 @@ export function AppearanceCustomizerSheet({
 
           <Separator />
 
-          {/* PWA Section */}
-          <div className="space-y-2.5 rounded-lg border border-border bg-subtle/60 p-3.5">
-            <p className="text-xs font-semibold text-foreground">
-              {dict.customizer.pwaLabel}
-            </p>
-            <p className="text-xs leading-relaxed text-text-secondary">
-              {dict.customizer.pwaInstallDesc}
-            </p>
-            <PWAInstallButton showAlwaysInSettings className="w-full" />
-          </div>
+          {/* PWA & Offline Cache Manager */}
+          <PWACacheManager />
 
           {isSignedIn && (
             <p className="flex items-center gap-1.5 text-xs text-text-muted">

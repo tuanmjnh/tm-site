@@ -44,8 +44,13 @@ export async function generateMetadata({
     return buildPageMetadata({
       baseUrl: appUrl,
       brandName: bootRes.data.brand.name,
+      titleTemplate: bootRes.data.seo?.titleTemplate,
       title: page.seo?.title ?? page.title,
-      description: page.seo?.description ?? page.excerpt,
+      description:
+        page.seo?.description ||
+        page.excerpt ||
+        bootRes.data.seo?.defaultDescription ||
+        page.title,
       canonicalPath: page.canonicalPath,
       type: isCmsPage ? 'website' : 'article',
       ogImage: buildDynamicOgImageUrl(appUrl, {

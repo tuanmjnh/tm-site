@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { getServerEnv } from '@/lib/config/env';
 import { getServerLocale } from '@/lib/i18n/server-locale';
 import { buildPageMetadata } from '@/lib/seo/metadata';
+import { buildDynamicOgImageUrl } from '@/lib/seo/og-url';
 import {
   normalizePriceRange,
   parseAttrFilters,
@@ -55,6 +56,7 @@ export async function generateMetadata({
     return buildPageMetadata({
       baseUrl: appUrl,
       brandName: bootstrap.brand.name,
+      titleTemplate: bootstrap.seo?.titleTemplate,
       title: locale === 'en' ? 'Product Catalog' : 'Danh mục sản phẩm',
       description:
         locale === 'en'
@@ -62,6 +64,12 @@ export async function generateMetadata({
           : 'Duyệt toàn bộ sản phẩm công khai theo danh mục, thương hiệu và tình trạng hàng được đồng bộ từ TM-Admin.',
       canonicalPath: '/products',
       noindex: hasFilters,
+      ogImage:
+        bootstrap.seo?.ogImage ||
+        bootstrap.brand.ogImageUrl ||
+        buildDynamicOgImageUrl(appUrl, { type: 'brand', locale }),
+      ogImageWidth: 1200,
+      ogImageHeight: 630,
     });
   } catch {
     return { title: locale === 'en' ? 'Product Catalog' : 'Danh mục sản phẩm' };

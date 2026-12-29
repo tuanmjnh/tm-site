@@ -20,6 +20,13 @@ import {
   scoreVietnameseSearchMatch,
 } from '@/lib/search/vietnamese';
 import {
+  expandStaticSlugAliases,
+  resolveCompanyTokens,
+  type CompanyAddressInput,
+  type CompanyTokenSource,
+} from '@/lib/content/company-tokens';
+import { sanitizeRichHtml } from '@/lib/sanitize/html';
+import {
   adaptBootstrapResponse,
   adaptCategoriesFromBootstrap,
   adaptNavigationFromBootstrap,
@@ -90,6 +97,7 @@ import {
   type OrderPreviewResult,
   type StorefrontCommerceAndAnnouncement,
 } from '@/server/db/tm-admin-repository';
+import { serializePublicProductModel3D } from '@/server/serializers/product-model3d';
 
 export interface LoaderResult<T> {
   data: T;
@@ -473,8 +481,38 @@ async function fetchRawPages(options: {
   locale?: 'vi' | 'en';
   slug?: string;
 }): Promise<{ raw: PublicPagesResponse; source: DataSourceMode }> {
+  const env = getServerEnv();
   const mode = assertConfiguredOrFixture();
-  const activeLocale = options.locale ?? getServerEnv().defaultLocale;
+  const activeLocale = options.locale ?? env.defaultLocale;
+
+  // Priority 1: TM-Admin Public Pages API (Single Source of Truth when TM_ADMIN_API_URL is set)
+  if (env.adminApiUrl) {
+    try {
+      const slugAliases = options.slug
+        ? expandStaticSlugAliases(options.slug)
+        : [undefined];
+      for (const candidateSlug of slugAliases) {
+        const raw = await runContractCall(
+          buildPublicCacheOptions(
+            60,
+            candidateSlug
+              ? [CACHE_TAGS.content, CACHE_TAGS.contentItem(candidateSlug)]
+              : [CACHE_TAGS.content]
+          ),
+          (client) =>
+            client.getPages({
+              locale: activeLocale,
+              slug: candidateSlug,
+            })
+        );
+        if (raw.items.length > 0 || !options.slug) {
+          return { raw, source: 'live' };
+        }
+      }
+    } catch {
+      // Fall through cleanly to MongoDB / fixture when API is temporarily unavailable
+    }
+  }
 
   if (mode === 'mongo') {
     const raw = await withServerTtlCache(
@@ -497,8 +535,11 @@ async function fetchRawPages(options: {
 
   if (mode === 'fixture') {
     const all = getFixturePagesV1(activeLocale);
-    const filtered = options.slug
-      ? all.items.filter((p) => p.slug === options.slug)
+    const aliasSet = options.slug
+      ? new Set(expandStaticSlugAliases(options.slug).map((s) => s.toLowerCase()))
+      : null;
+    const filtered = aliasSet
+      ? all.items.filter((p) => aliasSet.has(p.slug.toLowerCase()))
       : all.items;
     return {
       raw: { ...all, total: filtered.length, items: filtered },
@@ -507,7 +548,7 @@ async function fetchRawPages(options: {
   }
 
   const raw = await runContractCall(
-    buildPublicCacheOptions(CACHE_TTL_SECONDS.content, [CACHE_TAGS.content]),
+    buildPublicCacheOptions(60, [CACHE_TAGS.content]),
     (client) =>
       client.getPages({
         locale: activeLocale,
@@ -645,6 +686,7 @@ export const loadBootstrap = cache(
         locations: showcaseRes.data?.locations,
         announcement: commerceExtras?.announcement,
         commerce: commerceExtras?.commerce,
+        seo: showcaseRes.data?.seo,
       }),
       source,
     };
@@ -1844,6 +1886,13 @@ export async function loadProductBySlug(
     return { data: null, source };
   }
 
+  const rawModel3d = (found as unknown as { model3d?: unknown }).model3d;
+  const normalizedModel3d = serializePublicProductModel3D(
+    rawModel3d,
+    found.thumbnail ?? undefined,
+    getServerEnv().adminApiUrl
+  );
+
   return {
     source,
     data: adaptProductToDetail(
@@ -1851,7 +1900,8 @@ export async function loadProductBySlug(
       productsRaw.items,
       categoriesById,
       currency,
-      activeLocale
+      activeLocale,
+      normalizedModel3d
     ),
   };
 }
@@ -1948,13 +1998,153 @@ export async function loadCategoryBySlug(
   };
 }
 
+function extractRawCompanyFields(raw: PublicBootstrapResponse | null): {
+  brandName?: string;
+  companyName?: string;
+  taxCode?: string;
+  email?: string;
+  hotline?: string;
+  phone?: string;
+  address?: string;
+  website?: string;
+  addresses?: CompanyAddressInput[];
+} {
+  if (!raw || typeof raw !== 'object') return {};
+  const record = raw as unknown as Record<string, unknown>;
+  const company =
+    record.company && typeof record.company === 'object'
+      ? (record.company as Record<string, unknown>)
+      : record.site && typeof record.site === 'object'
+        ? (record.site as Record<string, unknown>)
+        : null;
+  if (!company) return {};
+
+  const str = (v: unknown): string | undefined =>
+    typeof v === 'string' && v.trim() ? v.trim() : undefined;
+
+  const addresses = Array.isArray(company.addresses)
+    ? company.addresses
+        .filter((entry): entry is Record<string, unknown> => Boolean(entry && typeof entry === 'object'))
+        .map((entry) => ({
+          fullAddress: str(entry.fullAddress),
+          address: str(entry.address),
+          isDefault: Boolean(entry.isDefault),
+          isActive: entry.isActive === undefined ? true : Boolean(entry.isActive),
+        }))
+    : undefined;
+
+  return {
+    brandName: str(company.brandName) ?? str(company.shortName),
+    companyName: str(company.companyName) ?? str(company.legalName) ?? str(company.name),
+    taxCode: str(company.taxCode) ?? str(company.mst),
+    email: str(company.email),
+    hotline: str(company.hotline),
+    phone: str(company.phone),
+    address: str(company.address),
+    website: str(company.website),
+    addresses,
+  };
+}
+
+export const loadCompanyTokenSource = cache(
+  async (locale?: 'vi' | 'en'): Promise<CompanyTokenSource> => {
+    const activeLocale = locale ?? getServerEnv().defaultLocale;
+    const [bootRes, showcaseRes, rawBootRes] = await Promise.all([
+      loadBootstrap(activeLocale).catch(() => null),
+      loadCompanyShowcase(activeLocale).catch(() => null),
+      fetchRawBootstrap(activeLocale).catch(() => null),
+    ]);
+
+    const rawCompany = extractRawCompanyFields(rawBootRes?.raw ?? null);
+    const boot = bootRes?.data;
+    const showcase = showcaseRes?.data;
+
+    const locationAddresses: CompanyAddressInput[] = (boot?.contact.locations ?? []).map(
+      (loc) => ({
+        fullAddress: loc.address,
+        address: loc.address,
+        isDefault: loc.isDefault,
+        isActive: true,
+      })
+    );
+
+    const addresses =
+      rawCompany.addresses && rawCompany.addresses.length > 0
+        ? rawCompany.addresses
+        : locationAddresses;
+
+    return {
+      brandName: rawCompany.brandName || boot?.brand.name || '',
+      companyName:
+        rawCompany.companyName || boot?.brand.legalName || boot?.brand.name || '',
+      legalName: boot?.brand.legalName || rawCompany.companyName || '',
+      taxCode: rawCompany.taxCode ?? showcase?.taxCode ?? '',
+      email: rawCompany.email || boot?.contact.email || '',
+      hotline: rawCompany.hotline || '',
+      phone: rawCompany.phone || boot?.contact.phone || '',
+      address: rawCompany.address || boot?.contact.address || '',
+      addresses,
+      website: rawCompany.website || showcase?.website || '',
+    };
+  }
+);
+
+function applyCompanyTokensToContentPage(
+  page: PublicContentPageDTO,
+  company: CompanyTokenSource
+): PublicContentPageDTO {
+  const resolveText = (val: string | undefined) =>
+    val ? resolveCompanyTokens(val, company, { escapeHtml: false }) : '';
+  const resolveHtml = (val: string | undefined) =>
+    val
+      ? resolveCompanyTokens(sanitizeRichHtml(val), company, {
+          escapeHtml: true,
+        })
+      : '';
+
+  const resolvedTitle = resolveText(page.title);
+  const resolvedExcerpt = resolveText(page.excerpt);
+  const resolvedSeoTitle = resolveText(page.seo?.title || resolvedTitle);
+  const resolvedSeoDesc = resolveText(page.seo?.description || resolvedExcerpt);
+
+  return {
+    ...page,
+    title: resolvedTitle,
+    excerpt: resolvedExcerpt,
+    bodyHtml: page.bodyHtml ? resolveHtml(page.bodyHtml) : page.bodyHtml,
+    blocks: (page.blocks ?? []).map((block) => {
+      if (
+        block &&
+        typeof block === 'object' &&
+        'type' in block &&
+        (block as { type?: unknown }).type === 'rich_text' &&
+        'html' in block &&
+        typeof (block as { html?: unknown }).html === 'string'
+      ) {
+        const richBlock = block as Record<string, unknown> & { html: string };
+        return { ...richBlock, html: resolveHtml(richBlock.html) };
+      }
+      return block;
+    }),
+    seo: {
+      title: resolvedSeoTitle || resolvedTitle,
+      description: resolvedSeoDesc || resolvedExcerpt,
+    },
+  };
+}
+
 export async function loadStaticPages(
   locale?: 'vi' | 'en'
 ): Promise<LoaderResult<PublicContentPageDTO[]>> {
   const activeLocale = locale ?? getServerEnv().defaultLocale;
-  const pagesRes = await fetchRawPages({ locale: activeLocale });
+  const [pagesRes, companyTokens] = await Promise.all([
+    fetchRawPages({ locale: activeLocale }),
+    loadCompanyTokenSource(activeLocale),
+  ]);
   return {
-    data: pagesRes.raw.items.map(adaptStaticPageToContentPage),
+    data: pagesRes.raw.items
+      .map(adaptStaticPageToContentPage)
+      .map((page) => applyCompanyTokensToContentPage(page, companyTokens)),
     source: pagesRes.source,
   };
 }
@@ -1964,23 +2154,38 @@ export async function loadContentBySlug(
   locale?: 'vi' | 'en'
 ): Promise<LoaderResult<PublicContentPageDTO | null>> {
   const activeLocale = locale ?? getServerEnv().defaultLocale;
-  const [postsRes, pagesRes] = await Promise.all([
+  const slugAliases = new Set(
+    expandStaticSlugAliases(slug).map((s) => s.toLowerCase())
+  );
+
+  const [postsRes, pagesRes, companyTokens] = await Promise.all([
     fetchRawPosts({ locale: activeLocale, slug }),
     fetchRawPages({ locale: activeLocale, slug }),
+    loadCompanyTokenSource(activeLocale),
   ]);
 
-  const post = postsRes.raw.items.find((p) => p.slug === slug);
+  const post = postsRes.raw.items.find((p) =>
+    slugAliases.has(p.slug.toLowerCase())
+  );
   if (post) {
     return {
-      data: adaptPostToContentPage(post),
+      data: applyCompanyTokensToContentPage(
+        adaptPostToContentPage(post),
+        companyTokens
+      ),
       source: postsRes.source,
     };
   }
 
-  const page = pagesRes.raw.items.find((p) => p.slug === slug);
+  const page =
+    pagesRes.raw.items.find((p) => slugAliases.has(p.slug.toLowerCase())) ??
+    (pagesRes.raw.items.length === 1 ? pagesRes.raw.items[0] : undefined);
   if (page) {
     return {
-      data: adaptStaticPageToContentPage(page),
+      data: applyCompanyTokensToContentPage(
+        adaptStaticPageToContentPage(page),
+        companyTokens
+      ),
       source: pagesRes.source,
     };
   }
@@ -2095,6 +2300,7 @@ function computeFixtureOrderPreview(
       quantity,
       unitPrice,
       lineTotal: unitPrice * quantity,
+      stockStatus: 'in_stock',
     });
   }
 
@@ -2118,6 +2324,7 @@ function computeFixtureOrderPreview(
     appliedPromo,
     promoSource: 'none',
     itemCount,
+    hasStockIssue: false,
     items: resolvedItems,
   };
 }
@@ -2296,7 +2503,7 @@ export async function loadSitemapEntries(): Promise<
       priority: 0.75,
     })),
     ...pagesRes.raw.items
-      .filter((pg) => pg.showInSitemap)
+      .filter((pg) => pg.showInSitemap !== false)
       .map((pg) => ({
         path: `/content/${pg.slug}`,
         lastModified: String(pg.updatedAt),

@@ -45,10 +45,12 @@ export async function generateMetadata({
     return buildPageMetadata({
       baseUrl: appUrl,
       brandName: bootRes.data.brand.name,
+      titleTemplate: bootRes.data.seo?.titleTemplate,
       title: product.seo?.title ?? product.name,
       description:
-        product.seo?.description ??
-        product.shortDescription ??
+        product.seo?.description ||
+        product.shortDescription ||
+        bootRes.data.seo?.defaultDescription ||
         product.name,
       canonicalPath: product.seo?.canonicalPath ?? product.canonicalPath,
       ogImage: buildDynamicOgImageUrl(appUrl, {

@@ -339,6 +339,25 @@ export const PublicBootstrapSchema = z.object({
       standardShippingFee: z.number().nonnegative().default(0),
     })
     .optional(),
+  seo: z
+    .object({
+      titleTemplate: z.string().optional(),
+      siteShortName: z.string().optional(),
+      defaultTitle: z.string().optional(),
+      defaultDescription: z.string().optional(),
+      ogImage: SafeUrlSchema.optional(),
+      footerNote: z.string().optional(),
+    })
+    .optional(),
+  localization: z
+    .object({
+      urlStrategy: z
+        .enum(['prefix_except_default', 'prefix_all', 'query', 'prefix_always', 'no_prefix', 'none'])
+        .optional(),
+      defaultLocale: z.enum(['vi', 'en']).optional(),
+      fallbackLocale: z.string().optional(),
+    })
+    .optional(),
 });
 export type PublicBootstrapDTO = z.infer<typeof PublicBootstrapSchema>;
 

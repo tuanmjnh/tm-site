@@ -85,3 +85,48 @@ export function validateModel3dUrl(
   }
   return trimmed;
 }
+
+const ADMIN_RELATIVE_ASSET_PREFIXES = ['/api/media/file/', '/assets/'];
+
+/**
+ * Resolves and validates a 3D model, poster, or USDZ URL.
+ * When `input` is a relative path starting with `/api/media/file/` or `/assets/`
+ * and `adminOrigin` is provided, joins it with the `tm-admin` origin first.
+ */
+export function resolveModel3dAssetUrl(
+  input: string | null | undefined,
+  expectedKind: Model3dAssetKind,
+  adminOrigin?: string | null
+): string | null {
+  if (typeof input !== 'string') return null;
+  const trimmed = input.trim();
+  if (!trimmed || trimmed.length > 2048) return null;
+
+  const isAdminRelative = ADMIN_RELATIVE_ASSET_PREFIXES.some((prefix) =>
+    trimmed.startsWith(prefix)
+  );
+
+  if (isAdminRelative && adminOrigin && adminOrigin.trim()) {
+    try {
+      const originUrl = new URL(adminOrigin.trim());
+      if (originUrl.protocol === 'https:' || originUrl.protocol === 'http:') {
+        const joined = `${originUrl.origin}${trimmed}`;
+        if (originUrl.protocol === 'https:') {
+          return validateModel3dUrl(joined, expectedKind);
+        }
+        // For local http:// tm-admin origin in development, still enforce extension & safety checks
+        if (/[<>\s]/.test(joined)) return null;
+        const lower = originUrl.pathname.toLowerCase() + trimmed.split(/[?#]/)[0]!.toLowerCase();
+        if (expectedKind === 'gltf' && (lower.endsWith('.usdz') || lower.endsWith('.reality'))) return null;
+        if (expectedKind === 'usdz' && (lower.endsWith('.glb') || lower.endsWith('.gltf'))) return null;
+        if (expectedKind === 'poster' && (lower.endsWith('.glb') || lower.endsWith('.gltf') || lower.endsWith('.usdz'))) return null;
+        return joined;
+      }
+    } catch {
+      // Fall through to standard validation
+    }
+  }
+
+  return validateModel3dUrl(trimmed, expectedKind);
+}
+

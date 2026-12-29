@@ -708,10 +708,9 @@ test('Article/header decoupling, iframe-safe clipboard, and search limits stay i
   );
 
   for (const rel of [
-    'components/content/multi-format-article-view.tsx',
+    'components/site/share-menu.tsx',
     'components/commerce/wishlist-drawer.tsx',
     'components/storefront/compare-tray.tsx',
-    'components/storefront/product-detail-purchase.tsx',
     'components/storefront/product-spec-sheet-dialog.tsx',
   ]) {
     const src = read(rel);

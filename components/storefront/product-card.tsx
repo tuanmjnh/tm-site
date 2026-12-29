@@ -15,6 +15,7 @@ import type { CatalogViewMode } from '@/components/storefront/catalog-view-conte
 import { ResponsiveImage } from '@/components/site/responsive-image';
 import { PriceDisplay } from '@/components/site/price-display';
 import { AvailabilityBadge } from '@/components/site/availability-badge';
+import { ShareMenu } from '@/components/site/share-menu';
 import { useCart } from '@/components/commerce/cart-provider';
 import { useCompare } from '@/components/storefront/compare-provider';
 import { useQuickView } from '@/components/storefront/quick-view-provider';
@@ -73,6 +74,7 @@ export function ProductCard({
         unitPrice: product.price.amount,
         thumbnailUrl: product.thumbnail.url ?? '',
         categoryName: product.category.name,
+        ...(typeof product.stock === 'number' ? { maxStock: product.stock } : {}),
       },
       1,
       { openDrawer: true }
@@ -289,6 +291,15 @@ export function ProductCard({
                   />
                 </button>
 
+                <ShareMenu
+                  variant="icon"
+                  title={product.name}
+                  description={product.shortDescription || product.category.name}
+                  path={product.canonicalPath}
+                  imageUrl={product.thumbnail.url}
+                  triggerClassName="shadow-none bg-elevated"
+                />
+
                 {canQuickAdd ? (
                   <button
                     type="button"
@@ -398,6 +409,15 @@ export function ProductCard({
         >
           <Eye className="size-3.5" aria-hidden="true" />
         </button>
+
+        <ShareMenu
+          variant="icon"
+          title={product.name}
+          description={product.shortDescription || product.category.name}
+          path={product.canonicalPath}
+          imageUrl={product.thumbnail.url}
+          triggerClassName="shadow-xs active:scale-90"
+        />
       </div>
 
       <Link

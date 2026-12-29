@@ -37,6 +37,11 @@ import {
   formatAttributeKeyLabel,
   formatVariantAttributesInline,
 } from '@/lib/storefront/display-labels';
+import {
+  LOW_STOCK_THRESHOLD,
+  MAX_CART_ITEM_QTY,
+  normalizeMaxOrderQuantity,
+} from '@/lib/commerce/inventory';
 import { cn } from '@/lib/utils';
 
 interface QuickViewBodyProps {
@@ -137,8 +142,22 @@ function ProductQuickViewBody({ card, onClose }: QuickViewBodyProps) {
   const displayDescription =
     detail?.shortDescription ?? card.shortDescription;
   const unitPrice = displayPrice?.amount ?? 0;
+  const maxPurchasableQty =
+    typeof displayStock === 'number'
+      ? normalizeMaxOrderQuantity(displayStock, MAX_CART_ITEM_QTY)
+      : MAX_CART_ITEM_QTY;
+  const effectiveQuantity =
+    maxPurchasableQty > 0
+      ? Math.max(1, Math.min(quantity, maxPurchasableQty))
+      : 1;
+  const isLowStock =
+    typeof displayStock === 'number' &&
+    displayStock > 0 &&
+    displayStock <= LOW_STOCK_THRESHOLD;
   const canPurchase =
-    unitPrice > 0 && displayAvailability !== 'out_of_stock';
+    unitPrice > 0 &&
+    displayAvailability !== 'out_of_stock' &&
+    maxPurchasableQty > 0;
   const has3d = Boolean(detail?.model3d?.url || card.hasModel3d);
   const keySpecs = (detail?.attributes ?? []).slice(0, 4);
 
@@ -161,8 +180,9 @@ function ProductQuickViewBody({ card, onClose }: QuickViewBodyProps) {
           card.thumbnail.url ??
           '',
         categoryName: displayCategory.name,
+        ...(typeof displayStock === 'number' ? { maxStock: maxPurchasableQty } : {}),
       },
-      quantity,
+      effectiveQuantity,
       { openDrawer: true }
     );
     onClose();
@@ -444,37 +464,56 @@ function ProductQuickViewBody({ card, onClose }: QuickViewBodyProps) {
         {/* Actions footer */}
         <div className="space-y-3 pt-1">
           {canPurchase ? (
-            <div className="flex flex-wrap items-center gap-2.5">
-              <div className="inline-flex h-10 items-center rounded-lg border border-border bg-elevated">
-                <button
-                  type="button"
-                  onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                  aria-label="-"
-                  className="inline-flex size-9 items-center justify-center text-text-secondary hover:text-foreground cursor-pointer"
-                >
-                  <Minus className="size-3.5" aria-hidden="true" />
-                </button>
-                <span className="w-8 text-center font-mono text-sm font-medium text-foreground tm-tabular">
-                  {quantity}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setQuantity((q) => Math.min(99, q + 1))}
-                  aria-label="+"
-                  className="inline-flex size-9 items-center justify-center text-text-secondary hover:text-foreground cursor-pointer"
-                >
-                  <Plus className="size-3.5" aria-hidden="true" />
-                </button>
-              </div>
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div className="inline-flex h-10 items-center rounded-lg border border-border bg-elevated">
+                  <button
+                    type="button"
+                    disabled={effectiveQuantity <= 1}
+                    onClick={() =>
+                      setQuantity((q) =>
+                        Math.max(1, Math.min(q, maxPurchasableQty) - 1)
+                      )
+                    }
+                    aria-label="-"
+                    className="inline-flex size-9 items-center justify-center text-text-secondary hover:text-foreground disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    <Minus className="size-3.5" aria-hidden="true" />
+                  </button>
+                  <span className="w-8 text-center font-mono text-sm font-medium text-foreground tm-tabular">
+                    {effectiveQuantity}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={effectiveQuantity >= maxPurchasableQty}
+                    onClick={() =>
+                      setQuantity((q) =>
+                        Math.min(maxPurchasableQty, Math.max(1, q) + 1)
+                      )
+                    }
+                    aria-label="+"
+                    className="inline-flex size-9 items-center justify-center text-text-secondary hover:text-foreground disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    <Plus className="size-3.5" aria-hidden="true" />
+                  </button>
+                </div>
 
-              <Button
-                type="button"
-                onClick={() => void handleAddToCart()}
-                className="h-10 flex-1 min-w-[160px]"
-              >
-                <ShoppingBag className="size-4" aria-hidden="true" />
-                <span>{dict.product.addToCart}</span>
-              </Button>
+                <Button
+                  type="button"
+                  onClick={() => void handleAddToCart()}
+                  className="h-10 flex-1 min-w-[160px]"
+                >
+                  <ShoppingBag className="size-4" aria-hidden="true" />
+                  <span>{dict.product.addToCart}</span>
+                </Button>
+              </div>
+              {isLowStock && typeof displayStock === 'number' && (
+                <p className="text-xs font-medium text-warning">
+                  {isEn
+                    ? `Only ${displayStock} left in stock`
+                    : `Chỉ còn ${displayStock} sản phẩm`}
+                </p>
+              )}
             </div>
           ) : (
             <Button asChild className="w-full" onClick={onClose}>

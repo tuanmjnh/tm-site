@@ -79,7 +79,9 @@ function clampInt(
 
 export function getServerEnv(): ServerEnvConfig {
   const tenantCode = resolveRequestedTenantCode(undefined, process.env);
-  const adminApiUrl = normalizeHttpUrl(process.env.TM_ADMIN_API_URL);
+  const adminApiUrl =
+    normalizeHttpUrl(process.env.TM_ADMIN_API_URL) ??
+    normalizeHttpUrl(process.env.TM_ADMIN_URL);
   const appUrl =
     normalizeHttpUrl(process.env.APP_URL) ??
     normalizeHttpUrl(process.env.URL) ??

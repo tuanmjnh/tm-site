@@ -3,6 +3,7 @@ import { getServerEnv } from '@/lib/config/env';
 import { getServerLocale } from '@/lib/i18n/server-locale';
 import { getDictionary } from '@/lib/i18n/dictionaries';
 import { buildPageMetadata } from '@/lib/seo/metadata';
+import { buildDynamicOgImageUrl } from '@/lib/seo/og-url';
 import { ArticleFormatSchema, type ArticleFormat } from '@/lib/api/schemas';
 import { loadArticlesPage, loadBootstrap } from '@/server/loaders/storefront';
 import type { ArticleMongoSort } from '@/server/db/repositories/content-repository';
@@ -32,10 +33,16 @@ export async function generateMetadata(): Promise<Metadata> {
     return buildPageMetadata({
       baseUrl: appUrl,
       brandName: bootstrap.brand.name,
+      titleTemplate: bootstrap.seo?.titleTemplate,
       title: dict.articles.title,
-      description: dict.articles.subtitle,
+      description: dict.articles.subtitle || bootstrap.seo?.defaultDescription || dict.articles.title,
       canonicalPath: '/articles',
-      ogImage: '/tenants/default/pwa-512.png',
+      ogImage:
+        bootstrap.seo?.ogImage ||
+        bootstrap.brand.ogImageUrl ||
+        buildDynamicOgImageUrl(appUrl, { type: 'brand', locale }),
+      ogImageWidth: 1200,
+      ogImageHeight: 630,
     });
   } catch {
     return { title: dict.articles.title };

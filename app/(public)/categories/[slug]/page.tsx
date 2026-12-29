@@ -6,6 +6,7 @@ import {
   buildBreadcrumbJsonLd,
   buildPageMetadata,
 } from '@/lib/seo/metadata';
+import { buildDynamicOgImageUrl } from '@/lib/seo/og-url';
 import {
   normalizePriceRange,
   parseAttrFilters,
@@ -74,13 +75,22 @@ export async function generateMetadata({
     return buildPageMetadata({
       baseUrl: appUrl,
       brandName: bootRes.data.brand.name,
+      titleTemplate: bootRes.data.seo?.titleTemplate,
       title: cat.seo?.title ?? cat.name,
       description:
-        cat.seo?.description ??
-        cat.description ??
+        cat.seo?.description ||
+        cat.description ||
+        bootRes.data.seo?.defaultDescription ||
         `${cat.name} — ${bootRes.data.brand.name}`,
       canonicalPath: `/categories/${cat.slug}`,
       noindex: hasFilters,
+      ogImage:
+        cat.image?.url ||
+        bootRes.data.seo?.ogImage ||
+        bootRes.data.brand.ogImageUrl ||
+        buildDynamicOgImageUrl(appUrl, { type: 'brand', locale }),
+      ogImageWidth: 1200,
+      ogImageHeight: 630,
     });
   } catch {
     return { title: locale === 'en' ? 'Category' : 'Danh mục sản phẩm' };

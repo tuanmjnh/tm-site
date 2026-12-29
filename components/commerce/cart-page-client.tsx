@@ -141,30 +141,44 @@ export function CartPageClient() {
               </div>
 
               <div className="flex items-center justify-between gap-4 sm:flex-col sm:items-end">
-                <div className="inline-flex items-center rounded-lg border border-border bg-elevated">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void updateQuantity(item.id, item.quantity - 1)
-                    }
-                    aria-label="Decrease quantity"
-                    className="flex size-9 items-center justify-center text-text-secondary hover:text-foreground cursor-pointer"
-                  >
-                    <Minus className="size-3.5" aria-hidden="true" />
-                  </button>
-                  <span className="w-9 text-center font-mono text-sm font-medium text-foreground tm-tabular">
-                    {item.quantity}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void updateQuantity(item.id, item.quantity + 1)
-                    }
-                    aria-label="Increase quantity"
-                    className="flex size-9 items-center justify-center text-text-secondary hover:text-foreground cursor-pointer"
-                  >
-                    <Plus className="size-3.5" aria-hidden="true" />
-                  </button>
+                <div className="flex flex-col items-start gap-1 sm:items-end">
+                  <div className="inline-flex items-center rounded-lg border border-border bg-elevated">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void updateQuantity(item.id, item.quantity - 1)
+                      }
+                      aria-label="Decrease quantity"
+                      className="flex size-9 items-center justify-center text-text-secondary hover:text-foreground cursor-pointer"
+                    >
+                      <Minus className="size-3.5" aria-hidden="true" />
+                    </button>
+                    <span className="w-9 text-center font-mono text-sm font-medium text-foreground tm-tabular">
+                      {item.quantity}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={
+                        typeof item.maxStock === 'number' &&
+                        item.quantity >= item.maxStock
+                      }
+                      onClick={() =>
+                        void updateQuantity(item.id, item.quantity + 1)
+                      }
+                      aria-label="Increase quantity"
+                      className="flex size-9 items-center justify-center text-text-secondary hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                    >
+                      <Plus className="size-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                  {typeof item.maxStock === 'number' &&
+                    (item.quantity >= item.maxStock || item.maxStock <= 5) && (
+                      <span className="text-[11px] font-medium text-amber-600 dark:text-amber-400">
+                        {locale === 'en'
+                          ? `Only ${item.maxStock} left`
+                          : `Chỉ còn ${item.maxStock} sp`}
+                      </span>
+                    )}
                 </div>
 
                 <div className="flex items-center gap-3">

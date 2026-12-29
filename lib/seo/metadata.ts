@@ -28,6 +28,59 @@ export function resolveAbsoluteMediaUrl(
   return undefined;
 }
 
+function titleAlreadyIncludesBrand(
+  title: string,
+  brandName?: string
+): boolean {
+  const trimmed = title.trim();
+  if (!trimmed) return false;
+
+  const hasSeparator = /\s[|\-–—]\s/.test(trimmed);
+  if (!hasSeparator) return false;
+
+  const segments = trimmed.split(/\s[|\-–—]\s/).map((s) => s.trim().toLowerCase());
+  const head = segments[0] ?? '';
+  const tail = segments[segments.length - 1] ?? '';
+  if (!tail) return false;
+
+  const normalizedBrand = brandName?.trim().toLowerCase() || '';
+  if (
+    normalizedBrand &&
+    (tail === normalizedBrand ||
+      tail.includes(normalizedBrand) ||
+      head === normalizedBrand)
+  ) {
+    return true;
+  }
+
+  // Also prevent double-appending when CMS title already includes a trailing brand segment
+  // like " | TM Admin" or " — TM-Site"
+  if (
+    /[|—]/.test(trimmed) &&
+    (tail.includes('tm admin') ||
+      tail.includes('tm-admin') ||
+      tail.includes('tm-site') ||
+      tail.includes('tm site'))
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+export function resolveSmartSeoTitle(
+  title: string,
+  titleTemplate?: string,
+  brandName?: string
+): string {
+  const cleanTitle = title.trim();
+  if (!cleanTitle) return brandName?.trim() || 'TM-Site';
+  if (titleAlreadyIncludesBrand(cleanTitle, brandName)) {
+    return cleanTitle;
+  }
+  return formatSeoTitle(cleanTitle, titleTemplate, brandName);
+}
+
 export function buildPageMetadata(options: {
   baseUrl: string;
   brandName: string;
@@ -43,7 +96,7 @@ export function buildPageMetadata(options: {
   type?: 'website' | 'article';
 }): Metadata {
   const canonicalUrl = buildCanonicalUrl(options.baseUrl, options.canonicalPath);
-  const fullTitle = formatSeoTitle(
+  const fullTitle = resolveSmartSeoTitle(
     options.title,
     options.titleTemplate,
     options.brandName
@@ -82,7 +135,7 @@ export function buildPageMetadata(options: {
   }
 
   return {
-    title: fullTitle,
+    title: { absolute: fullTitle },
     description: options.description,
     alternates: {
       canonical: canonicalUrl,
@@ -314,15 +367,21 @@ export function buildProductJsonLd(
           'https://schema.org/OutOfStock',
     };
   } else if (product.price) {
+    const rawInStock = (product as unknown as { inStock?: boolean }).inStock;
+    const mappedAvailability =
+      (product.availability && SCHEMA_AVAILABILITY[product.availability]) ||
+      (typeof rawInStock === 'boolean'
+        ? rawInStock
+          ? 'https://schema.org/InStock'
+          : 'https://schema.org/OutOfStock'
+        : undefined);
     schema.offers = {
       '@type': 'Offer',
       url,
       priceCurrency: product.price.currency,
       price: product.price.amount,
       itemCondition: 'https://schema.org/NewCondition',
-      ...(product.availability && SCHEMA_AVAILABILITY[product.availability]
-        ? { availability: SCHEMA_AVAILABILITY[product.availability] }
-        : {}),
+      ...(mappedAvailability ? { availability: mappedAvailability } : {}),
     };
   }
 

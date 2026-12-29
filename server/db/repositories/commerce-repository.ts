@@ -24,6 +24,17 @@ import {
   resolveCollection,
   resolveStorefrontCommerceConfig,
 } from '@/server/db/repositories/shared';
+import { CACHE_TAGS } from '@/lib/cache/policy';
+import { invalidateServerTtlCacheByTags } from '@/lib/cache/server-memory-cache';
+import {
+  LOW_STOCK_THRESHOLD,
+  StockConflictError,
+  aggregateReservationLines,
+  extractStockField,
+  type StockFieldName,
+} from '@/lib/commerce/inventory';
+
+export { StockConflictError };
 
 export async function submitInquiryToMongo(
   input: PublicCreateInquiryInput,
@@ -215,6 +226,7 @@ export interface OrderPreviewResult {
   appliedPromo: string;
   promoSource: 'promotions' | 'none';
   itemCount: number;
+  hasStockIssue: boolean;
   items: {
     productId: string;
     name: string;
@@ -224,6 +236,8 @@ export interface OrderPreviewResult {
     quantity: number;
     unitPrice: number;
     lineTotal: number;
+    availableStock?: number;
+    stockStatus: 'in_stock' | 'low_stock' | 'insufficient' | 'out_of_stock';
   }[];
 }
 
@@ -381,6 +395,18 @@ export async function previewPublicOrderInMongo(
     if (idStr) productById.set(idStr, doc);
   }
 
+  const requestedTotalsByKey = new Map<string, number>();
+  for (const agg of aggregateReservationLines(
+    items.map((l) => ({
+      productId: l.productId,
+      sku: l.sku ?? '',
+      variantLabel: l.variantLabel ?? '',
+      quantity: l.quantity,
+    }))
+  )) {
+    requestedTotalsByKey.set(`${agg.productId}::${agg.sku}`, agg.quantity);
+  }
+
   const resolvedItems: OrderPreviewResult['items'] = [];
   for (const line of items) {
     const doc = productById.get(line.productId.trim());
@@ -399,10 +425,11 @@ export async function previewPublicOrderInMongo(
     let unitPrice = basePrice;
     let resolvedSku = baseSku;
     let resolvedVariant = (line.variantLabel ?? '').trim().slice(0, 120);
+    let matchedVariant: RawDoc | undefined;
 
     if (Array.isArray(doc.variants) && doc.variants.length > 0 && line.sku) {
       const targetSku = line.sku.trim();
-      const matchedVariant = (doc.variants as RawDoc[]).find(
+      matchedVariant = (doc.variants as RawDoc[]).find(
         (v) => asText(v.sku, 'vi', '') === targetSku
       );
       if (matchedVariant) {
@@ -425,6 +452,34 @@ export async function previewPublicOrderInMongo(
       throw new Error(`PRODUCT_QUOTE_ONLY:${line.productId}`);
     }
 
+    const variantStock = extractStockField(matchedVariant);
+    const productStock = extractStockField(doc);
+    const effectiveStock = variantStock ?? productStock;
+    const rawStatus = String(doc.status ?? '').toLowerCase();
+    const aggregateRequested =
+      requestedTotalsByKey.get(`${line.productId.trim()}::${(line.sku ?? '').trim()}`) ??
+      quantity;
+
+    let stockStatus: OrderPreviewResult['items'][number]['stockStatus'] = 'in_stock';
+    let availableStock: number | undefined;
+
+    if (rawStatus === 'out_of_stock' || (matchedVariant && matchedVariant.inStock === false && (!variantStock || variantStock.value <= 0))) {
+      stockStatus = 'out_of_stock';
+      availableStock = 0;
+    } else if (effectiveStock !== null) {
+      availableStock = effectiveStock.value;
+      if (effectiveStock.value <= 0) {
+        stockStatus = 'out_of_stock';
+      } else if (aggregateRequested > effectiveStock.value) {
+        stockStatus = 'insufficient';
+      } else if (effectiveStock.value <= LOW_STOCK_THRESHOLD) {
+        stockStatus = 'low_stock';
+      }
+    } else if (doc.inStock === false) {
+      stockStatus = 'out_of_stock';
+      availableStock = 0;
+    }
+
     const lineTotal = unitPrice * quantity;
     resolvedItems.push({
       productId: asId(doc._id ?? doc.id),
@@ -435,6 +490,8 @@ export async function previewPublicOrderInMongo(
       quantity,
       unitPrice,
       lineTotal,
+      ...(typeof availableStock === 'number' ? { availableStock } : {}),
+      stockStatus,
     });
   }
 
@@ -442,6 +499,9 @@ export async function previewPublicOrderInMongo(
     throw new Error('EMPTY_ORDER_ITEMS');
   }
 
+  const hasStockIssue = resolvedItems.some(
+    (it) => it.stockStatus === 'out_of_stock' || it.stockStatus === 'insufficient'
+  );
   const subtotal = resolvedItems.reduce((sum, item) => sum + item.lineTotal, 0);
   const [promoResult, commerce] = await Promise.all([
     resolvePromotionDiscountFromMongo(db, promoCode, subtotal),
@@ -466,6 +526,7 @@ export async function previewPublicOrderInMongo(
     appliedPromo: promoResult.appliedPromo,
     promoSource: promoResult.promoSource,
     itemCount,
+    hasStockIssue,
     items: resolvedItems,
   };
 }
@@ -526,12 +587,88 @@ export async function createPublicOrderInMongo(
     }
   }
 
-  // Authoritative server-side price & promotion calculation
+  // Authoritative server-side price, promotion & initial stock check
   const preview = await previewPublicOrderInMongo(
     input.items,
     input.promoCode,
     requestId
   );
+
+  // Fast-fail if any item is already known to be out of stock or short before touching inventory
+  const earlyConflict = preview.items.find(
+    (it) => it.stockStatus === 'out_of_stock' || it.stockStatus === 'insufficient'
+  );
+  if (earlyConflict) {
+    throw new StockConflictError({
+      productId: earlyConflict.productId,
+      sku: earlyConflict.sku,
+      productName: earlyConflict.productName,
+      variantLabel: earlyConflict.variantLabel,
+      requested: earlyConflict.quantity,
+      available: earlyConflict.availableStock ?? 0,
+    });
+  }
+
+  const productsCollName = await resolveCollection(
+    db,
+    getCollectionCandidates('products')
+  );
+  if (!productsCollName) {
+    throw new Error('PRODUCTS_COLLECTION_UNAVAILABLE');
+  }
+  const productsColl = db.collection(productsCollName);
+
+  // Aggregate duplicate (productId, sku) lines so split rows cannot bypass stock >= qty
+  const aggregatedLines = aggregateReservationLines(
+    preview.items.map((it) => ({
+      productId: it.productId,
+      sku: it.sku,
+      variantLabel: it.variantLabel,
+      quantity: it.quantity,
+    }))
+  );
+
+  interface StockReservationRecord {
+    docFilter: Record<string, unknown>;
+    kind: 'product' | 'variant';
+    sku: string;
+    field: StockFieldName;
+    quantity: number;
+    flippedOutOfStock: boolean;
+    slugs: string[];
+  }
+
+  const reservations: StockReservationRecord[] = [];
+  const affectedSlugs = new Set<string>();
+
+  async function rollbackReservations() {
+    for (let i = reservations.length - 1; i >= 0; i -= 1) {
+      const r = reservations[i];
+      try {
+        if (r.kind === 'variant') {
+          await productsColl.updateOne(
+            { ...r.docFilter, 'variants.sku': r.sku },
+            {
+              $inc: { [`variants.$.${r.field}`]: r.quantity },
+              ...(r.flippedOutOfStock ? { $set: { 'variants.$.inStock': true } } : {}),
+            }
+          );
+        } else {
+          await productsColl.updateOne(r.docFilter, {
+            $inc: { [r.field]: r.quantity },
+          });
+          if (r.flippedOutOfStock) {
+            await productsColl.updateOne(
+              { ...r.docFilter, [r.field]: { $gt: 0 }, status: 'out_of_stock' },
+              { $set: { status: 'active', inStock: true } }
+            );
+          }
+        }
+      } catch {
+        // Best-effort rollback for prior reservations; never mask the original conflict
+      }
+    }
+  }
 
   const now = new Date();
   const suffix = crypto.randomBytes(3).toString('hex').toUpperCase();
@@ -539,75 +676,277 @@ export async function createPublicOrderInMongo(
     now.getUTCMonth() + 1
   ).padStart(2, '0')}-${suffix}`;
 
-  // Converged document shape matching both OrderAdminDocSchema and OrderSiteCompatDocSchema
-  const insertResult = await db.collection(ordersCollName).insertOne({
-    orderCode,
-    code: orderCode,
-    channel: 'website',
-    status: 'pending',
-    paymentStatus: 'unpaid',
-    paidAmount: 0,
-    paymentMethod: input.paymentMethod,
-    customerName: input.customerName.trim().slice(0, 120),
-    customerEmail: input.customerEmail.trim().slice(0, 160),
-    customerPhone: input.customerPhone.trim().slice(0, 30),
-    phone: normalizePhoneDigits(input.customerPhone),
-    shippingAddress: {
-      fullName: input.customerName.trim().slice(0, 120),
-      phone: input.customerPhone.trim().slice(0, 30),
-      address: input.shippingAddress.trim().slice(0, 240),
-      city: input.shippingCity.trim().slice(0, 80),
-    },
-    shippingCity: input.shippingCity.trim().slice(0, 80),
-    note: (input.note ?? '').trim().slice(0, 500),
-    promoCode: preview.appliedPromo,
-    subtotal: preview.subtotal,
-    discount: preview.discountAmount,
-    discountAmount: preview.discountAmount,
-    shippingFee: preview.shippingFee,
-    total: preview.total,
-    grandTotal: preview.total,
-    currency: preview.currency,
-    itemCount: preview.itemCount,
-    items: preview.items,
-    userId: (input.userId ?? 'guest').trim().slice(0, 128),
-    source: 'tm-site',
-    ...(cleanIdempotencyKey ? { idempotencyKey: cleanIdempotencyKey } : {}),
-    requestId,
-    createdAt: now,
-    updatedAt: now,
-  });
+  try {
+    // Atomic conditional stock reservation per aggregated line
+    for (const line of aggregatedLines) {
+      const idFilter: Record<string, unknown> = mongoose.Types.ObjectId.isValid(
+        line.productId
+      )
+        ? { _id: new mongoose.Types.ObjectId(line.productId) }
+        : { id: line.productId };
 
-  const created: CreatedPublicOrder = {
-    id: asId(insertResult.insertedId) || orderCode,
-    orderCode,
-    status: 'pending',
-    paymentStatus: 'unpaid',
-    paymentMethod: input.paymentMethod,
-    customerName: input.customerName.trim().slice(0, 120),
-    customerEmail: input.customerEmail.trim().slice(0, 160),
-    customerPhone: input.customerPhone.trim().slice(0, 30),
-    shippingAddress: input.shippingAddress.trim().slice(0, 240),
-    shippingCity: input.shippingCity.trim().slice(0, 80),
-    note: (input.note ?? '').trim().slice(0, 500),
-    promoCode: preview.appliedPromo,
-    subtotal: preview.subtotal,
-    shippingFee: preview.shippingFee,
-    discountAmount: preview.discountAmount,
-    total: preview.total,
-    currency: preview.currency,
-    itemCount: preview.itemCount,
-    createdAtIso: now.toISOString(),
-    items: preview.items.map((it) => ({
-      productId: it.productId,
-      name: it.name,
-      sku: it.sku,
-      variantLabel: it.variantLabel,
-      quantity: it.quantity,
-      unitPrice: it.unitPrice,
-    })),
-  };
+      const doc = (await productsColl.findOne(
+        { $and: [ACTIVE_NOT_DELETED_FILTER, idFilter] },
+        { projection: PRIVATE_FIELD_EXCLUSION }
+      )) as RawDoc | null;
 
-  assertNoPrivatePublicFields(created);
-  return created;
+      const previewLine = preview.items.find(
+        (it) => it.productId === line.productId && it.sku === line.sku
+      );
+      const productName =
+        previewLine?.productName ?? asText(doc?.name ?? doc?.title, 'vi', 'Product');
+
+      if (!doc) {
+        throw new StockConflictError({
+          productId: line.productId,
+          sku: line.sku,
+          productName,
+          variantLabel: line.variantLabel,
+          requested: line.quantity,
+          available: 0,
+        });
+      }
+
+      const rawSlug = doc.slug;
+      const lineSlugs: string[] = [];
+      if (typeof rawSlug === 'string' && rawSlug.trim()) {
+        lineSlugs.push(rawSlug.trim());
+      } else if (rawSlug && typeof rawSlug === 'object') {
+        const sObj = rawSlug as RawDoc;
+        if (typeof sObj.vi === 'string' && sObj.vi.trim()) lineSlugs.push(sObj.vi.trim());
+        if (typeof sObj.en === 'string' && sObj.en.trim()) lineSlugs.push(sObj.en.trim());
+      }
+
+      const matchedVariant =
+        Array.isArray(doc.variants) && line.sku
+          ? (doc.variants as RawDoc[]).find(
+              (v) => asText(v.sku, 'vi', '') === line.sku
+            )
+          : undefined;
+
+      const variantStock = extractStockField(matchedVariant);
+      const productStock = extractStockField(doc);
+
+      if (matchedVariant && variantStock !== null) {
+        const updated = (await productsColl.findOneAndUpdate(
+          {
+            $and: [
+              ACTIVE_NOT_DELETED_FILTER,
+              idFilter,
+              {
+                status: { $ne: 'out_of_stock' },
+                variants: {
+                  $elemMatch: {
+                    sku: line.sku,
+                    [variantStock.field]: { $gte: line.quantity },
+                  },
+                },
+              },
+            ],
+          },
+          { $inc: { [`variants.$.${variantStock.field}`]: -line.quantity } },
+          { returnDocument: 'after' }
+        )) as RawDoc | null;
+
+        if (!updated) {
+          const fresh = (await productsColl.findOne(idFilter)) as RawDoc | null;
+          const freshVariant =
+            fresh && Array.isArray(fresh.variants)
+              ? (fresh.variants as RawDoc[]).find(
+                  (v) => asText(v.sku, 'vi', '') === line.sku
+                )
+              : undefined;
+          const freshStock = extractStockField(freshVariant)?.value ?? 0;
+          throw new StockConflictError({
+            productId: line.productId,
+            sku: line.sku,
+            productName,
+            variantLabel: line.variantLabel,
+            requested: line.quantity,
+            available: freshStock,
+          });
+        }
+
+        const updatedVariant = Array.isArray(updated.variants)
+          ? (updated.variants as RawDoc[]).find(
+              (v) => asText(v.sku, 'vi', '') === line.sku
+            )
+          : undefined;
+        const remainingVariantStock = extractStockField(updatedVariant)?.value ?? 0;
+        let flippedOutOfStock = false;
+        if (remainingVariantStock <= 0) {
+          flippedOutOfStock = true;
+          await productsColl.updateOne(
+            {
+              ...idFilter,
+              variants: {
+                $elemMatch: {
+                  sku: line.sku,
+                  [variantStock.field]: { $lte: 0 },
+                },
+              },
+            },
+            { $set: { 'variants.$.inStock': false } }
+          );
+        }
+
+        for (const s of lineSlugs) affectedSlugs.add(s);
+        reservations.push({
+          docFilter: idFilter,
+          kind: 'variant',
+          sku: line.sku,
+          field: variantStock.field,
+          quantity: line.quantity,
+          flippedOutOfStock,
+          slugs: lineSlugs,
+        });
+      } else if (productStock !== null) {
+        const updated = (await productsColl.findOneAndUpdate(
+          {
+            $and: [
+              ACTIVE_NOT_DELETED_FILTER,
+              idFilter,
+              {
+                status: { $ne: 'out_of_stock' },
+                [productStock.field]: { $gte: line.quantity },
+              },
+            ],
+          },
+          { $inc: { [productStock.field]: -line.quantity } },
+          { returnDocument: 'after' }
+        )) as RawDoc | null;
+
+        if (!updated) {
+          const fresh = (await productsColl.findOne(idFilter)) as RawDoc | null;
+          const freshStatus = String(fresh?.status ?? '').toLowerCase();
+          const freshStock =
+            freshStatus === 'out_of_stock'
+              ? 0
+              : extractStockField(fresh)?.value ?? 0;
+          throw new StockConflictError({
+            productId: line.productId,
+            sku: line.sku,
+            productName,
+            variantLabel: line.variantLabel,
+            requested: line.quantity,
+            available: freshStock,
+          });
+        }
+
+        const remainingStock = extractStockField(updated)?.value ?? 0;
+        let flippedOutOfStock = false;
+        if (remainingStock <= 0) {
+          flippedOutOfStock = true;
+          await productsColl.updateOne(
+            { ...idFilter, [productStock.field]: { $lte: 0 } },
+            { $set: { status: 'out_of_stock', inStock: false } }
+          );
+        }
+
+        for (const s of lineSlugs) affectedSlugs.add(s);
+        reservations.push({
+          docFilter: idFilter,
+          kind: 'product',
+          sku: line.sku,
+          field: productStock.field,
+          quantity: line.quantity,
+          flippedOutOfStock,
+          slugs: lineSlugs,
+        });
+      }
+    }
+
+    // Converged document shape matching both OrderAdminDocSchema and OrderSiteCompatDocSchema
+    const insertResult = await db.collection(ordersCollName).insertOne({
+      orderCode,
+      code: orderCode,
+      channel: 'website',
+      status: 'pending',
+      paymentStatus: 'unpaid',
+      paidAmount: 0,
+      paymentMethod: input.paymentMethod,
+      customerName: input.customerName.trim().slice(0, 120),
+      customerEmail: input.customerEmail.trim().slice(0, 160),
+      customerPhone: input.customerPhone.trim().slice(0, 30),
+      phone: normalizePhoneDigits(input.customerPhone),
+      shippingAddress: {
+        fullName: input.customerName.trim().slice(0, 120),
+        phone: input.customerPhone.trim().slice(0, 30),
+        address: input.shippingAddress.trim().slice(0, 240),
+        city: input.shippingCity.trim().slice(0, 80),
+      },
+      shippingCity: input.shippingCity.trim().slice(0, 80),
+      note: (input.note ?? '').trim().slice(0, 500),
+      promoCode: preview.appliedPromo,
+      subtotal: preview.subtotal,
+      discount: preview.discountAmount,
+      discountAmount: preview.discountAmount,
+      shippingFee: preview.shippingFee,
+      total: preview.total,
+      grandTotal: preview.total,
+      currency: preview.currency,
+      itemCount: preview.itemCount,
+      items: preview.items.map((it) => ({
+        productId: it.productId,
+        name: it.name,
+        productName: it.productName,
+        sku: it.sku,
+        variantLabel: it.variantLabel,
+        quantity: it.quantity,
+        unitPrice: it.unitPrice,
+        lineTotal: it.lineTotal,
+      })),
+      userId: (input.userId ?? 'guest').trim().slice(0, 128),
+      source: 'tm-site',
+      ...(cleanIdempotencyKey ? { idempotencyKey: cleanIdempotencyKey } : {}),
+      requestId,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    if (reservations.length > 0) {
+      invalidateServerTtlCacheByTags([
+        CACHE_TAGS.products,
+        ...Array.from(affectedSlugs).map((s) => CACHE_TAGS.product(s)),
+      ]);
+    }
+
+    const created: CreatedPublicOrder = {
+      id: asId(insertResult.insertedId) || orderCode,
+      orderCode,
+      status: 'pending',
+      paymentStatus: 'unpaid',
+      paymentMethod: input.paymentMethod,
+      customerName: input.customerName.trim().slice(0, 120),
+      customerEmail: input.customerEmail.trim().slice(0, 160),
+      customerPhone: input.customerPhone.trim().slice(0, 30),
+      shippingAddress: input.shippingAddress.trim().slice(0, 240),
+      shippingCity: input.shippingCity.trim().slice(0, 80),
+      note: (input.note ?? '').trim().slice(0, 500),
+      promoCode: preview.appliedPromo,
+      subtotal: preview.subtotal,
+      shippingFee: preview.shippingFee,
+      discountAmount: preview.discountAmount,
+      total: preview.total,
+      currency: preview.currency,
+      itemCount: preview.itemCount,
+      createdAtIso: now.toISOString(),
+      items: preview.items.map((it) => ({
+        productId: it.productId,
+        name: it.name,
+        sku: it.sku,
+        variantLabel: it.variantLabel,
+        quantity: it.quantity,
+        unitPrice: it.unitPrice,
+      })),
+    };
+
+    assertNoPrivatePublicFields(created);
+    return created;
+  } catch (err) {
+    if (reservations.length > 0) {
+      await rollbackReservations();
+    }
+    throw err;
+  }
 }

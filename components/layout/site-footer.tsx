@@ -181,12 +181,19 @@ export function SiteFooter({
         <Separator className="my-8" />
 
         <div className="flex flex-col gap-3 text-xs text-text-muted sm:flex-row sm:items-center sm:justify-between">
-          <p>
-            © {year} {bootstrap.brand.legalName ?? bootstrap.brand.name}.{' '}
-            {locale === 'en'
-              ? 'All rights reserved.'
-              : `Bản quyền thuộc về ${bootstrap.brand.name || 'TM-Site'}.`}
-          </p>
+          <div className="space-y-1">
+            <p>
+              © {year} {bootstrap.brand.legalName ?? bootstrap.brand.name}.{' '}
+              {locale === 'en'
+                ? 'All rights reserved.'
+                : `Bản quyền thuộc về ${bootstrap.brand.name || 'TM-Site'}.`}
+            </p>
+            {bootstrap.seo?.footerNote ? (
+              <p className="text-[11px] leading-relaxed text-text-muted/85">
+                {bootstrap.seo.footerNote}
+              </p>
+            ) : null}
+          </div>
           <div className="flex flex-wrap items-center gap-4">
             {navigation.legalLinks.map((link) => (
               <Link

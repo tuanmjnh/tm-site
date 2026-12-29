@@ -51,6 +51,7 @@ interface ComparedProductDetail {
   brand?: { id: string; slug: string; name: string };
   category: { id: string; slug: string; name: string };
   availability?: AvailabilityStatus;
+  stock?: number;
   hasModel3d?: boolean;
   canonicalPath: string;
   variants: PublicProductVariantDTO[];
@@ -547,10 +548,15 @@ export function CompareTray() {
                       {isEn ? 'Actions' : 'Thao tác'}
                     </td>
                     {details.map((prod) => {
+                      const compareStock =
+                        typeof prod.variants[0]?.stock === 'number'
+                          ? prod.variants[0].stock
+                          : prod.stock;
                       const canBuy =
                         typeof prod.price?.amount === 'number' &&
                         prod.price.amount > 0 &&
-                        prod.availability !== 'out_of_stock';
+                        prod.availability !== 'out_of_stock' &&
+                        (typeof compareStock !== 'number' || compareStock > 0);
                       const quoteHref = `/contact?product=${encodeURIComponent(
                         prod.sku ? `${prod.name} (${prod.sku})` : prod.name
                       )}&slug=${encodeURIComponent(prod.slug)}`;
@@ -576,6 +582,9 @@ export function CompareTray() {
                                       unitPrice: prod.price?.amount ?? 0,
                                       thumbnailUrl: prod.thumbnail.url ?? '',
                                       categoryName: prod.category.name,
+                                      ...(typeof compareStock === 'number'
+                                        ? { maxStock: compareStock }
+                                        : {}),
                                     },
                                     1,
                                     { openDrawer: true }

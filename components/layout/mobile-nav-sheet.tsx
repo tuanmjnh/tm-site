@@ -9,7 +9,9 @@ import {
   ChevronLeft,
   ChevronRight,
   ExternalLink,
+  Heart,
   Menu,
+  Settings,
   ShoppingBag,
   User,
 } from 'lucide-react';
@@ -24,7 +26,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from '@/components/ui/sheet';
-import { PWAInstallButton } from '@/components/pwa/pwa-controls';
+import { useCart } from '@/components/commerce/cart-provider';
 import { useLocale } from '@/components/i18n/locale-provider';
 import { cn } from '@/lib/utils';
 
@@ -36,16 +38,19 @@ export function MobileNavSheet({
   brandName,
   brandLogoUrl,
   links,
+  onOpenSettings,
 }: {
   brandName: string;
   brandLogoUrl?: string;
   links: NavLinkDTO[];
+  onOpenSettings?: () => void;
 }) {
   const [open, setOpen] = React.useState(false);
   const [levelStack, setLevelStack] = React.useState<NavLinkDTO[]>([]);
   const [slideDir, setSlideDir] = React.useState<1 | -1>(1);
   const pathname = usePathname();
-  const { locale, dict, setLocale } = useLocale();
+  const { locale, dict } = useLocale();
+  const { wishlist, totalCount, setWishlistOpen } = useCart();
   const isEn = locale === 'en';
   const resolvedLogoUrl = brandLogoUrl || '/tenants/default/logo.svg';
 
@@ -243,13 +248,38 @@ export function MobileNavSheet({
               <Separator className="my-5" />
 
               <div className="space-y-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeSheet();
+                    setWishlistOpen(true);
+                  }}
+                  className="flex min-h-[44px] w-full items-center justify-between gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium text-text-secondary hover:bg-subtle hover:text-foreground cursor-pointer"
+                >
+                  <span className="inline-flex items-center gap-2.5">
+                    <Heart className="size-4" aria-hidden="true" />
+                    <span>{isEn ? 'Saved products' : 'Sản phẩm yêu thích'}</span>
+                  </span>
+                  {wishlist.length > 0 && (
+                    <span className="rounded-md bg-subtle px-1.5 py-0.5 font-mono text-[11px] font-semibold text-foreground tm-tabular">
+                      {wishlist.length}
+                    </span>
+                  )}
+                </button>
                 <Link
                   href="/cart"
                   onClick={closeSheet}
-                  className="flex min-h-[44px] items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium text-text-secondary hover:bg-subtle hover:text-foreground"
+                  className="flex min-h-[44px] items-center justify-between gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium text-text-secondary hover:bg-subtle hover:text-foreground"
                 >
-                  <ShoppingBag className="size-4" aria-hidden="true" />
-                  <span>{dict.common.cart}</span>
+                  <span className="inline-flex items-center gap-2.5">
+                    <ShoppingBag className="size-4" aria-hidden="true" />
+                    <span>{dict.common.cart}</span>
+                  </span>
+                  {totalCount > 0 && (
+                    <span className="rounded-md bg-subtle px-1.5 py-0.5 font-mono text-[11px] font-semibold text-foreground tm-tabular">
+                      {totalCount}
+                    </span>
+                  )}
                 </Link>
                 <Link
                   href="/account"
@@ -261,24 +291,25 @@ export function MobileNavSheet({
                 </Link>
               </div>
 
-              <Separator className="my-5" />
-
-              <div className="space-y-3">
-                <div className="grid grid-cols-2 gap-2">
-                  {(['vi', 'en'] as const).map((code) => (
-                    <Button
-                      key={code}
-                      type="button"
-                      size="sm"
-                      variant={locale === code ? 'default' : 'outline'}
-                      onClick={() => setLocale(code)}
-                    >
-                      {code === 'vi' ? 'Tiếng Việt' : 'English'}
-                    </Button>
-                  ))}
-                </div>
-                <PWAInstallButton showAlwaysInSettings className="w-full" />
-              </div>
+              {onOpenSettings && (
+                <>
+                  <Separator className="my-5" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      closeSheet();
+                      window.setTimeout(() => onOpenSettings(), 80);
+                    }}
+                    className="flex min-h-[44px] w-full items-center justify-between gap-2.5 rounded-xl border border-border bg-subtle/50 px-3.5 py-2.5 text-left text-sm font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-subtle cursor-pointer"
+                  >
+                    <span className="inline-flex items-center gap-2.5 min-w-0">
+                      <Settings className="size-4 shrink-0 text-primary" aria-hidden="true" />
+                      <span className="truncate">{dict.header.openCustomizer}</span>
+                    </span>
+                    <ChevronRight className="size-4 shrink-0 text-text-muted" aria-hidden="true" />
+                  </button>
+                </>
+              )}
             </>
           )}
         </div>

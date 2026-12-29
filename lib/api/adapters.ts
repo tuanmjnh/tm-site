@@ -138,13 +138,45 @@ export function adaptBootstrapResponse(
     locations?: CompanyLocationDTO[];
     announcement?: PublicBootstrapDTO['announcement'];
     commerce?: PublicBootstrapDTO['commerce'];
+    seo?: PublicBootstrapDTO['seo'];
   }
 ): PublicBootstrapDTO {
   const isEn = raw.locale === 'en';
+  const rawSeo = (raw.seo ?? {}) as {
+    titleTemplate?: string;
+    siteShortName?: string;
+    defaultTitle?: string;
+    defaultDescription?: string;
+    ogImage?: string;
+    footerNote?: string;
+  };
+  const mergedSeoOg = options?.seo?.ogImage || rawSeo.ogImage;
+  const safeSeoOg =
+    mergedSeoOg && !mergedSeoOg.trim().startsWith('<')
+      ? sanitizePublicHref(mergedSeoOg.trim())
+      : '';
+  const validSeoOg =
+    safeSeoOg &&
+    safeSeoOg !== '/' &&
+    safeSeoOg !== '#' &&
+    (safeSeoOg.startsWith('/') || /^https?:\/\//i.test(safeSeoOg))
+      ? safeSeoOg
+      : undefined;
+
+  const mergedSeo: PublicBootstrapDTO['seo'] = {
+    titleTemplate: options?.seo?.titleTemplate || rawSeo.titleTemplate || undefined,
+    siteShortName: options?.seo?.siteShortName || rawSeo.siteShortName || undefined,
+    defaultTitle: options?.seo?.defaultTitle || rawSeo.defaultTitle || undefined,
+    defaultDescription:
+      options?.seo?.defaultDescription || rawSeo.defaultDescription || undefined,
+    ...(validSeoOg ? { ogImage: validSeoOg } : {}),
+    footerNote: options?.seo?.footerNote || rawSeo.footerNote || undefined,
+  };
+
   const brandName =
     branding?.brand.name ||
     raw.company?.brandName ||
-    raw.seo.siteShortName ||
+    mergedSeo.siteShortName ||
     'TM-Site';
 
   const legalName = raw.company?.companyName || brandName;
@@ -214,7 +246,7 @@ export function adaptBootstrapResponse(
         (safeLogo.startsWith('/') || /^https?:\/\//i.test(safeLogo))
           ? safeLogo
           : options?.defaultLogoUrl || '/tenants/default/logo.svg',
-      ogImageUrl: '/tenants/default/pwa-512.png',
+      ogImageUrl: validSeoOg || '/tenants/default/pwa-512.png',
     },
     locale: isEn ? 'en' : 'vi',
     supportedLocales: ['vi', 'en'],
@@ -237,6 +269,12 @@ export function adaptBootstrapResponse(
       searchEnabled: true,
     },
     ...(options?.commerce ? { commerce: options.commerce } : {}),
+    seo: mergedSeo,
+    localization: {
+      urlStrategy: raw.localization?.urlStrategy,
+      defaultLocale: raw.defaultLocale === 'en' ? 'en' : 'vi',
+      fallbackLocale: raw.localization?.fallbackLocale,
+    },
   };
 }
 
@@ -279,30 +317,6 @@ function mapMenuTreeNodes(
   }
 
   return result;
-}
-
-function collectContentLinks(
-  nodes: readonly NavLinkDTO[],
-  out: NavLinkDTO[],
-  seen: Set<string>,
-  maxCount: number
-) {
-  for (const node of nodes) {
-    if (out.length >= maxCount) return;
-    if (node.href.startsWith('/content/') && !seen.has(node.href)) {
-      seen.add(node.href);
-      out.push({
-        id: node.id,
-        label: node.label,
-        href: node.href,
-        linkType: node.linkType,
-        openInNewTab: node.openInNewTab,
-      });
-    }
-    if (node.children && node.children.length > 0) {
-      collectContentLinks(node.children, out, seen, maxCount);
-    }
-  }
 }
 
 export function adaptNavigationFromBootstrap(
@@ -402,28 +416,46 @@ export function adaptNavigationFromBootstrap(
           ],
   });
 
-  // Collect dynamic policy/content links from TM-Admin footer menu instead of hardcoding slugs that may 404
-  const seenLegalHrefs = new Set<string>();
-  const dynamicLegalLinks: NavLinkDTO[] = [];
-  collectContentLinks(footerTree, dynamicLegalLinks, seenLegalHrefs, 3);
+  if (footerColumns.length < 3) {
+    footerColumns.push({
+      title: isEn ? 'Policies & Info' : 'Chính sách & Thông tin',
+      links: [
+        {
+          label: isEn ? 'About Us' : 'Giới thiệu',
+          href: '/about',
+          linkType: 'internal',
+        },
+        {
+          label: isEn ? 'Warranty & Returns' : 'Chính sách bảo hành',
+          href: '/content/chinh-sach-bao-hanh',
+          linkType: 'internal',
+        },
+        {
+          label: isEn ? 'Shipping & Installation' : 'Vận chuyển & Lắp đặt',
+          href: '/content/chinh-sach-van-chuyen',
+          linkType: 'internal',
+        },
+        {
+          label: isEn ? 'FAQ' : 'Câu hỏi thường gặp',
+          href: '/content/cau-hoi-thuong-gap',
+          linkType: 'internal',
+        },
+      ],
+    });
+  }
 
-  const fallbackLegalLinks: NavLinkDTO[] = [
+  const legalLinks: NavLinkDTO[] = [
     {
-      label: isEn ? 'Track Order' : 'Tra cứu đơn hàng',
-      href: '/orders/lookup',
+      label: isEn ? 'Privacy Policy' : 'Chính sách bảo mật',
+      href: '/privacy',
       linkType: 'internal',
     },
-    { label: isEn ? 'About' : 'Giới thiệu', href: '/about', linkType: 'internal' },
-    { label: isEn ? 'Contact' : 'Liên hệ', href: '/contact', linkType: 'internal' },
+    {
+      label: isEn ? 'Terms of Service' : 'Điều khoản sử dụng',
+      href: '/terms',
+      linkType: 'internal',
+    },
   ];
-
-  const legalLinks: NavLinkDTO[] = [...dynamicLegalLinks];
-  for (const item of fallbackLegalLinks) {
-    if (!seenLegalHrefs.has(item.href) && legalLinks.length < 5) {
-      seenLegalHrefs.add(item.href);
-      legalLinks.push(item);
-    }
-  }
 
   return {
     primary,
@@ -798,6 +830,23 @@ export function adaptPostToContentPage(post: PublicPost): PublicContentPageDTO {
       toSafeMedia(url, `${post.title} — ${idx + 1}`, post.category || 'editorial')
     );
 
+  const postSeo = (
+    post as unknown as {
+      seo?: {
+        metaTitle?: string;
+        metaDescription?: string;
+        title?: string;
+        description?: string;
+      };
+    }
+  ).seo;
+
+  const metaTitle = postSeo?.metaTitle?.trim() || postSeo?.title?.trim() || post.title;
+  const metaDescription =
+    postSeo?.metaDescription?.trim() ||
+    postSeo?.description?.trim() ||
+    post.excerpt;
+
   return {
     ...summary,
     author: post.author || undefined,
@@ -805,8 +854,8 @@ export function adaptPostToContentPage(post: PublicPost): PublicContentPageDTO {
     gallery,
     blocks: [],
     seo: {
-      title: post.title,
-      description: post.excerpt,
+      title: metaTitle,
+      description: metaDescription,
     },
   };
 }

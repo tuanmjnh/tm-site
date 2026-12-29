@@ -54,6 +54,7 @@ export async function GET(req: NextRequest) {
         brand: item.brand,
         category: item.category,
         availability: item.availability,
+        stock: item.stock,
         hasModel3d: Boolean(item.model3d?.url || item.hasModel3d),
         canonicalPath: item.canonicalPath,
         variants: item.variants,

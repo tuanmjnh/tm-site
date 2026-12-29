@@ -218,6 +218,8 @@ export interface Dictionary {
     pwaLabel: string;
     pwaInstalled: string;
     pwaInstallDesc: string;
+    pwaCacheDesc: string;
+    clearPwaCache: string;
     resetDefaults: string;
     syncedCloud: string;
   };
@@ -282,7 +284,7 @@ const VI: Dictionary = {
   header: {
     searchShortcut: 'Tìm sản phẩm, tin tức, giới thiệu, liên hệ (Ctrl+K)',
     openCart: 'Mở giỏ hàng',
-    openCustomizer: 'Tùy biến giao diện & màu sắc',
+    openCustomizer: 'Cài đặt giao diện & PWA',
     openQrScanner: 'Quét mã QR sản phẩm',
     signInGoogle: 'Đăng nhập Google',
     myAccount: 'Tài khoản của tôi',
@@ -445,14 +447,14 @@ const VI: Dictionary = {
     lookupBtn: 'Tra cứu',
   },
   customizer: {
-    title: 'Tùy biến giao diện',
-    subtitle: 'Điều chỉnh màu sắc, bề mặt kính, bo góc và ngôn ngữ hiển thị theo sở thích của bạn.',
+    title: 'Cài đặt & Giao diện',
+    subtitle: 'Quản lý ngôn ngữ, màu chủ đạo, bố cục hiển thị và bộ nhớ đệm PWA ngoại tuyến.',
     languageLabel: 'Ngôn ngữ hiển thị',
     themeModeLabel: 'Chế độ sáng / tối',
     light: 'Sáng',
     dark: 'Tối',
     system: 'Hệ thống',
-    accentLabel: 'Bảng màu chủ đạo',
+    accentLabel: 'Màu chủ đạo (Theme color)',
     surfaceLabel: 'Chất liệu bề mặt',
     surfaceGlass: 'Kính mờ (Glass)',
     surfaceSolid: 'Phẳng đặc (Solid)',
@@ -463,9 +465,11 @@ const VI: Dictionary = {
     densityLabel: 'Mật độ bố cục',
     densityCompact: 'Gọn gàng',
     densityComfortable: 'Thoáng rộng',
-    pwaLabel: 'Ứng dụng web (PWA)',
+    pwaLabel: 'Ứng dụng PWA & Dữ liệu cache',
     pwaInstalled: 'Đang chạy ở chế độ ứng dụng độc lập',
     pwaInstallDesc: 'Cài đặt TM-Site lên màn hình chính để truy cập nhanh và duyệt ngoại tuyến.',
+    pwaCacheDesc: 'Chỉ xóa bản lưu tạm offline để tải dữ liệu mới nhất — không ảnh hưởng tài khoản hay giỏ hàng.',
+    clearPwaCache: 'Xóa cache',
     resetDefaults: 'Khôi phục mặc định',
     syncedCloud: 'Tự động đồng bộ vào tài khoản Google của bạn',
   },
@@ -530,7 +534,7 @@ const EN: Dictionary = {
   header: {
     searchShortcut: 'Search products, journal, about, contact (Ctrl+K)',
     openCart: 'Open shopping cart',
-    openCustomizer: 'Customize appearance & colors',
+    openCustomizer: 'Settings, theme & PWA',
     openQrScanner: 'Scan product QR code',
     signInGoogle: 'Sign in with Google',
     myAccount: 'My Account',
@@ -693,14 +697,14 @@ const EN: Dictionary = {
     lookupBtn: 'Lookup',
   },
   customizer: {
-    title: 'Appearance Studio',
-    subtitle: 'Customize color accents, glass surfaces, corner radius, density, and language.',
+    title: 'Settings & Theme',
+    subtitle: 'Manage language, theme color, layout preferences, and offline PWA cache.',
     languageLabel: 'Language',
     themeModeLabel: 'Theme mode',
     light: 'Light',
     dark: 'Dark',
     system: 'System',
-    accentLabel: 'Accent palette',
+    accentLabel: 'Theme color',
     surfaceLabel: 'Surface finish',
     surfaceGlass: 'Frosted Glass',
     surfaceSolid: 'Crisp Solid',
@@ -711,9 +715,11 @@ const EN: Dictionary = {
     densityLabel: 'Layout density',
     densityCompact: 'Compact',
     densityComfortable: 'Comfortable',
-    pwaLabel: 'Web App (PWA)',
+    pwaLabel: 'PWA & Offline cache',
     pwaInstalled: 'Running as an installed standalone app',
     pwaInstallDesc: 'Install TM-Site on your home screen for quick access and offline browsing.',
+    pwaCacheDesc: 'Clears offline cached pages/assets to fetch fresh data — your account and cart stay safe.',
+    clearPwaCache: 'Clear cache',
     resetDefaults: 'Reset defaults',
     syncedCloud: 'Automatically synced to your Google account',
   },

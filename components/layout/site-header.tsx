@@ -430,6 +430,7 @@ export function SiteHeader({
   const pathname = usePathname();
   const { locale, dict } = useLocale();
   const { user, syncAppearancePreferences } = useFirebaseAuth();
+  const [settingsOpen, setSettingsOpen] = React.useState(false);
   const visibleLinks = primaryLinks.slice(0, 6);
   const resolvedLogoUrl = brandLogoUrl || '/tenants/default/logo.svg';
 
@@ -470,25 +471,26 @@ export function SiteHeader({
           ))}
         </nav>
 
-        {/* Zone 3: Balanced utility & account controls */}
-        <div className="flex items-center gap-1 shrink-0">
-          <div className="flex items-center gap-0.5">
+        {/* Zone 3: Clean, balanced utility & settings controls */}
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+          <div className="flex items-center gap-0.5 sm:gap-1">
             {searchEnabled && <SearchOverlay />}
-
-            <AppearanceCustomizerSheet
-              isSignedIn={Boolean(user)}
-              onSyncPreferences={(prefs) => void syncAppearancePreferences(prefs)}
-            />
+            <WishlistDrawer triggerClassName="hidden sm:inline-flex" />
+            <CartDrawer />
           </div>
 
           <span
-            className="mx-1 hidden h-4 w-px bg-border sm:block"
+            className="mx-0.5 hidden h-4 w-px bg-border sm:block"
             aria-hidden="true"
           />
 
-          <div className="flex items-center gap-1">
-            <WishlistDrawer />
-            <CartDrawer />
+          <div className="flex items-center gap-0.5 sm:gap-1.5">
+            <AppearanceCustomizerSheet
+              open={settingsOpen}
+              onOpenChange={setSettingsOpen}
+              isSignedIn={Boolean(user)}
+              onSyncPreferences={(prefs) => void syncAppearancePreferences(prefs)}
+            />
 
             <Link
               href="/account"
@@ -500,43 +502,29 @@ export function SiteHeader({
                   ? user.displayName ?? dict.header.myAccount
                   : dict.header.signInGoogle
               }
-              className={cn(
-                'hidden sm:inline-flex items-center justify-center whitespace-nowrap shrink-0 transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
-                user
-                  ? 'size-8 rounded-full border border-border bg-subtle/60 overflow-hidden hover:border-primary/45'
-                  : 'h-8 gap-1.5 rounded-lg border border-border bg-subtle/60 px-2.5 text-xs font-medium text-foreground hover:border-primary/45 hover:bg-subtle'
-              )}
+              className="hidden sm:inline-flex size-8 items-center justify-center rounded-full border border-border bg-subtle/60 overflow-hidden shrink-0 text-text-secondary transition-colors duration-200 hover:border-primary/45 hover:bg-subtle hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
-              {user ? (
-                user.photoURL ? (
-                  <Image
-                    src={user.photoURL}
-                    alt={user.displayName ?? dict.common.account}
-                    width={32}
-                    height={32}
-                    referrerPolicy="no-referrer"
-                    className="size-8 rounded-full object-cover"
-                  />
-                ) : (
-                  <UserIcon className="size-3.5 text-text-secondary" aria-hidden="true" />
-                )
+              {user?.photoURL ? (
+                <Image
+                  src={user.photoURL}
+                  alt={user.displayName ?? dict.common.account}
+                  width={32}
+                  height={32}
+                  referrerPolicy="no-referrer"
+                  className="size-full rounded-full object-cover"
+                />
               ) : (
-                <>
-                  <UserIcon
-                    className="size-3.5 text-text-secondary"
-                    aria-hidden="true"
-                  />
-                  <span>{dict.common.account}</span>
-                </>
+                <UserIcon className="size-4" aria-hidden="true" />
               )}
             </Link>
-          </div>
 
-          <MobileNavSheet
-            brandName={brandName}
-            brandLogoUrl={resolvedLogoUrl}
-            links={visibleLinks}
-          />
+            <MobileNavSheet
+              brandName={brandName}
+              brandLogoUrl={resolvedLogoUrl}
+              links={visibleLinks}
+              onOpenSettings={() => setSettingsOpen(true)}
+            />
+          </div>
         </div>
       </SiteContainer>
     </header>

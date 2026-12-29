@@ -723,13 +723,22 @@ export function ProductModelViewer({
       {/* Isolated WebGL canvas mount node */}
       <div ref={canvasHostRef} className="h-full w-full" />
 
-      {/* Loading overlay (solid non-blurred surface over WebGL) */}
+      {/* Loading overlay (shows posterUrl fallback until GLTF finishes loading) */}
       {status === 'loading' && (
-        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#f4f5f7]/95 p-6 text-center">
-          <div className="flex size-11 items-center justify-center rounded-lg border border-border bg-surface text-primary shadow-sm">
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 overflow-hidden bg-subtle/95 p-6 text-center">
+          {model3d.posterUrl && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={model3d.posterUrl}
+              alt={productName}
+              referrerPolicy="no-referrer"
+              className="absolute inset-0 h-full w-full object-contain p-4 opacity-50"
+            />
+          )}
+          <div className="relative z-10 flex size-11 items-center justify-center rounded-lg border border-border bg-elevated/95 text-primary shadow-sm">
             <Loader2 className="size-5 animate-spin" aria-hidden="true" />
           </div>
-          <div className="space-y-1">
+          <div className="relative z-10 space-y-1 rounded-md bg-elevated/85 px-3 py-1">
             <p className="text-sm font-medium text-foreground">
               {isEn ? 'Loading 3D model...' : 'Đang tải mô hình 3D...'}
             </p>

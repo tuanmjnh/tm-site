@@ -5,10 +5,8 @@ import Link from 'next/link';
 import Image from 'next/image';
 import {
   ArrowUpRight,
-  Check,
   CheckSquare,
   Clock,
-  Copy,
   Expand,
   ExternalLink,
   FileText,
@@ -47,8 +45,8 @@ import {
   getFormatLabel,
 } from '@/components/content/article-format-meta';
 import { useLocale } from '@/components/i18n/locale-provider';
+import { ShareMenu } from '@/components/site/share-menu';
 import { formatDate } from '@/lib/i18n/formatters';
-import { copyTextToClipboard } from '@/lib/utils/clipboard';
 import { cn } from '@/lib/utils';
 
 function getPageTemplateLabel(
@@ -213,7 +211,6 @@ export function MultiFormatArticleView({
   const [activeChapter, setActiveChapter] = React.useState(0);
   const [audioPlaying, setAudioPlaying] = React.useState(false);
   const [activeAudioSeg, setActiveAudioSeg] = React.useState(0);
-  const [copied, setCopied] = React.useState(false);
 
   React.useEffect(() => {
     if (!audioPlaying || article.format !== 'audio') return;
@@ -259,22 +256,6 @@ export function MultiFormatArticleView({
   const formatLabel = getFormatLabel(article.format, dict);
   const guideSteps = isEn ? GUIDE_STEPS_EN : GUIDE_STEPS_VI;
   const videoChapters = isEn ? VIDEO_CHAPTERS_EN : VIDEO_CHAPTERS_VI;
-
-  async function handleCopyLink() {
-    if (typeof window === 'undefined') return;
-    const ok = await copyTextToClipboard(window.location.href);
-    if (ok) {
-      setCopied(true);
-      toast.success(dict.articles.linkCopied);
-      window.setTimeout(() => setCopied(false), 1800);
-      return;
-    }
-    toast.error(
-      isEn
-        ? 'Could not copy link. Please copy it from the address bar.'
-        : 'Không thể sao chép liên kết. Vui lòng sao chép từ thanh địa chỉ.'
-    );
-  }
 
   function handlePrint() {
     if (typeof window === 'undefined') return;
@@ -348,23 +329,17 @@ export function MultiFormatArticleView({
             </p>
 
             <div className="flex items-center gap-2 print:hidden">
-              <Button
-                type="button"
-                variant="outline"
+              <ShareMenu
+                variant="button"
                 size="sm"
-                onClick={() => void handleCopyLink()}
-                className="h-8 gap-1.5 text-xs whitespace-nowrap"
-              >
-                {copied ? (
-                  <Check
-                    className="size-3.5 text-status-success"
-                    aria-hidden="true"
-                  />
-                ) : (
-                  <Copy className="size-3.5" aria-hidden="true" />
-                )}
-                <span>{dict.articles.shareArticle}</span>
-              </Button>
+                title={article.seo?.title || article.title}
+                description={article.seo?.description || article.excerpt}
+                path={article.canonicalPath}
+                imageUrl={article.cover?.url}
+                brandName={brandName}
+                label={dict.articles.shareArticle}
+                triggerClassName="h-8 text-xs"
+              />
               <Button
                 type="button"
                 variant="outline"
@@ -711,23 +686,17 @@ export function MultiFormatArticleView({
           </p>
 
           <div className="flex items-center gap-2 print:hidden">
-            <Button
-              type="button"
-              variant="outline"
+            <ShareMenu
+              variant="button"
               size="sm"
-              onClick={() => void handleCopyLink()}
-              className="h-8 gap-1.5 text-xs whitespace-nowrap"
-            >
-              {copied ? (
-                <Check
-                  className="size-3.5 text-status-success"
-                  aria-hidden="true"
-                />
-              ) : (
-                <Copy className="size-3.5" aria-hidden="true" />
-              )}
-              <span>{dict.articles.shareArticle}</span>
-            </Button>
+              title={article.seo?.title || article.title}
+              description={article.seo?.description || article.excerpt}
+              path={article.canonicalPath}
+              imageUrl={article.cover?.url}
+              brandName={brandName}
+              label={dict.articles.shareArticle}
+              triggerClassName="h-8 text-xs"
+            />
             <Button
               type="button"
               variant="outline"

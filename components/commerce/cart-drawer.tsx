@@ -24,6 +24,12 @@ import {
   SheetTitle,
   SheetTrigger,
 } from '@/components/ui/sheet';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { useCart } from '@/components/commerce/cart-provider';
 import { useLocale } from '@/components/i18n/locale-provider';
 import { formatPrice } from '@/lib/i18n/formatters';
@@ -92,14 +98,11 @@ export function CartDrawer() {
 
       <SheetContent
         side="right"
-        className="flex w-full flex-col p-0 sm:max-w-md"
+        className="flex w-full flex-col gap-0 p-0 sm:max-w-md"
       >
-        <SheetHeader className="border-b border-border px-5 py-4 text-left">
-          <SheetTitle className="flex items-center justify-between pr-8 text-base">
-            <span>{dict.cart.title}</span>
-            <span className="font-mono text-xs font-normal text-text-muted tm-tabular">
-              {dict.cart.itemsCount.replace('{count}', String(totalCount))}
-            </span>
+        <SheetHeader className="flex h-[68px] shrink-0 flex-row items-center space-y-0 border-b border-border px-5 pr-14 text-left">
+          <SheetTitle className="truncate py-0.5 text-base leading-normal">
+            {dict.cart.title}
           </SheetTitle>
           <SheetDescription className="sr-only">
             {dict.cart.title}
@@ -214,30 +217,44 @@ export function CartDrawer() {
                     </div>
 
                     <div className="flex items-center justify-between gap-3">
-                      <div className="inline-flex items-center rounded-md border border-border bg-elevated">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void updateQuantity(item.id, item.quantity - 1)
-                          }
-                          aria-label="Decrease quantity"
-                          className="flex size-7 items-center justify-center text-text-secondary hover:text-foreground cursor-pointer"
-                        >
-                          <Minus className="size-3" aria-hidden="true" />
-                        </button>
-                        <span className="w-7 text-center font-mono text-xs font-medium text-foreground tm-tabular">
-                          {item.quantity}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void updateQuantity(item.id, item.quantity + 1)
-                          }
-                          aria-label="Increase quantity"
-                          className="flex size-7 items-center justify-center text-text-secondary hover:text-foreground cursor-pointer"
-                        >
-                          <Plus className="size-3" aria-hidden="true" />
-                        </button>
+                      <div className="flex items-center gap-2">
+                        <div className="inline-flex items-center rounded-md border border-border bg-elevated">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void updateQuantity(item.id, item.quantity - 1)
+                            }
+                            aria-label="Decrease quantity"
+                            className="flex size-7 items-center justify-center text-text-secondary hover:text-foreground cursor-pointer"
+                          >
+                            <Minus className="size-3" aria-hidden="true" />
+                          </button>
+                          <span className="w-7 text-center font-mono text-xs font-medium text-foreground tm-tabular">
+                            {item.quantity}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={
+                              typeof item.maxStock === 'number' &&
+                              item.quantity >= item.maxStock
+                            }
+                            onClick={() =>
+                              void updateQuantity(item.id, item.quantity + 1)
+                            }
+                            aria-label="Increase quantity"
+                            className="flex size-7 items-center justify-center text-text-secondary hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                          >
+                            <Plus className="size-3" aria-hidden="true" />
+                          </button>
+                        </div>
+                        {typeof item.maxStock === 'number' &&
+                          (item.quantity >= item.maxStock || item.maxStock <= 5) && (
+                            <span className="text-[10px] font-medium text-amber-600 dark:text-amber-400">
+                              {locale === 'en'
+                                ? `${item.maxStock} left`
+                                : `Còn ${item.maxStock}`}
+                            </span>
+                          )}
                       </div>
 
                       <span className="font-mono text-sm font-semibold text-foreground tm-tabular">
@@ -251,95 +268,126 @@ export function CartDrawer() {
           )}
         </div>
 
-        {/* Footer summary */}
-        {items.length > 0 && (
-          <div className="border-t border-border bg-elevated px-5 py-4 space-y-4">
-            {/* Promo code */}
-            {promoCode ? (
-              <div className="flex items-center justify-between rounded-lg border border-border bg-subtle px-3 py-2 text-xs">
-                <span className="flex items-center gap-1.5 font-mono font-medium text-status-success">
-                  <Tag className="size-3.5" aria-hidden="true" />
-                  {promoCode}
-                </span>
-                <button
-                  type="button"
-                  onClick={removePromo}
-                  className="inline-flex items-center gap-1 text-text-muted hover:text-foreground cursor-pointer"
-                >
-                  <X className="size-3" aria-hidden="true" />
-                  <span>{dict.cart.removePromo}</span>
-                </button>
-              </div>
-            ) : (
-              <form onSubmit={handleApplyPromo} className="flex gap-2">
-                <Input
-                  value={promoInput}
-                  onChange={(e) => setPromoInput(e.target.value)}
-                  placeholder={dict.cart.promoPlaceholder}
-                  className="h-9 text-xs"
-                />
-                <Button type="submit" variant="outline" size="sm">
-                  {dict.cart.applyPromo}
-                </Button>
-              </form>
-            )}
+        {/* Footer summary & right-aligned item count */}
+        <div className="shrink-0 border-t border-border bg-elevated">
+          {items.length > 0 && (
+            <div className="px-5 pt-4 pb-3 space-y-4">
+              {/* Promo code */}
+              {promoCode ? (
+                <div className="flex items-center justify-between rounded-lg border border-border bg-subtle px-3 py-2 text-xs">
+                  <span className="flex items-center gap-1.5 font-mono font-medium text-status-success">
+                    <Tag className="size-3.5" aria-hidden="true" />
+                    {promoCode}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={removePromo}
+                    className="inline-flex items-center gap-1 text-text-muted hover:text-foreground cursor-pointer"
+                  >
+                    <X className="size-3" aria-hidden="true" />
+                    <span>{dict.cart.removePromo}</span>
+                  </button>
+                </div>
+              ) : (
+                <form onSubmit={handleApplyPromo} className="flex gap-2">
+                  <Input
+                    value={promoInput}
+                    onChange={(e) => setPromoInput(e.target.value)}
+                    placeholder={dict.cart.promoPlaceholder}
+                    className="h-9 text-xs"
+                  />
+                  <Button type="submit" variant="outline" size="sm">
+                    {dict.cart.applyPromo}
+                  </Button>
+                </form>
+              )}
 
-            <dl className="space-y-1.5 text-sm">
-              <div className="flex justify-between text-text-secondary">
-                <dt>{dict.cart.subtotal}</dt>
-                <dd className="font-mono tm-tabular">
-                  {formatPrice(subtotal, 'VND', locale)}
-                </dd>
-              </div>
-              {discountAmount > 0 && (
-                <div className="flex justify-between text-status-success">
-                  <dt>{dict.cart.discount}</dt>
+              <dl className="space-y-1.5 text-sm">
+                <div className="flex justify-between text-text-secondary">
+                  <dt>{dict.cart.subtotal}</dt>
                   <dd className="font-mono tm-tabular">
-                    -{formatPrice(discountAmount, 'VND', locale)}
+                    {formatPrice(subtotal, 'VND', locale)}
                   </dd>
                 </div>
-              )}
-              <div className="flex justify-between text-text-secondary">
-                <dt>{dict.cart.shipping}</dt>
-                <dd className="font-mono tm-tabular">
-                  {shippingFee === 0
-                    ? dict.cart.shippingFree
-                    : formatPrice(shippingFee, 'VND', locale)}
-                </dd>
-              </div>
-              <Separator className="my-2" />
-              <div className="flex justify-between text-base font-semibold text-foreground">
-                <dt>{dict.cart.total}</dt>
-                <dd className="font-mono tm-tabular">
-                  {formatPrice(total, 'VND', locale)}
-                </dd>
-              </div>
-            </dl>
+                {discountAmount > 0 && (
+                  <div className="flex justify-between text-status-success">
+                    <dt>{dict.cart.discount}</dt>
+                    <dd className="font-mono tm-tabular">
+                      -{formatPrice(discountAmount, 'VND', locale)}
+                    </dd>
+                  </div>
+                )}
+                <div className="flex justify-between text-text-secondary">
+                  <dt>{dict.cart.shipping}</dt>
+                  <dd className="font-mono tm-tabular">
+                    {shippingFee === 0
+                      ? dict.cart.shippingFree
+                      : formatPrice(shippingFee, 'VND', locale)}
+                  </dd>
+                </div>
+                <Separator className="my-2" />
+                <div className="flex justify-between text-base font-semibold text-foreground">
+                  <dt>{dict.cart.total}</dt>
+                  <dd className="font-mono tm-tabular">
+                    {formatPrice(total, 'VND', locale)}
+                  </dd>
+                </div>
+              </dl>
 
-            <div className="grid grid-cols-1 gap-2">
-              <Button
-                asChild
-                size="lg"
-                className="w-full"
-                onClick={() => setDrawerOpen(false)}
-              >
-                <Link href="/checkout">
-                  <span>{dict.cart.proceedCheckout}</span>
-                  <ArrowRight className="size-4" aria-hidden="true" />
-                </Link>
-              </Button>
-              <Button
-                asChild
-                variant="outline"
-                size="sm"
-                className="w-full"
-                onClick={() => setDrawerOpen(false)}
-              >
-                <Link href="/cart">{dict.cart.viewFullCart}</Link>
-              </Button>
+              <div className="grid grid-cols-1 gap-2">
+                <Button
+                  asChild
+                  size="lg"
+                  className="w-full"
+                  onClick={() => setDrawerOpen(false)}
+                >
+                  <Link href="/checkout">
+                    <span>{dict.cart.proceedCheckout}</span>
+                    <ArrowRight className="size-4" aria-hidden="true" />
+                  </Link>
+                </Button>
+                <Button
+                  asChild
+                  variant="outline"
+                  size="sm"
+                  className="w-full"
+                  onClick={() => setDrawerOpen(false)}
+                >
+                  <Link href="/cart">{dict.cart.viewFullCart}</Link>
+                </Button>
+              </div>
             </div>
+          )}
+
+          <div
+            className={
+              items.length > 0
+                ? 'flex items-center justify-end border-t border-border/60 px-5 py-2.5'
+                : 'flex items-center justify-end px-5 py-3'
+            }
+          >
+            <TooltipProvider delayDuration={150}>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label={dict.cart.itemsCount.replace(
+                      '{count}',
+                      String(totalCount)
+                    )}
+                    className="inline-flex cursor-default items-center gap-1.5 rounded-md px-2 py-1 font-mono text-xs font-medium text-text-muted transition-colors hover:bg-subtle hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring tm-tabular"
+                  >
+                    <span>{totalCount}</span>
+                    <ShoppingBag className="size-3.5" aria-hidden="true" />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent side="top" align="end">
+                  {dict.cart.itemsCount.replace('{count}', String(totalCount))}
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
           </div>
-        )}
+        </div>
       </SheetContent>
     </Sheet>
   );

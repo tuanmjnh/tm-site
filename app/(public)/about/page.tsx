@@ -21,8 +21,10 @@ import {
 import {
   loadBootstrap,
   loadCompanyShowcase,
+  loadCompanyTokenSource,
   loadContentBySlug,
 } from '@/server/loaders/storefront';
+import { resolveCompanyTokens } from '@/lib/content/company-tokens';
 import { SiteContainer } from '@/components/site/site-container';
 import { Breadcrumbs } from '@/components/site/breadcrumbs';
 import { JsonLd } from '@/components/site/json-ld';
@@ -40,15 +42,17 @@ export async function generateMetadata(): Promise<Metadata> {
   const locale = await getServerLocale();
   const dict = getDictionary(locale);
   try {
-    const [{ data: bootstrap }, { data: showcase }] = await Promise.all([
-      loadBootstrap(locale),
-      loadCompanyShowcase(locale),
-    ]);
+    const [{ data: bootstrap }, { data: showcase }, companyTokens] =
+      await Promise.all([
+        loadBootstrap(locale),
+        loadCompanyShowcase(locale),
+        loadCompanyTokenSource(locale),
+      ]);
     return buildPageMetadata({
       baseUrl: appUrl,
       brandName: bootstrap.brand.name,
-      title: dict.common.about,
-      description: bootstrap.brand.description,
+      title: resolveCompanyTokens(dict.common.about, companyTokens),
+      description: resolveCompanyTokens(bootstrap.brand.description, companyTokens),
       canonicalPath: '/about',
       ogImage: showcase?.bannerUrl || '/tenants/default/pwa-512.png',
     });
@@ -63,15 +67,20 @@ export default async function AboutPage() {
   const dict = getDictionary(locale);
   const isEn = locale === 'en';
 
-  const [{ data: bootstrap, source }, { data: showcase }, { data: aboutContent }] =
-    await Promise.all([
-      loadBootstrap(locale),
-      loadCompanyShowcase(locale),
-      loadContentBySlug('gioi-thieu', locale).catch(() => ({
-        data: null,
-        source: 'fixture' as const,
-      })),
-    ]);
+  const [
+    { data: bootstrap, source },
+    { data: showcase },
+    { data: aboutContent },
+    companyTokens,
+  ] = await Promise.all([
+    loadBootstrap(locale),
+    loadCompanyShowcase(locale),
+    loadContentBySlug('gioi-thieu', locale).catch(() => ({
+      data: null,
+      source: 'fixture' as const,
+    })),
+    loadCompanyTokenSource(locale),
+  ]);
 
   const isLiveBrand = source === 'mongo' || source === 'live';
   const aboutBodyHtml =
@@ -147,11 +156,14 @@ export default async function AboutPage() {
         },
       ];
 
-  const pageTitle = isLiveBrand
-    ? showcase?.slogan || bootstrap.brand.legalName || bootstrap.brand.name
-    : isEn
-      ? 'Quiet precision for spaces where thoughtful work happens.'
-      : 'Kỹ thuật chính xác cho những không gian làm việc tập trung.';
+  const pageTitle = resolveCompanyTokens(
+    isLiveBrand
+      ? showcase?.slogan || bootstrap.brand.legalName || bootstrap.brand.name
+      : isEn
+        ? 'Quiet precision for spaces where thoughtful work happens.'
+        : 'Kỹ thuật chính xác cho những không gian làm việc tập trung.',
+    companyTokens
+  );
 
   const primaryLocation =
     bootstrap.contact.locations.find((loc) => loc.isDefault) ??
@@ -176,15 +188,16 @@ export default async function AboutPage() {
         />
 
         <PageHeading
-          eyebrow={
+          eyebrow={resolveCompanyTokens(
             isLiveBrand
               ? bootstrap.brand.legalName || bootstrap.brand.name
               : isEn
                 ? 'Company Profile'
-                : 'Hồ sơ doanh nghiệp'
-          }
+                : 'Hồ sơ doanh nghiệp',
+            companyTokens
+          )}
           title={pageTitle}
-          description={bootstrap.brand.description}
+          description={resolveCompanyTokens(bootstrap.brand.description, companyTokens)}
         />
       </div>
 

@@ -383,6 +383,7 @@ export interface CompanyShowcaseData {
   bannerUrl?: string;
   openingHours?: string;
   website?: string;
+  taxCode?: string;
   locations: CompanyLocationDTO[];
   gallery: {
     url: string;
@@ -395,6 +396,14 @@ export interface CompanyShowcaseData {
     zalo?: string;
     youtube?: string;
     instagram?: string;
+  };
+  seo?: {
+    titleTemplate?: string;
+    siteShortName?: string;
+    defaultTitle?: string;
+    defaultDescription?: string;
+    ogImage?: string;
+    footerNote?: string;
   };
 }
 
@@ -450,6 +459,10 @@ export async function loadCompanyShowcaseFromMongo(
     }
   );
 
+  const seoSetting = (extractSettingValue(settingDocs, ['seo', 'siteSeo']) ??
+    {}) as RawDoc;
+  const seoOgImage = asSafeMediaUrl(seoSetting.ogImage ?? seoSetting.socialImage);
+
   return {
     slogan: asText(companyDoc?.slogan, locale) || undefined,
     bannerUrl:
@@ -460,6 +473,16 @@ export async function loadCompanyShowcaseFromMongo(
       undefined,
     website:
       asSafeNavHref(companyDoc?.website ?? siteSetting.websiteUrl) || undefined,
+    taxCode:
+      asText(
+        companyDoc?.taxCode ??
+          companyDoc?.tax_code ??
+          companyDoc?.mst ??
+          companySetting?.taxCode ??
+          companySetting?.tax_code ??
+          companySetting?.mst,
+        locale
+      ) || undefined,
     locations,
     gallery,
     social: {
@@ -467,6 +490,15 @@ export async function loadCompanyShowcaseFromMongo(
       zalo: asSafeNavHref(socialRaw.zalo) || undefined,
       youtube: asSafeNavHref(socialRaw.youtube) || undefined,
       instagram: asSafeNavHref(socialRaw.instagram) || undefined,
+    },
+    seo: {
+      titleTemplate: asText(seoSetting.titleTemplate, locale) || undefined,
+      siteShortName: asText(seoSetting.siteShortName, locale) || undefined,
+      defaultTitle: asText(seoSetting.defaultTitle, locale) || undefined,
+      defaultDescription:
+        asText(seoSetting.defaultDescription, locale) || undefined,
+      ...(seoOgImage ? { ogImage: seoOgImage } : {}),
+      footerNote: asText(seoSetting.footerNote, locale) || undefined,
     },
   };
 }

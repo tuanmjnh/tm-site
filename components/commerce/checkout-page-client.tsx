@@ -4,6 +4,7 @@ import * as React from 'react';
 import Link from 'next/link';
 import QRCode from 'qrcode';
 import {
+  AlertTriangle,
   ArrowRight,
   Banknote,
   CheckCircle2,
@@ -18,7 +19,11 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
-import { useCart, type CustomerOrder } from '@/components/commerce/cart-provider';
+import {
+  OrderApiError,
+  useCart,
+  type CustomerOrder,
+} from '@/components/commerce/cart-provider';
 import { useFirebaseAuth } from '@/components/firebase/firebase-provider';
 import { useLocale } from '@/components/i18n/locale-provider';
 import { formatPrice } from '@/lib/i18n/formatters';
@@ -36,6 +41,8 @@ export function CheckoutPageClient() {
     total,
     placeOrder,
     syncServerPreview,
+    serverPreview,
+    syncItemStock,
   } = useCart();
 
   const [draft, setDraft] = React.useState<{
@@ -52,6 +59,7 @@ export function CheckoutPageClient() {
   const [submitting, setSubmitting] = React.useState(false);
   const [confirmedOrder, setConfirmedOrder] =
     React.useState<CustomerOrder | null>(null);
+  const [stockAlert, setStockAlert] = React.useState<string | null>(null);
   const [vietQrDataUrl, setVietQrDataUrl] = React.useState<string>('');
 
   const fullName =
@@ -122,6 +130,7 @@ export function CheckoutPageClient() {
     }
 
     setSubmitting(true);
+    setStockAlert(null);
     try {
       const order = await placeOrder({
         customerName: fullName,
@@ -136,12 +145,22 @@ export function CheckoutPageClient() {
       idempotencyKeyRef.current = { sig: '', key: '' };
       setConfirmedOrder(order);
       toast.success(dict.checkout.confirmedTitle);
-    } catch {
-      toast.error(
-        locale === 'en'
-          ? 'Unable to place order right now. Please try again.'
-          : 'Chưa thể tạo đơn hàng lúc này. Vui lòng thử lại.'
-      );
+    } catch (err) {
+      if (err instanceof OrderApiError && err.status === 409) {
+        idempotencyKeyRef.current = { sig: '', key: '' };
+        setStockAlert(err.message);
+        if (err.item) {
+          syncItemStock(err.item.productId, err.item.sku, err.item.available);
+        }
+        toast.error(err.message);
+        void syncServerPreview();
+      } else {
+        toast.error(
+          locale === 'en'
+            ? 'Unable to place order right now. Please try again.'
+            : 'Chưa thể tạo đơn hàng lúc này. Vui lòng thử lại.'
+        );
+      }
     } finally {
       setSubmitting(false);
     }
@@ -442,26 +461,89 @@ export function CheckoutPageClient() {
           </h2>
 
           <ul className="max-h-72 divide-y divide-border overflow-y-auto pr-1">
-            {items.map((item) => (
-              <li
-                key={item.id}
-                className="flex items-center justify-between gap-3 py-3 text-sm"
-              >
-                <div className="min-w-0">
-                  <p className="truncate font-medium text-foreground">
-                    {item.name}
-                  </p>
-                  <p className="text-xs text-text-muted">
-                    {item.variantLabel ? `${item.variantLabel} · ` : ''}×
-                    {item.quantity}
-                  </p>
-                </div>
-                <span className="shrink-0 font-mono text-foreground tm-tabular">
-                  {formatPrice(item.unitPrice * item.quantity, 'VND', locale)}
-                </span>
-              </li>
-            ))}
+            {items.map((item) => {
+              const previewItem = serverPreview?.items?.find(
+                (p) => p.productId === item.productId && (p.sku || '') === (item.sku || '')
+              );
+              const isShort =
+                previewItem?.stockStatus === 'out_of_stock' ||
+                previewItem?.stockStatus === 'insufficient';
+              return (
+                <li
+                  key={item.id}
+                  className="flex items-center justify-between gap-3 py-3 text-sm"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate font-medium text-foreground">
+                      {item.name}
+                    </p>
+                    <p className="text-xs text-text-muted">
+                      {item.variantLabel ? `${item.variantLabel} · ` : ''}×
+                      {item.quantity}
+                    </p>
+                    {isShort && typeof previewItem?.availableStock === 'number' && (
+                      <p className="mt-0.5 text-[11px] font-medium text-status-danger">
+                        {previewItem.availableStock <= 0
+                          ? locale === 'en'
+                            ? 'Out of stock — remove to continue'
+                            : 'Đã hết hàng — cần xóa để đặt đơn'
+                          : locale === 'en'
+                            ? `Only ${previewItem.availableStock} left`
+                            : `Chỉ còn ${previewItem.availableStock} sp trong kho`}
+                      </p>
+                    )}
+                  </div>
+                  <span className="shrink-0 font-mono text-foreground tm-tabular">
+                    {formatPrice(item.unitPrice * item.quantity, 'VND', locale)}
+                  </span>
+                </li>
+              );
+            })}
           </ul>
+
+          {(stockAlert || serverPreview?.hasStockIssue) && (
+            <div
+              role="alert"
+              className="space-y-2 rounded-lg border border-status-danger/40 bg-status-danger/10 p-3 text-xs text-foreground"
+            >
+              <div className="flex items-start gap-2">
+                <AlertTriangle
+                  className="mt-0.5 size-4 shrink-0 text-status-danger"
+                  aria-hidden="true"
+                />
+                <p className="leading-relaxed">
+                  {stockAlert ||
+                    (locale === 'en'
+                      ? 'Some items in your cart exceed current stock. Update quantities to continue.'
+                      : 'Một số sản phẩm trong giỏ đã thay đổi tồn kho. Vui lòng điều chỉnh để tiếp tục.')}
+                </p>
+              </div>
+              {serverPreview?.hasStockIssue && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    for (const pit of serverPreview.items ?? []) {
+                      if (
+                        (pit.stockStatus === 'out_of_stock' ||
+                          pit.stockStatus === 'insufficient') &&
+                        typeof pit.availableStock === 'number'
+                      ) {
+                        syncItemStock(pit.productId, pit.sku, pit.availableStock);
+                      }
+                    }
+                    setStockAlert(null);
+                  }}
+                  className="h-7 text-xs"
+                >
+                  {locale === 'en'
+                    ? 'Auto-adjust cart to available stock'
+                    : 'Tự động cập nhật theo tồn kho'}
+                </Button>
+              )}
+            </div>
+          )}
 
           <Separator />
 
@@ -500,7 +582,7 @@ export function CheckoutPageClient() {
           <Button
             type="submit"
             size="lg"
-            disabled={submitting}
+            disabled={submitting || Boolean(serverPreview?.hasStockIssue)}
             className="w-full"
           >
             {submitting ? (

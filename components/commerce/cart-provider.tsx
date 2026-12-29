@@ -5,6 +5,12 @@ import { toast } from 'sonner';
 import type { PublicBootstrapDTO } from '@/lib/api/schemas';
 import { useFirebaseAuth } from '@/components/firebase/firebase-provider';
 import { useLocale } from '@/components/i18n/locale-provider';
+import {
+  buildStockConflictMessage,
+  computeCartAddQuantity,
+  normalizeMaxOrderQuantity,
+  type StockConflictItem,
+} from '@/lib/commerce/inventory';
 
 export interface CartItem {
   id: string;
@@ -17,6 +23,7 @@ export interface CartItem {
   quantity: number;
   thumbnailUrl: string;
   categoryName: string;
+  maxStock?: number;
 }
 
 export interface WishlistItem {
@@ -81,6 +88,16 @@ function makeCartItemId(productId: string, sku: string): string {
   return sanitizeId(`${productId}_${sku || 'std'}`);
 }
 
+export interface ServerOrderPreviewItem {
+  productId: string;
+  sku: string;
+  variantLabel: string;
+  quantity: number;
+  unitPrice: number;
+  availableStock?: number;
+  stockStatus?: 'in_stock' | 'low_stock' | 'insufficient' | 'out_of_stock';
+}
+
 export interface ServerOrderPreview {
   subtotal: number;
   discountAmount: number;
@@ -90,6 +107,27 @@ export interface ServerOrderPreview {
   appliedPromo: string;
   promoSource: 'promotions' | 'none';
   itemCount: number;
+  hasStockIssue?: boolean;
+  items?: ServerOrderPreviewItem[];
+}
+
+export class OrderApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly item?: StockConflictItem;
+
+  constructor(params: {
+    status: number;
+    code: string;
+    message: string;
+    item?: StockConflictItem;
+  }) {
+    super(params.message);
+    this.name = 'OrderApiError';
+    this.status = params.status;
+    this.code = params.code;
+    this.item = params.item;
+  }
 }
 
 interface CartContextValue {
@@ -117,10 +155,12 @@ interface CartContextValue {
   ) => Promise<void>;
   updateQuantity: (itemId: string, quantity: number) => Promise<void>;
   removeItem: (itemId: string) => Promise<void>;
+  syncItemStock: (productId: string, sku: string, available: number) => void;
   clearCart: () => Promise<void>;
   applyPromo: (code: string) => Promise<boolean>;
   removePromo: () => void;
   syncServerPreview: () => Promise<ServerOrderPreview | null>;
+  serverPreview: ServerOrderPreview | null;
   toggleWishlist: (item: WishlistItem) => Promise<void>;
   clearWishlist: () => Promise<void>;
   isWishlisted: (productId: string) => boolean;
@@ -294,6 +334,28 @@ export function CartProvider({
           return null;
         }
         setServerPreview(payload.preview);
+        // Keep local item maxStock aligned with authoritative server stock
+        if (Array.isArray(payload.preview.items) && payload.preview.items.length > 0) {
+          const stockMap = new Map<string, number>();
+          for (const pit of payload.preview.items) {
+            if (typeof pit.availableStock === 'number' && Number.isFinite(pit.availableStock)) {
+              stockMap.set(makeCartItemId(pit.productId, pit.sku), Math.max(0, Math.floor(pit.availableStock)));
+            }
+          }
+          if (stockMap.size > 0) {
+            setItems((prev) => {
+              let changed = false;
+              const next = prev.map((it) => {
+                const liveStock = stockMap.get(it.id);
+                if (liveStock === undefined || it.maxStock === liveStock) return it;
+                changed = true;
+                return { ...it, maxStock: liveStock };
+              });
+              if (changed) writeLocalJson(GUEST_CART_KEY, next);
+              return changed ? next : prev;
+            });
+          }
+        }
         return payload.preview;
       } catch {
         return null;
@@ -309,6 +371,11 @@ export function CartProvider({
     [fetchServerPreview, items, promoCode]
   );
 
+  const itemsRef = React.useRef<CartItem[]>(items);
+  React.useEffect(() => {
+    itemsRef.current = items;
+  }, [items]);
+
   const addItem = React.useCallback(
     async (
       rawItem: Omit<CartItem, 'id' | 'quantity'>,
@@ -317,56 +384,132 @@ export function CartProvider({
     ) => {
       const safeQty = Math.max(1, Math.min(99, Math.floor(qty)));
       const itemId = makeCartItemId(rawItem.productId, rawItem.sku);
+      const incomingMax =
+        typeof rawItem.maxStock === 'number' && Number.isFinite(rawItem.maxStock)
+          ? Math.max(0, Math.floor(rawItem.maxStock))
+          : undefined;
 
-      setItems((prev) => {
-        const existing = prev.find((i) => i.id === itemId);
-        const mergedQty = Math.min(99, (existing?.quantity ?? 0) + safeQty);
-        const nextItem: CartItem = {
-          id: itemId,
-          productId: sanitizeId(rawItem.productId).slice(0, 80),
-          slug: sanitizeSlug(rawItem.slug),
-          sku: sanitizeText(rawItem.sku, 64),
-          name: sanitizeText(rawItem.name, 200),
-          variantLabel: sanitizeText(rawItem.variantLabel, 120),
-          unitPrice: Math.max(0, Math.min(500_000_000, rawItem.unitPrice)),
-          quantity: mergedQty,
-          thumbnailUrl: sanitizeText(rawItem.thumbnailUrl, 300),
-          categoryName: sanitizeText(rawItem.categoryName, 100),
-        };
-        const updated = existing
-          ? prev.map((i) => (i.id === itemId ? nextItem : i))
-          : [nextItem, ...prev];
-        writeLocalJson(GUEST_CART_KEY, updated);
-        return updated;
+      const prev = itemsRef.current;
+      const existing = prev.find((i) => i.id === itemId);
+      const resolvedMax = incomingMax ?? existing?.maxStock;
+      const calc = computeCartAddQuantity({
+        currentQty: existing?.quantity ?? 0,
+        addQty: safeQty,
+        maxStock: resolvedMax,
       });
 
-      toast.success(dict.product.addedToCart, {
-        description: rawItem.name,
-      });
+      if (calc.maxAllowed <= 0) {
+        toast.error(
+          locale === 'en'
+            ? `${rawItem.name} is currently out of stock.`
+            : `${rawItem.name} hiện đã hết hàng.`
+        );
+        return;
+      }
+
+      if (calc.blocked) {
+        toast.warning(
+          locale === 'en'
+            ? `Maximum available quantity (${calc.maxAllowed}) is already in your cart.`
+            : `Bạn đã thêm tối đa số lượng hiện có (${calc.maxAllowed}) vào giỏ hàng.`
+        );
+        if (options?.openDrawer) setDrawerOpen(true);
+        return;
+      }
+
+      const nextItem: CartItem = {
+        id: itemId,
+        productId: sanitizeId(rawItem.productId).slice(0, 80),
+        slug: sanitizeSlug(rawItem.slug),
+        sku: sanitizeText(rawItem.sku, 64),
+        name: sanitizeText(rawItem.name, 200),
+        variantLabel: sanitizeText(rawItem.variantLabel, 120),
+        unitPrice: Math.max(0, Math.min(500_000_000, rawItem.unitPrice)),
+        quantity: calc.nextQty,
+        thumbnailUrl: sanitizeText(rawItem.thumbnailUrl, 300),
+        categoryName: sanitizeText(rawItem.categoryName, 100),
+        ...(typeof resolvedMax === 'number' ? { maxStock: resolvedMax } : {}),
+      };
+      const updated = existing
+        ? prev.map((i) => (i.id === itemId ? nextItem : i))
+        : [nextItem, ...prev];
+      itemsRef.current = updated;
+      writeLocalJson(GUEST_CART_KEY, updated);
+      setItems(updated);
+
+      if (calc.clamped) {
+        toast.warning(
+          locale === 'en'
+            ? `Adjusted to ${calc.maxAllowed} — only ${calc.maxAllowed} left in stock.`
+            : `Đã điều chỉnh còn ${calc.maxAllowed} — kho chỉ còn ${calc.maxAllowed} sản phẩm.`
+        );
+      } else {
+        toast.success(dict.product.addedToCart, {
+          description: rawItem.name,
+        });
+      }
 
       if (options?.openDrawer) {
         setDrawerOpen(true);
       }
     },
-    [dict.product.addedToCart]
+    [dict.product.addedToCart, locale]
   );
 
   const updateQuantity = React.useCallback(
     async (itemId: string, quantity: number) => {
+      const prev = itemsRef.current;
       if (quantity <= 0) {
-        setItems((prev) => {
-          const updated = prev.filter((i) => i.id !== itemId);
-          writeLocalJson(GUEST_CART_KEY, updated);
-          return updated;
-        });
+        const updated = prev.filter((i) => i.id !== itemId);
+        itemsRef.current = updated;
+        writeLocalJson(GUEST_CART_KEY, updated);
+        setItems(updated);
         return;
       }
 
-      const clamped = Math.max(1, Math.min(99, Math.floor(quantity)));
-      setItems((prev) => {
-        const updated = prev.map((i) =>
-          i.id === itemId ? { ...i, quantity: clamped } : i
+      let clampedToStock: number | null = null;
+      const updated = prev.map((i) => {
+        if (i.id !== itemId) return i;
+        const maxAllowed = normalizeMaxOrderQuantity(i.maxStock, 99);
+        const safeTarget = Math.max(1, Math.floor(quantity));
+        const nextQty = maxAllowed > 0 ? Math.min(maxAllowed, safeTarget) : i.quantity;
+        if (safeTarget > maxAllowed && typeof i.maxStock === 'number') {
+          clampedToStock = maxAllowed;
+        }
+        return { ...i, quantity: nextQty };
+      });
+      itemsRef.current = updated;
+      writeLocalJson(GUEST_CART_KEY, updated);
+      setItems(updated);
+
+      if (clampedToStock !== null) {
+        toast.warning(
+          locale === 'en'
+            ? `Only ${clampedToStock} left in stock.`
+            : `Kho chỉ còn ${clampedToStock} sản phẩm.`
         );
+      }
+    },
+    [locale]
+  );
+
+  const syncItemStock = React.useCallback(
+    (productId: string, sku: string, available: number) => {
+      const targetId = makeCartItemId(productId, sku);
+      const safeAvailable = Math.max(0, Math.floor(available));
+      setItems((prev) => {
+        const updated =
+          safeAvailable <= 0
+            ? prev.filter((i) => i.id !== targetId)
+            : prev.map((i) =>
+                i.id === targetId
+                  ? {
+                      ...i,
+                      maxStock: safeAvailable,
+                      quantity: Math.min(i.quantity, safeAvailable),
+                    }
+                  : i
+              );
         writeLocalJson(GUEST_CART_KEY, updated);
         return updated;
       });
@@ -527,7 +670,9 @@ export function CartProvider({
 
       const payload = (await res.json().catch(() => null)) as {
         ok?: boolean;
+        error?: string;
         message?: string;
+        item?: StockConflictItem;
         order?: {
           id: string;
           orderCode: string;
@@ -551,7 +696,16 @@ export function CartProvider({
       } | null;
 
       if (!res.ok || !payload?.ok || !payload.order) {
-        throw new Error(payload?.message || 'ORDER_CREATE_FAILED');
+        const conflictMsg =
+          res.status === 409 && payload?.item
+            ? buildStockConflictMessage(payload.item, locale)
+            : payload?.message || 'ORDER_CREATE_FAILED';
+        throw new OrderApiError({
+          status: res.status,
+          code: payload?.error || 'ORDER_CREATE_FAILED',
+          message: conflictMsg,
+          item: payload?.item,
+        });
       }
 
       const serverOrder = payload.order;
@@ -586,7 +740,7 @@ export function CartProvider({
       await clearCart();
       return createdOrder;
     },
-    [items, uid, promoCode, clearCart]
+    [items, uid, promoCode, clearCart, locale]
   );
 
   const cancelOrder = React.useCallback(async (orderId: string) => {
@@ -623,10 +777,12 @@ export function CartProvider({
       addItem,
       updateQuantity,
       removeItem,
+      syncItemStock,
       clearCart,
       applyPromo,
       removePromo,
       syncServerPreview,
+      serverPreview,
       toggleWishlist,
       clearWishlist,
       isWishlisted,
@@ -653,10 +809,12 @@ export function CartProvider({
       addItem,
       updateQuantity,
       removeItem,
+      syncItemStock,
       clearCart,
       applyPromo,
       removePromo,
       syncServerPreview,
+      serverPreview,
       toggleWishlist,
       clearWishlist,
       isWishlisted,

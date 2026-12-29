@@ -17,6 +17,7 @@ import { Toaster } from '@/components/ui/sonner';
 import { resolvePublicTenantBranding } from '@/lib/branding/tenant-assets';
 import { getServerEnv } from '@/lib/config/env';
 import { getServerLocale } from '@/lib/i18n/server-locale';
+import { resolveAbsoluteMediaUrl } from '@/lib/seo/metadata';
 import { buildDynamicOgImageUrl } from '@/lib/seo/og-url';
 import { loadBootstrap, loadNavigation } from '@/server/loaders/storefront';
 import type { PublicBootstrapDTO, PublicNavigationDTO } from '@/lib/api/schemas';
@@ -84,8 +85,29 @@ const FALLBACK_NAVIGATION: PublicNavigationDTO = {
         { label: 'Giới thiệu', href: '/about' },
       ],
     },
+    {
+      title: 'Hỗ trợ & Mua sắm',
+      links: [
+        { label: 'Giỏ hàng', href: '/cart' },
+        { label: 'Tra cứu đơn hàng', href: '/orders/lookup' },
+        { label: 'Tài khoản', href: '/account' },
+        { label: 'Liên hệ', href: '/contact' },
+      ],
+    },
+    {
+      title: 'Chính sách & Thông tin',
+      links: [
+        { label: 'Giới thiệu', href: '/about' },
+        { label: 'Chính sách bảo hành', href: '/content/chinh-sach-bao-hanh' },
+        { label: 'Vận chuyển & Lắp đặt', href: '/content/chinh-sach-van-chuyen' },
+        { label: 'Câu hỏi thường gặp', href: '/content/cau-hoi-thuong-gap' },
+      ],
+    },
   ],
-  legalLinks: [],
+  legalLinks: [
+    { label: 'Chính sách bảo mật', href: '/privacy', linkType: 'internal' },
+    { label: 'Điều khoản sử dụng', href: '/terms', linkType: 'internal' },
+  ],
   bottomQuick: [
     { label: 'Trang chủ', href: '/' },
     { label: 'Sản phẩm', href: '/products' },
@@ -112,20 +134,32 @@ export async function generateMetadata(): Promise<Metadata> {
       ? 'Official online storefront synchronized with TM-Admin public catalog.'
       : 'Cửa hàng trực tuyến chính hãng đồng bộ dữ liệu danh mục từ TM-Admin.');
 
+  let seoDefaultTitle: string | undefined;
+  let seoDefaultDescription: string | undefined;
+  let seoOgImage: string | undefined;
+
   try {
     const { data: bootstrap } = await loadBootstrap(locale);
     if (bootstrap.brand.name) brandName = bootstrap.brand.name;
     if (bootstrap.brand.tagline) tagline = bootstrap.brand.tagline;
     if (bootstrap.brand.description) description = bootstrap.brand.description;
+    if (bootstrap.seo?.defaultTitle) seoDefaultTitle = bootstrap.seo.defaultTitle;
+    if (bootstrap.seo?.defaultDescription) {
+      seoDefaultDescription = bootstrap.seo.defaultDescription;
+    }
+    if (bootstrap.seo?.ogImage) seoOgImage = bootstrap.seo.ogImage;
   } catch {
     // Keep tenant defaults if upstream is temporarily unavailable
   }
 
-  const titleDefault = `${brandName} — ${tagline}`;
+  const resolvedDescription = seoDefaultDescription || description;
+  const titleDefault = seoDefaultTitle || `${brandName} — ${tagline}`;
   const dynamicBrandOgUrl = buildDynamicOgImageUrl(env.appUrl, {
     type: 'brand',
     locale,
   });
+  const resolvedOgImageUrl =
+    resolveAbsoluteMediaUrl(env.appUrl, seoOgImage) ?? dynamicBrandOgUrl;
 
   return {
     metadataBase: new URL(env.appUrl),
@@ -134,7 +168,7 @@ export async function generateMetadata(): Promise<Metadata> {
       default: titleDefault,
       template: `%s — ${brandName}`,
     },
-    description,
+    description: resolvedDescription,
     verification: {
       google: '8Nq27oOglhBHBBpXx4anur6US2NeSvU4avlGflYpIS8',
     },
@@ -177,12 +211,12 @@ export async function generateMetadata(): Promise<Metadata> {
     },
     openGraph: {
       title: titleDefault,
-      description,
+      description: resolvedDescription,
       type: 'website',
       siteName: brandName,
       images: [
         {
-          url: dynamicBrandOgUrl,
+          url: resolvedOgImageUrl,
           width: 1200,
           height: 630,
           alt: titleDefault,
@@ -192,8 +226,8 @@ export async function generateMetadata(): Promise<Metadata> {
     twitter: {
       card: 'summary_large_image',
       title: titleDefault,
-      description,
-      images: [dynamicBrandOgUrl],
+      description: resolvedDescription,
+      images: [resolvedOgImageUrl],
     },
   };
 }

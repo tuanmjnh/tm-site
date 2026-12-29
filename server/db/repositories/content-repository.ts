@@ -1,4 +1,5 @@
 import 'server-only';
+import { expandStaticSlugAliases } from '@/lib/content/company-tokens';
 import {
   PublicPagesResponseSchema,
   PublicPostsResponseSchema,
@@ -403,14 +404,14 @@ export async function loadPagesFromMongo(options: {
   ];
 
   if (typeof options.slug === 'string' && options.slug.trim()) {
-    const cleanSlug = options.slug.trim();
+    const slugAliases = expandStaticSlugAliases(options.slug);
     andClauses.push({
       $or: [
-        { slug: cleanSlug },
-        { [`slug.${locale}`]: cleanSlug },
-        { 'slug.vi': cleanSlug },
-        { 'slug.en': cleanSlug },
-        { 'slugIndex.value': cleanSlug },
+        { slug: { $in: slugAliases } },
+        { [`slug.${locale}`]: { $in: slugAliases } },
+        { 'slug.vi': { $in: slugAliases } },
+        { 'slug.en': { $in: slugAliases } },
+        { 'slugIndex.value': { $in: slugAliases } },
       ],
     });
   }

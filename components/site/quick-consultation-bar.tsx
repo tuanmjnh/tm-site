@@ -192,7 +192,7 @@ export function QuickConsultationBar({
   }
 
   return (
-    <div className="fixed bottom-16 right-4 z-30 md:bottom-6 md:right-6">
+    <div className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] right-3.5 z-30 md:bottom-6 md:right-6">
       <AnimatePresence>
         {open && (
           <motion.div
@@ -391,29 +391,31 @@ export function QuickConsultationBar({
             isEn ? 'Open quick consultation' : 'Mở tư vấn & báo giá nhanh'
           }
           className={cn(
-            'inline-flex h-11 items-center gap-2 rounded-full border px-4 text-xs font-semibold shadow-md transition-colors cursor-pointer whitespace-nowrap',
+            'group inline-flex h-9 w-9 items-center justify-center rounded-full border p-0 text-xs font-medium shadow-md transition-all duration-200 cursor-pointer whitespace-nowrap md:h-9 md:w-auto md:min-w-9 md:px-2.5 md:hover:px-3 md:focus-visible:px-3',
             open
               ? 'border-border bg-elevated text-foreground'
               : 'border-primary/40 bg-primary text-primary-foreground hover:opacity-95'
           )}
         >
           {open ? (
-            <X className="size-4" aria-hidden="true" />
+            <X className="size-3.5 shrink-0" aria-hidden="true" />
           ) : (
-            <MessageCircle className="size-4" aria-hidden="true" />
+            <MessageCircle className="size-3.5 shrink-0" aria-hidden="true" />
           )}
-          <span className="hidden sm:inline">
-            {open
-              ? isEn
-                ? 'Close'
-                : 'Đóng'
-              : activeProduct
+          <span className="hidden overflow-hidden md:grid md:grid-cols-[0fr] md:transition-[grid-template-columns,margin] md:duration-200 md:ease-out md:group-hover:ml-1.5 md:group-hover:grid-cols-[1fr] md:group-focus-visible:ml-1.5 md:group-focus-visible:grid-cols-[1fr]">
+            <span className="overflow-hidden">
+              {open
                 ? isEn
-                  ? 'Quick quote'
-                  : 'Tư vấn SP này'
-                : isEn
-                  ? 'Consult'
-                  : 'Tư vấn nhanh'}
+                  ? 'Close'
+                  : 'Đóng'
+                : activeProduct
+                  ? isEn
+                    ? 'Quick quote'
+                    : 'Tư vấn SP này'
+                  : isEn
+                    ? 'Consult'
+                    : 'Tư vấn nhanh'}
+            </span>
           </span>
         </motion.button>
       </div>

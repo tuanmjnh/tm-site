@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { TmApiError } from '@/lib/api/errors';
+import { StockConflictError } from '@/lib/commerce/inventory';
 import { isAllowedSameOrigin } from '@/lib/security/origin';
 import { checkRateLimit, extractClientKey } from '@/lib/security/rate-limit';
 import { createPublicOrder } from '@/server/loaders/storefront';
@@ -138,6 +139,18 @@ export async function POST(request: NextRequest) {
       201
     );
   } catch (error) {
+    if (error instanceof StockConflictError) {
+      return noStoreJson(
+        {
+          ok: false,
+          error: error.code,
+          message: error.message,
+          item: error.item,
+        },
+        409
+      );
+    }
+
     if (error instanceof TmApiError) {
       return noStoreJson(
         { ok: false, error: error.code, message: error.message },

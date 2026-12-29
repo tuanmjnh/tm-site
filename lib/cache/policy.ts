@@ -60,6 +60,12 @@ export function resolveRevalidationPathsForTags(
       paths.add('/articles');
       paths.add('/about');
       paths.add('/contact');
+      paths.add('/privacy');
+      paths.add('/privacy-policy');
+      paths.add('/chinh-sach-bao-mat');
+      paths.add('/terms');
+      paths.add('/terms-of-service');
+      paths.add('/dieu-khoan-su-dung');
       paths.add('/sitemap.xml');
       continue;
     }
@@ -108,6 +114,12 @@ export function resolveRevalidationPathsForTags(
     if (tag === CACHE_TAGS.content) {
       paths.add('/articles');
       paths.add('/about');
+      paths.add('/privacy');
+      paths.add('/privacy-policy');
+      paths.add('/chinh-sach-bao-mat');
+      paths.add('/terms');
+      paths.add('/terms-of-service');
+      paths.add('/dieu-khoan-su-dung');
       paths.add('/sitemap.xml');
       continue;
     }
@@ -118,6 +130,24 @@ export function resolveRevalidationPathsForTags(
         paths.add(`/articles/${slug}`);
         paths.add(`/content/${slug}`);
         paths.add('/articles');
+        if (
+          slug === 'chinh-sach-bao-mat' ||
+          slug === 'privacy' ||
+          slug === 'privacy-policy'
+        ) {
+          paths.add('/privacy');
+          paths.add('/privacy-policy');
+          paths.add('/chinh-sach-bao-mat');
+        }
+        if (
+          slug === 'dieu-khoan-su-dung' ||
+          slug === 'terms' ||
+          slug === 'terms-of-service'
+        ) {
+          paths.add('/terms');
+          paths.add('/terms-of-service');
+          paths.add('/dieu-khoan-su-dung');
+        }
       }
       continue;
     }

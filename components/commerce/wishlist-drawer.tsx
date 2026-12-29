@@ -22,6 +22,12 @@ import {
   SheetTitle,
   SheetTrigger,
 } from '@/components/ui/sheet';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { useCart, type WishlistItem } from '@/components/commerce/cart-provider';
 import { useCompare } from '@/components/storefront/compare-provider';
 import { useLocale } from '@/components/i18n/locale-provider';
@@ -34,7 +40,11 @@ import {
 import { copyTextToClipboard } from '@/lib/utils/clipboard';
 import { cn } from '@/lib/utils';
 
-export function WishlistDrawer() {
+export function WishlistDrawer({
+  triggerClassName,
+}: {
+  triggerClassName?: string;
+} = {}) {
   const { locale, dict } = useLocale();
   const isEn = locale === 'en';
   const {
@@ -122,7 +132,10 @@ export function WishlistDrawer() {
           size="icon-sm"
           aria-label={isEn ? 'Open saved products' : 'Mở danh sách yêu thích'}
           title={isEn ? 'Saved products' : 'Sản phẩm yêu thích'}
-          className="relative size-8 text-text-secondary hover:text-foreground"
+          className={cn(
+            'relative size-8 text-text-secondary hover:text-foreground',
+            triggerClassName
+          )}
         >
           <Heart
             className={cn('size-4', count > 0 && 'text-foreground')}
@@ -141,14 +154,11 @@ export function WishlistDrawer() {
 
       <SheetContent
         side="right"
-        className="flex w-full flex-col p-0 sm:max-w-md"
+        className="flex w-full flex-col gap-0 p-0 sm:max-w-md"
       >
-        <SheetHeader className="border-b border-border px-5 py-4 text-left">
-          <SheetTitle className="flex items-center justify-between pr-8 text-base">
-            <span>{isEn ? 'Saved products' : 'Sản phẩm yêu thích'}</span>
-            <span className="font-mono text-xs font-normal text-text-muted tm-tabular">
-              {isEn ? `${count} saved` : `${count} sản phẩm`}
-            </span>
+        <SheetHeader className="flex h-[68px] shrink-0 flex-row items-center space-y-0 border-b border-border px-5 pr-14 text-left">
+          <SheetTitle className="truncate py-0.5 text-base leading-normal">
+            {isEn ? 'Saved products' : 'Sản phẩm yêu thích'}
           </SheetTitle>
           <SheetDescription className="sr-only">
             {isEn
@@ -369,42 +379,72 @@ export function WishlistDrawer() {
           )}
         </div>
 
-        {/* Footer actions */}
-        {count > 0 && (
-          <div className="border-t border-border bg-elevated px-5 py-4 space-y-2">
-            {count >= 2 && (
+        {/* Footer actions & right-aligned item count */}
+        <div className="shrink-0 border-t border-border bg-elevated">
+          {count > 0 && (
+            <div className="px-5 pt-4 pb-3 space-y-2">
+              {count >= 2 && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleCompareAll}
+                  className="w-full gap-1.5"
+                >
+                  <ArrowLeftRight className="size-3.5" aria-hidden="true" />
+                  <span>
+                    {isEn
+                      ? `Compare top ${Math.min(3, count)} saved`
+                      : `So sánh ${Math.min(3, count)} sản phẩm đã lưu`}
+                  </span>
+                </Button>
+              )}
               <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={handleCompareAll}
-                className="w-full gap-1.5"
+                asChild
+                size="default"
+                className="w-full"
+                onClick={() => setWishlistOpen(false)}
               >
-                <ArrowLeftRight className="size-3.5" aria-hidden="true" />
-                <span>
-                  {isEn
-                    ? `Compare top ${Math.min(3, count)} saved`
-                    : `So sánh ${Math.min(3, count)} sản phẩm đã lưu`}
-                </span>
+                <Link href={inquiryHref}>
+                  <span>
+                    {isEn
+                      ? 'Request quote for saved items'
+                      : 'Yêu cầu báo giá danh sách này'}
+                  </span>
+                  <ArrowUpRight className="size-4" aria-hidden="true" />
+                </Link>
               </Button>
-            )}
-            <Button
-              asChild
-              size="default"
-              className="w-full"
-              onClick={() => setWishlistOpen(false)}
-            >
-              <Link href={inquiryHref}>
-                <span>
-                  {isEn
-                    ? 'Request quote for saved items'
-                    : 'Yêu cầu báo giá danh sách này'}
-                </span>
-                <ArrowUpRight className="size-4" aria-hidden="true" />
-              </Link>
-            </Button>
+            </div>
+          )}
+
+          <div
+            className={
+              count > 0
+                ? 'flex items-center justify-end border-t border-border/60 px-5 py-2.5'
+                : 'flex items-center justify-end px-5 py-3'
+            }
+          >
+            <TooltipProvider delayDuration={150}>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label={
+                      isEn ? `${count} saved products` : `${count} sản phẩm yêu thích`
+                    }
+                    className="inline-flex cursor-default items-center gap-1.5 rounded-md px-2 py-1 font-mono text-xs font-medium text-text-muted transition-colors hover:bg-subtle hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring tm-tabular"
+                  >
+                    <span>{count}</span>
+                    <Heart className="size-3.5" aria-hidden="true" />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent side="top" align="end">
+                  {isEn ? `${count} saved products` : `${count} sản phẩm yêu thích`}
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
           </div>
-        )}
+        </div>
       </SheetContent>
     </Sheet>
   );

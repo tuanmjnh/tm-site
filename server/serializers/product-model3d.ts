@@ -1,5 +1,6 @@
 import { ProductModel3DDocSchema } from '@tuanmjnh/tm-data-contracts';
-import { validateModel3dUrl } from '@/lib/media/validate-model3d-url';
+import { getServerEnv } from '@/lib/config/env';
+import { resolveModel3dAssetUrl } from '@/lib/media/validate-model3d-url';
 import type { PublicProductModel3DDTO } from '@/lib/api/schemas';
 import { normalizeMongoValue } from './normalize-mongo-doc';
 
@@ -9,6 +10,7 @@ import { normalizeMongoValue } from './normalize-mongo-doc';
  *
  * Guarantees:
  *  - Normalizes BSON ObjectIds (`assetId`, `posterAssetId`, `usdzAssetId`) before Zod v4 parsing
+ *  - Joins relative `/api/media/file/...` and `/assets/...` paths with configured `tm-admin` origin
  *  - Returns `undefined` when `model3d` is missing, invalid, or uses an unsafe URL
  *  - NEVER allows `.usdz` URLs to be assigned to `url` (which feeds Three.js `GLTFLoader`)
  *  - Strips internal storage/admin fields (`assetId`, `posterAssetId`, `usdzAssetId`, `checksum`)
@@ -16,7 +18,8 @@ import { normalizeMongoValue } from './normalize-mongo-doc';
  */
 export function serializePublicProductModel3D(
   rawModel3d: unknown,
-  fallbackPosterUrl?: string
+  fallbackPosterUrl?: string,
+  adminOrigin?: string | null
 ): PublicProductModel3DDTO | undefined {
   if (!rawModel3d || typeof rawModel3d !== 'object') return undefined;
 
@@ -28,16 +31,24 @@ export function serializePublicProductModel3D(
   }
   if (!parsed.success) return undefined;
 
+  const resolvedAdminOrigin =
+    adminOrigin !== undefined ? adminOrigin : getServerEnv().adminApiUrl;
   const data = parsed.data;
-  const safeGltfUrl = validateModel3dUrl(data.url, 'gltf');
+  const safeGltfUrl = resolveModel3dAssetUrl(
+    data.url,
+    'gltf',
+    resolvedAdminOrigin
+  );
   if (!safeGltfUrl) return undefined;
 
   const safePosterUrl =
-    validateModel3dUrl(data.posterUrl, 'poster') ??
-    validateModel3dUrl(fallbackPosterUrl, 'poster') ??
+    resolveModel3dAssetUrl(data.posterUrl, 'poster', resolvedAdminOrigin) ??
+    resolveModel3dAssetUrl(fallbackPosterUrl, 'poster', resolvedAdminOrigin) ??
     undefined;
 
-  const safeUsdzUrl = validateModel3dUrl(data.usdzUrl, 'usdz') ?? undefined;
+  const safeUsdzUrl =
+    resolveModel3dAssetUrl(data.usdzUrl, 'usdz', resolvedAdminOrigin) ??
+    undefined;
 
   return {
     url: safeGltfUrl,

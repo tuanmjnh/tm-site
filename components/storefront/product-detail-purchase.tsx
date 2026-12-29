@@ -7,21 +7,19 @@ import { useRouter } from 'next/navigation';
 import {
   ArrowLeftRight,
   ArrowUpRight,
-  Check,
   Heart,
   Minus,
   Plus,
-  Share2,
   ShieldCheck,
   ShoppingBag,
   Zap,
 } from 'lucide-react';
-import { toast } from 'sonner';
 import type { PublicProductDetailDTO } from '@/lib/api/schemas';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { PriceDisplay } from '@/components/site/price-display';
 import { AvailabilityBadge } from '@/components/site/availability-badge';
+import { ShareMenu } from '@/components/site/share-menu';
 import { ProductQrDialog } from '@/components/qr/product-qr-dialog';
 import { ProductSpecSheetDialog } from '@/components/storefront/product-spec-sheet-dialog';
 import { useCart } from '@/components/commerce/cart-provider';
@@ -35,7 +33,6 @@ import {
   formatOptionValueLabel,
   formatVariantAttributesInline,
 } from '@/lib/storefront/display-labels';
-import { copyTextToClipboard } from '@/lib/utils/clipboard';
 import { cn } from '@/lib/utils';
 
 export function ProductDetailPurchase({
@@ -56,7 +53,6 @@ export function ProductDetailPurchase({
   const { setActiveProduct } = useConsultationContext();
   const { dict, locale } = useLocale();
   const isEn = locale === 'en';
-  const [sharedCopied, setSharedCopied] = React.useState(false);
 
   const [internalVariantId, setInternalVariantId] = React.useState<
     string | null
@@ -91,8 +87,16 @@ export function ProductDetailPurchase({
   const activeThumbnailUrl =
     selectedVariant?.thumbnail?.url ?? product.thumbnail.url ?? '';
   const unitPrice = activePrice?.amount ?? 0;
+  const maxPurchasableQty =
+    typeof activeStock === 'number' && Number.isFinite(activeStock)
+      ? Math.max(0, Math.min(99, Math.floor(activeStock)))
+      : 99;
   const canPurchase =
-    unitPrice > 0 && activeAvailability !== 'out_of_stock';
+    unitPrice > 0 &&
+    activeAvailability !== 'out_of_stock' &&
+    maxPurchasableQty > 0;
+  const effectiveQuantity =
+    maxPurchasableQty > 0 ? Math.min(quantity, maxPurchasableQty) : 1;
   const saved = isWishlisted(product.id);
   const compared = isCompared(product.id);
 
@@ -198,8 +202,9 @@ export function ProductDetailPurchase({
         unitPrice,
         thumbnailUrl: activeThumbnailUrl,
         categoryName: product.category.name,
+        ...(typeof activeStock === 'number' ? { maxStock: maxPurchasableQty } : {}),
       },
-      quantity,
+      effectiveQuantity,
       { openDrawer }
     );
   }
@@ -208,52 +213,6 @@ export function ProductDetailPurchase({
     if (!canPurchase) return;
     await handleAddToCart(false);
     router.push('/checkout');
-  }
-
-  async function handleShareProduct() {
-    if (typeof window === 'undefined') return;
-    const shareUrl = `${window.location.origin}${product.canonicalPath}`;
-    try {
-      if (typeof navigator.share === 'function') {
-        await navigator.share({
-          title: product.name,
-          text: activeVariantLabel
-            ? `${product.name} (${activeVariantLabel})`
-            : product.name,
-          url: shareUrl,
-        });
-        return;
-      }
-      const ok = await copyTextToClipboard(shareUrl);
-      if (ok) {
-        setSharedCopied(true);
-        toast.success(
-          isEn
-            ? 'Product link copied to clipboard.'
-            : 'Đã sao chép đường dẫn sản phẩm.'
-        );
-        window.setTimeout(() => setSharedCopied(false), 2000);
-        return;
-      }
-      toast.error(
-        isEn ? 'Could not copy link.' : 'Không thể sao chép đường dẫn.'
-      );
-    } catch {
-      const ok = await copyTextToClipboard(shareUrl);
-      if (ok) {
-        setSharedCopied(true);
-        toast.success(
-          isEn
-            ? 'Product link copied to clipboard.'
-            : 'Đã sao chép đường dẫn sản phẩm.'
-        );
-        window.setTimeout(() => setSharedCopied(false), 2000);
-        return;
-      }
-      toast.error(
-        isEn ? 'Could not copy link.' : 'Không thể sao chép đường dẫn.'
-      );
-    }
   }
 
   return (
@@ -523,26 +482,39 @@ export function ProductDetailPurchase({
         {canPurchase ? (
           <>
             <div className="flex items-center justify-between gap-3">
-              <span className="text-xs font-medium text-foreground">
-                {dict.product.quantity}
-              </span>
+              <div className="space-y-0.5">
+                <span className="text-xs font-medium text-foreground">
+                  {dict.product.quantity}
+                </span>
+                {typeof activeStock === 'number' && activeStock > 0 && activeStock <= 5 && (
+                  <p className="text-[11px] font-medium text-amber-600 dark:text-amber-400">
+                    {isEn
+                      ? `Only ${activeStock} left in stock`
+                      : `Chỉ còn ${activeStock} sản phẩm`}
+                  </p>
+                )}
+              </div>
               <div className="inline-flex items-center rounded-lg border border-border bg-elevated">
                 <button
                   type="button"
-                  onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                  disabled={effectiveQuantity <= 1}
+                  onClick={() => setQuantity(Math.max(1, effectiveQuantity - 1))}
                   aria-label="-"
-                  className="inline-flex size-9 items-center justify-center text-text-secondary hover:text-foreground cursor-pointer"
+                  className="inline-flex size-9 items-center justify-center text-text-secondary hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
                 >
                   <Minus className="size-3.5" aria-hidden="true" />
                 </button>
                 <span className="w-10 text-center font-mono text-sm font-medium text-foreground tm-tabular">
-                  {quantity}
+                  {effectiveQuantity}
                 </span>
                 <button
                   type="button"
-                  onClick={() => setQuantity((q) => Math.min(99, q + 1))}
+                  disabled={effectiveQuantity >= maxPurchasableQty}
+                  onClick={() =>
+                    setQuantity(Math.min(maxPurchasableQty, effectiveQuantity + 1))
+                  }
                   aria-label="+"
-                  className="inline-flex size-9 items-center justify-center text-text-secondary hover:text-foreground cursor-pointer"
+                  className="inline-flex size-9 items-center justify-center text-text-secondary hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
                 >
                   <Plus className="size-3.5" aria-hidden="true" />
                 </button>
@@ -654,28 +626,23 @@ export function ProductDetailPurchase({
             activeAvailability={activeAvailability}
           />
 
-          <Button
-            type="button"
-            variant="outline"
+          <ShareMenu
+            variant="button"
             size="sm"
-            onClick={() => void handleShareProduct()}
-            className="gap-1.5"
-          >
-            {sharedCopied ? (
-              <Check className="size-3.5 text-status-success" aria-hidden="true" />
-            ) : (
-              <Share2 className="size-3.5" aria-hidden="true" />
-            )}
-            <span>
-              {sharedCopied
-                ? isEn
-                  ? 'Copied'
-                  : 'Đã chép'
-                : isEn
-                  ? 'Share'
-                  : 'Chia sẻ'}
-            </span>
-          </Button>
+            title={
+              activeVariantLabel
+                ? `${product.name} (${activeVariantLabel})`
+                : product.name
+            }
+            description={
+              product.seo?.description ||
+              product.shortDescription ||
+              product.category.name
+            }
+            path={product.canonicalPath}
+            imageUrl={activeThumbnailUrl || product.thumbnail.url}
+            brandName={brandName}
+          />
 
           <ProductQrDialog
             sku={activeSku}
