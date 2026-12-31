@@ -27,6 +27,7 @@ export {
   listRedirectsFromMongo,
   loadAllSitemapRecordsFromMongo,
   loadArticleFacetsFromMongo,
+  loadContentModel3dFromMongo,
   loadPagesFromMongo,
   loadPostsFromMongo,
   lookupRedirectInMongo,

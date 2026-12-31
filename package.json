@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "description": "TM-Site public storefront & BFF for TM-Admin (Next.js 16, @tuanmjnh/tm-mongo, @tuanmjnh/tm-admin-contracts, @tuanmjnh/tm-core)",
   "private": true,
+  "engines": {
+    "node": ">=24.0.0"
+  },
   "scripts": {
     "dev": "next dev",
     "dev:local": "next dev -p 5006",
@@ -42,7 +45,7 @@
     "@radix-ui/react-tooltip": "^1.5.0",
     "@tuanmjnh/tm-admin-contracts": "0.2.1",
     "@tuanmjnh/tm-core": "0.6.1",
-    "@tuanmjnh/tm-data-contracts": "0.3.0",
+    "@tuanmjnh/tm-data-contracts": "0.3.1",
     "@tuanmjnh/tm-mongo": "0.1.2",
     "@tuanmjnh/tm-utils": "0.2.0",
     "@tuanmjnh/tm-validators": "0.4.1",
@@ -72,7 +75,7 @@
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
     "@tailwindcss/typography": "^0.5.20",
-    "@types/node": "^22.20.8",
+    "@types/node": "^24",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "eslint": "^9.39.5",

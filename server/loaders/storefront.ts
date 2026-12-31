@@ -79,6 +79,7 @@ import {
   loadBrandingFromMongo,
   loadCategoryThumbnailsFromMongo,
   loadCompanyShowcaseFromMongo,
+  loadContentModel3dFromMongo,
   loadModel3dProductIdsFromMongo,
   loadPagesFromMongo,
   loadPostsFromMongo,
@@ -503,7 +504,9 @@ async function fetchRawPages(options: {
             client.getPages({
               locale: activeLocale,
               slug: candidateSlug,
-            })
+            }),
+          undefined,
+          { suppressLog: mode === 'mongo' || mode === 'fixture' }
         );
         if (raw.items.length > 0 || !options.slug) {
           return { raw, source: 'live' };
@@ -2168,11 +2171,18 @@ export async function loadContentBySlug(
     slugAliases.has(p.slug.toLowerCase())
   );
   if (post) {
+    const adapted = applyCompanyTokensToContentPage(
+      adaptPostToContentPage(post),
+      companyTokens
+    );
+    const rawModel3d = (post as { model3d?: unknown }).model3d;
+    const model3d = rawModel3d
+      ? serializePublicProductModel3D(rawModel3d, adapted.cover?.url)
+      : postsRes.source === 'mongo'
+        ? await loadContentModel3dFromMongo('post', post.id, adapted.cover?.url)
+        : undefined;
     return {
-      data: applyCompanyTokensToContentPage(
-        adaptPostToContentPage(post),
-        companyTokens
-      ),
+      data: model3d ? { ...adapted, model3d } : adapted,
       source: postsRes.source,
     };
   }
@@ -2181,11 +2191,18 @@ export async function loadContentBySlug(
     pagesRes.raw.items.find((p) => slugAliases.has(p.slug.toLowerCase())) ??
     (pagesRes.raw.items.length === 1 ? pagesRes.raw.items[0] : undefined);
   if (page) {
+    const adapted = applyCompanyTokensToContentPage(
+      adaptStaticPageToContentPage(page),
+      companyTokens
+    );
+    const rawModel3d = (page as { model3d?: unknown }).model3d;
+    const model3d = rawModel3d
+      ? serializePublicProductModel3D(rawModel3d, adapted.cover?.url)
+      : pagesRes.source === 'mongo'
+        ? await loadContentModel3dFromMongo('page', page.id, adapted.cover?.url)
+        : undefined;
     return {
-      data: applyCompanyTokensToContentPage(
-        adaptStaticPageToContentPage(page),
-        companyTokens
-      ),
+      data: model3d ? { ...adapted, model3d } : adapted,
       source: pagesRes.source,
     };
   }

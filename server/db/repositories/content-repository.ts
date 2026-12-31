@@ -1,4 +1,5 @@
 import 'server-only';
+import { Types } from 'mongoose';
 import { expandStaticSlugAliases } from '@/lib/content/company-tokens';
 import {
   PublicPagesResponseSchema,
@@ -19,6 +20,8 @@ import {
   normalizeRedirectToPath,
 } from '@tuanmjnh/tm-core';
 import { getSiteMongoDb } from '@/server/db/mongo';
+import { serializePublicProductModel3D } from '@/server/serializers/product-model3d';
+import type { PublicProductModel3DDTO } from '@/lib/api/schemas';
 import {
   buildVietnameseAccentInsensitiveRegex,
   tokenizeSearchQuery,
@@ -649,5 +652,32 @@ export async function loadAllSitemapRecordsFromMongo(
     posts: mapRows(rawPosts),
     pages: mapRows(rawPages),
   };
+}
+
+/**
+ * Loads and sanitizes optional `model3d` metadata directly from `posts`/`articles`
+ * or `static_pages`/`pages` for rich 3D editorial rendering on `tm-site`.
+ */
+export async function loadContentModel3dFromMongo(
+  kind: 'post' | 'page',
+  id: string,
+  fallbackPosterUrl?: string
+): Promise<PublicProductModel3DDTO | undefined> {
+  if (!id || !Types.ObjectId.isValid(id)) return undefined;
+  const db = await getSiteMongoDb();
+  const candidates =
+    kind === 'post' ? ['posts', 'articles'] : ['static_pages', 'pages'];
+  const collName = await resolveCollection(db, candidates);
+  if (!collName) return undefined;
+
+  const doc = (await db
+    .collection(collName)
+    .findOne(
+      { _id: new Types.ObjectId(id), ...ACTIVE_NOT_DELETED_FILTER },
+      { projection: { model3d: 1 } }
+    )) as { model3d?: unknown } | null;
+
+  if (!doc?.model3d) return undefined;
+  return serializePublicProductModel3D(doc.model3d, fallbackPosterUrl);
 }
 

@@ -117,7 +117,8 @@ export function getPublicAdminClient(
 export async function runContractCall<T>(
   cachePolicy: CachePolicyOptions,
   fn: (client: PublicAdminClient) => Promise<T>,
-  requestId: string = crypto.randomUUID()
+  requestId: string = crypto.randomUUID(),
+  options?: { suppressLog?: boolean }
 ): Promise<T> {
   const { client } = getPublicAdminClient(cachePolicy, requestId);
 
@@ -141,10 +142,13 @@ export async function runContractCall<T>(
         );
       }
       if (err.code === 'invalid_response_contract') {
-        console.error(
-          '[tm-site][contract-mismatch]',
-          redactSecrets({ requestId, status: err.status, message: err.message })
-        );
+        if (!options?.suppressLog) {
+          console.error('[tm-site][contract-mismatch]', {
+            requestId,
+            status: err.status,
+            message: redactSecrets(err.message || ''),
+          });
+        }
         throw new TmApiError(
           'INVALID_CONTRACT',
           'Phản hồi từ TM-Admin không khớp hợp đồng @tuanmjnh/tm-admin-contracts v1.',
@@ -172,13 +176,13 @@ export async function runContractCall<T>(
       err instanceof Error &&
       (err.name === 'AbortError' || err.message.includes('aborted'));
 
-    console.error(
-      '[tm-site][upstream-error]',
-      redactSecrets({
+    if (!options?.suppressLog) {
+      const reason = err instanceof Error ? err.message : 'unknown';
+      console.error('[tm-site][upstream-error]', {
         requestId,
-        reason: err instanceof Error ? err.message : 'unknown',
-      })
-    );
+        reason: redactSecrets(reason),
+      });
+    }
 
     throw new TmApiError(
       isAbort ? 'UPSTREAM_TIMEOUT' : 'UPSTREAM_UNAVAILABLE',

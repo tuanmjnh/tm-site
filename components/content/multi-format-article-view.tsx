@@ -38,6 +38,7 @@ import {
   type LightboxSlide,
 } from '@/components/site/image-lightbox';
 import { RichContentRenderer } from '@/components/content/rich-content-renderer';
+import { ProductModelViewerLazy } from '@/components/product-3d/product-model-viewer-lazy';
 import { SectionRegistry } from '@/components/content/section-registry';
 import { ContentCard } from '@/components/content/content-card';
 import {
@@ -484,6 +485,16 @@ export function MultiFormatArticleView({
                   : 'w-full space-y-8'
               )}
             >
+              {article.model3d && (
+                <div className="tm-bento-surface overflow-hidden p-2 sm:p-3">
+                  <ProductModelViewerLazy
+                    model3d={article.model3d}
+                    productName={article.title}
+                    posterMedia={article.cover}
+                  />
+                </div>
+              )}
+
               <div className="tm-bento-surface p-6 sm:p-8">
                 <RichContentRenderer html={article.bodyHtml} />
               </div>
@@ -1158,6 +1169,16 @@ export function MultiFormatArticleView({
               hasSidebarToc ? 'lg:col-span-8 space-y-8' : 'w-full space-y-8'
             )}
           >
+            {article.model3d && (
+              <div className="mb-8 overflow-hidden rounded-xl border border-border bg-elevated p-2 sm:p-3">
+                <ProductModelViewerLazy
+                  model3d={article.model3d}
+                  productName={article.title}
+                  posterMedia={article.cover}
+                />
+              </div>
+            )}
+
             <RichContentRenderer html={article.bodyHtml} />
 
             {article.blocks.length > 0 && (

@@ -243,7 +243,9 @@ const nextConfig: NextConfig = {
       },
     ];
   },
-  output: "standalone",
+  ...(process.env.NEXT_OUTPUT_STANDALONE === "true"
+    ? { output: "standalone" as const }
+    : {}),
   serverExternalPackages: ["mongoose", "mongodb"],
   transpilePackages: ["motion"],
   webpack: (config, { dev }) => {

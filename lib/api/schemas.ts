@@ -437,6 +437,7 @@ export const PublicContentPageSchema = PublicContentSummarySchema.extend({
   showInSitemap: z.boolean().optional(),
   bodyHtml: z.string(),
   gallery: z.array(PublicMediaSchema).default([]),
+  model3d: PublicProductModel3DSchema.optional(),
   blocks: z.array(z.unknown()).default([]),
   seo: z
     .object({
