@@ -20,18 +20,35 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
       - name: Setup Node.js 24
         uses: actions/setup-node@v4
         with:
           node-version: "24"
-          cache: "npm"
+
+      - name: Get pnpm store directory
+        id: pnpm-cache
+        shell: bash
+        run: echo "STORE_PATH=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - name: Setup pnpm store cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.pnpm-cache.outputs.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('package.json', 'pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
 
       - name: Install dependencies
-        run: npm ci --no-audit --no-fund
+        run: pnpm install --frozen-lockfile
 
       - name: Verify tenant registry & committed assets
         run: |
-          npm run tenant:list
+          pnpm run tenant:list
           node --input-type=module -e '
             import fs from "node:fs";
             import path from "node:path";
@@ -87,7 +104,7 @@ jobs:
               );
               if (missingAssets.length > 0) {
                 throw new Error(
-                  `[${id}] Missing generated assets: ${missingAssets.join(", ")}. Run npm run tenant:assets:all.`
+                  `[${id}] Missing generated assets: ${missingAssets.join(", ")}. Run pnpm run tenant:assets:all.`
                 );
               }
             }
@@ -95,30 +112,30 @@ jobs:
           '
 
       - name: Typecheck
-        run: npm run typecheck
+        run: pnpm run typecheck
 
       - name: Lint (strict, 0 warnings)
-        run: npx eslint . --max-warnings=0
+        run: pnpm exec eslint . --max-warnings=0
 
       - name: Run unit tests
-        run: npm test
+        run: pnpm test
 
       - name: Verify tenant prepare resolution
-        run: npm run tenant:prepare
+        run: pnpm run tenant:prepare
 
       - name: Build production bundle
         env:
           NODE_ENV: production
           NEXT_TELEMETRY_DISABLED: "1"
-        run: npm run build
+        run: pnpm run build
 
       - name: Verify isolated multi-tenant build
         env:
           NODE_ENV: production
           NEXT_TELEMETRY_DISABLED: "1"
         run: |
-          npm run build:tenants:all -- --dry-run
-          npm run build:tenants:all -- --only default
+          pnpm run build:tenants:all -- --dry-run
+          pnpm run build:tenants:all -- --only default
           node --input-type=module -e '
             import fs from "node:fs";
             import assert from "node:assert/strict";

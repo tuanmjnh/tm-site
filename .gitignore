@@ -6,3 +6,8 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# Single lockfile convention: only commit pnpm-lock.yaml
+package-lock.json
+bun.lock
+bun.lockb

@@ -15,3 +15,11 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
+
+## Lockfile & Dependency Rules
+
+- **Single lockfile only:** Only keep and commit `pnpm-lock.yaml`. Never commit `package-lock.json`, `bun.lock`, or `bun.lockb` (all are ignored in `.gitignore`).
+- **Keep lockfile in sync:** Every change to `package.json` must update `pnpm-lock.yaml` using `pnpm install` (or `pnpm install --lockfile-only`) in the same change/commit.
+- **External tool sync (e.g. AI Studio using npm):** If an external tool modifies `package.json`, run `pnpm install` locally and commit both `package.json` and `pnpm-lock.yaml` before pushing to GitHub CI.
+- **Strict CI installs:** Keep `pnpm install --frozen-lockfile` in `.github/workflows/*.yml`; do not replace it with `npm install`, `npm ci`, or non-frozen installs.
+
