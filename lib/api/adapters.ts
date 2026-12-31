@@ -142,6 +142,7 @@ export function adaptBootstrapResponse(
     locations?: CompanyLocationDTO[];
     announcement?: PublicBootstrapDTO['announcement'];
     commerce?: PublicBootstrapDTO['commerce'];
+    inventory?: PublicBootstrapDTO['inventory'];
     seo?: PublicBootstrapDTO['seo'];
   }
 ): PublicBootstrapDTO {
@@ -270,6 +271,9 @@ export function adaptBootstrapResponse(
       searchEnabled: true,
     },
     ...(options?.commerce ? { commerce: options.commerce } : {}),
+    inventory: {
+      mode: options?.inventory?.mode ?? raw.inventory?.mode ?? 'full',
+    },
     seo: mergedSeo,
     localization: {
       urlStrategy: raw.localization?.urlStrategy,
@@ -678,6 +682,10 @@ export function adaptProductToCard(
       product.status,
       effectiveBasePrice
     ),
+    ...(typeof product.manageStock === 'boolean'
+      ? { manageStock: product.manageStock }
+      : {}),
+    ...(typeof product.inStock === 'boolean' ? { inStock: product.inStock } : {}),
     highlightLabel: product.tags[0]?.slice(0, 48),
     ...(matchedHint ? { matchedHint } : {}),
     ...(hasModel3d ? { hasModel3d: true } : {}),

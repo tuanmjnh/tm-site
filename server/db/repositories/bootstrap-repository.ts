@@ -506,6 +506,7 @@ export async function loadCompanyShowcaseFromMongo(
 export interface StorefrontCommerceAndAnnouncement {
   announcement?: PublicBootstrapDTO['announcement'];
   commerce: StorefrontCommerceConfig;
+  inventory?: { mode: 'off' | 'simple' | 'full' };
 }
 
 function formatCompactVnd(amount: number, locale: 'vi' | 'en'): string {
@@ -530,6 +531,16 @@ export async function loadStorefrontCommerceAndAnnouncementFromMongo(
     activePromotions,
   });
 
+  const inventorySetting = (extractSettingValue(settingDocs, [
+    'inventory',
+  ]) ?? {}) as RawDoc;
+  const rawInvMode = String(inventorySetting.mode ?? '').trim().toLowerCase();
+  const inventoryMode: 'off' | 'simple' | 'full' =
+    rawInvMode === 'off' || rawInvMode === 'simple' || rawInvMode === 'full'
+      ? rawInvMode
+      : 'full';
+  const inventory = { mode: inventoryMode };
+
   const siteSetting = (extractSettingValue(settingDocs, ['site']) ?? {}) as RawDoc;
   const rawAnnouncement = extractSettingValue(settingDocs, [
     'announcement',
@@ -548,6 +559,7 @@ export async function loadStorefrontCommerceAndAnnouncementFromMongo(
         actionLabel: isEn ? 'Shop now' : 'Mua sắm ngay',
       },
       commerce,
+      inventory,
     };
   }
 
@@ -574,16 +586,17 @@ export async function loadStorefrontCommerceAndAnnouncementFromMongo(
           ...(actionLabel ? { actionLabel } : {}),
         },
         commerce,
+        inventory,
       };
     }
     if (!isEnabled) {
-      return { commerce };
+      return { commerce, inventory };
     }
   }
 
   const featuredPromo = activePromotions[0];
   if (!featuredPromo) {
-    return { commerce };
+    return { commerce, inventory };
   }
 
   const parts: string[] = [];
@@ -646,7 +659,7 @@ export async function loadStorefrontCommerceAndAnnouncementFromMongo(
   }
 
   if (parts.length === 0) {
-    return { commerce };
+    return { commerce, inventory };
   }
 
   return {
@@ -657,5 +670,6 @@ export async function loadStorefrontCommerceAndAnnouncementFromMongo(
       actionLabel: isEn ? 'Shop now' : 'Mua sắm ngay',
     },
     commerce,
+    inventory,
   };
 }

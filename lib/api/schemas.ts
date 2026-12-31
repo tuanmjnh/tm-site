@@ -100,6 +100,8 @@ export const PublicProductCardSchema = z.object({
   barcode: z.string().optional(),
   uom: z.string().optional(),
   stock: z.number().int().nonnegative().optional(),
+  manageStock: z.boolean().optional(),
+  inStock: z.boolean().optional(),
   productType: z.enum(['simple', 'variable']).optional(),
   variantCount: z.number().int().nonnegative().optional(),
   variantPreviewLabels: z.array(z.string()).default([]),
@@ -337,6 +339,11 @@ export const PublicBootstrapSchema = z.object({
     .object({
       freeShippingThreshold: z.number().nonnegative().nullable().optional(),
       standardShippingFee: z.number().nonnegative().default(0),
+    })
+    .optional(),
+  inventory: z
+    .object({
+      mode: z.enum(['off', 'simple', 'full']).default('full'),
     })
     .optional(),
   seo: z

@@ -693,6 +693,7 @@ export const loadBootstrap = cache(
         locations: showcaseRes.data?.locations,
         announcement: commerceExtras?.announcement,
         commerce: commerceExtras?.commerce,
+        inventory: commerceExtras?.inventory,
         seo: showcaseRes.data?.seo,
       }),
       source,
@@ -2183,9 +2184,8 @@ export async function loadContentBySlug(
       adaptPostToContentPage(post),
       companyTokens
     );
-    const rawModel3d = (post as { model3d?: unknown }).model3d;
-    const model3d = rawModel3d
-      ? serializePublicProductModel3D(rawModel3d, adapted.cover?.url)
+    const model3d = post.model3d
+      ? serializePublicProductModel3D(post.model3d, adapted.cover?.url)
       : postsRes.source === 'mongo'
         ? await loadContentModel3dFromMongo('post', post.id, adapted.cover?.url)
         : undefined;
@@ -2203,9 +2203,8 @@ export async function loadContentBySlug(
       adaptStaticPageToContentPage(page),
       companyTokens
     );
-    const rawModel3d = (page as { model3d?: unknown }).model3d;
-    const model3d = rawModel3d
-      ? serializePublicProductModel3D(rawModel3d, adapted.cover?.url)
+    const model3d = page.model3d
+      ? serializePublicProductModel3D(page.model3d, adapted.cover?.url)
       : pagesRes.source === 'mongo'
         ? await loadContentModel3dFromMongo('page', page.id, adapted.cover?.url)
         : undefined;
