@@ -287,10 +287,19 @@ export function ProductModelViewer({
     fillLight.position.set(-4.0, 2.4, -3.2);
     scene.add(fillLight);
 
-    // Grounding shadow plane + subtle radial contact shadow disc
+    // Gentle upward bounce light so the product underside stays clearly legible
+    const bottomFillLight = new THREE.DirectionalLight('#eef2ff', 0.5);
+    bottomFillLight.position.set(1.5, -3.6, 2.0);
+    scene.add(bottomFillLight);
+
+    // Grounding shadow plane + subtle radial contact shadow disc (FrontSide so hidden from below)
+    const shadowMaterial = new THREE.ShadowMaterial({
+      opacity: 0.14,
+      side: THREE.FrontSide,
+    });
     const shadowPlane = new THREE.Mesh(
       new THREE.PlaneGeometry(8, 8),
-      new THREE.ShadowMaterial({ opacity: 0.14 })
+      shadowMaterial
     );
     shadowPlane.rotation.x = -Math.PI / 2;
     shadowPlane.position.y = -0.002;
@@ -298,13 +307,15 @@ export function ProductModelViewer({
     scene.add(shadowPlane);
 
     const contactTexture = createContactShadowTexture();
+    const contactMaterial = new THREE.MeshBasicMaterial({
+      map: contactTexture,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.FrontSide,
+    });
     const contactPlane = new THREE.Mesh(
       new THREE.PlaneGeometry(2.6, 2.6),
-      new THREE.MeshBasicMaterial({
-        map: contactTexture,
-        transparent: true,
-        depthWrite: false,
-      })
+      contactMaterial
     );
     contactPlane.rotation.x = -Math.PI / 2;
     contactPlane.position.y = -0.001;
@@ -320,7 +331,8 @@ export function ProductModelViewer({
     controls.dampingFactor = 0.07;
     controls.minDistance = 1.0;
     controls.maxDistance = 8.0;
-    controls.maxPolarAngle = Math.PI * 0.49;
+    controls.minPolarAngle = 0.05;
+    controls.maxPolarAngle = Math.PI - 0.05;
     controls.target.set(0, 0.75, 0);
 
     const prefersReduce = window.matchMedia(
@@ -365,6 +377,16 @@ export function ProductModelViewer({
       }
 
       const moved = controls.update();
+      // Gently fade ground shadow/contact disc when orbiting below the floor plane
+      const groundVisibility = THREE.MathUtils.clamp(
+        camera.position.y / 0.25,
+        0,
+        1
+      );
+      contactMaterial.opacity = groundVisibility;
+      contactPlane.visible = groundVisibility > 0.01;
+      shadowMaterial.opacity = 0.14 * groundVisibility;
+      shadowPlane.visible = groundVisibility > 0.01;
       renderer.render(scene, camera);
       dirty = false;
 
@@ -456,7 +478,7 @@ export function ProductModelViewer({
         spherical.theta += azimuthDelta;
         spherical.phi = THREE.MathUtils.clamp(
           spherical.phi + polarDelta,
-          0.18,
+          controls.minPolarAngle,
           controls.maxPolarAngle
         );
         offset.setFromSpherical(spherical);
