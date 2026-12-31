@@ -10,11 +10,17 @@ import { CartPageClient } from '@/components/commerce/cart-page-client';
 
 export const dynamic = 'force-dynamic';
 
-export const metadata: Metadata = {
-  title: 'Giỏ hàng — Shopping Cart',
-  description: 'Quản lý giỏ hàng, mã ưu đãi và tiến hành thanh toán.',
-  robots: { index: false, follow: false },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = await getServerLocale();
+  const isEn = locale === 'en';
+  return {
+    title: isEn ? 'Shopping Cart' : 'Giỏ hàng',
+    description: isEn
+      ? 'Manage items in your cart, apply promo codes, and proceed to checkout.'
+      : 'Quản lý giỏ hàng, mã ưu đãi và tiến hành thanh toán.',
+    robots: { index: false, follow: false },
+  };
+}
 
 export default async function CartPage() {
   const locale = await getServerLocale();

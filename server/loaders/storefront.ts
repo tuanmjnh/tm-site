@@ -98,6 +98,10 @@ import {
   type OrderPreviewResult,
   type StorefrontCommerceAndAnnouncement,
 } from '@/server/db/tm-admin-repository';
+import {
+  localizeBrandDescription,
+  localizeBrandTagline,
+} from '@/lib/storefront/display-labels';
 import { serializePublicProductModel3D } from '@/server/serializers/product-model3d';
 
 export interface LoaderResult<T> {
@@ -769,7 +773,9 @@ export async function loadHome(
   const showcase = showcaseRes.data;
   const heroHeadline = isLiveBrand
     ? showcase?.slogan ||
-      branding?.brand.tagline ||
+      (branding?.brand.tagline
+        ? localizeBrandTagline(branding.brand.tagline, activeLocale)
+        : undefined) ||
       (isEn
         ? `${brandName} — Curated official catalog.`
         : `${brandName} — Bộ sưu tập chính hãng.`)
@@ -778,7 +784,9 @@ export async function loadHome(
       : 'Thiết bị kiến trúc tinh gọn cho không gian làm việc chính xác.';
 
   const heroSubheadline =
-    branding?.brand.description ||
+    (branding?.brand.description
+      ? localizeBrandDescription(branding.brand.description, activeLocale)
+      : undefined) ||
     bootstrap.company?.about ||
     (isEn
       ? 'Explore verified products synchronized directly from TM-Admin with transparent pricing, QR traceability, and nationwide delivery.'
@@ -2367,7 +2375,7 @@ export async function previewPublicOrder(
 
   throw new TmApiError(
     'UNCONFIGURED',
-    'Tính năng tính giá đơn hàng yêu cầu kết nối cơ sở dữ liệu TM-Admin (MONGODB_URI).',
+    'Order pricing preview requires a TM-Admin database connection (MONGODB_URI).',
     503,
     'unconfigured'
   );
@@ -2387,7 +2395,7 @@ export async function createPublicOrder(
   if (mode !== 'fixture') {
     throw new TmApiError(
       'UNCONFIGURED',
-      'Tính năng tạo đơn hàng yêu cầu kết nối cơ sở dữ liệu TM-Admin (MONGODB_URI).',
+      'Order creation requires a TM-Admin database connection (MONGODB_URI).',
       503,
       'unconfigured'
     );

@@ -5,12 +5,14 @@ import Link from 'next/link';
 import { X } from 'lucide-react';
 import type { PublicBootstrapDTO } from '@/lib/api/schemas';
 import { SiteContainer } from '@/components/site/site-container';
+import { useLocale } from '@/components/i18n/locale-provider';
 
 export function AnnouncementBar({
   announcement,
 }: {
   announcement?: PublicBootstrapDTO['announcement'];
 }) {
+  const { locale } = useLocale();
   const [dismissed, setDismissed] = React.useState(false);
 
   if (!announcement || dismissed) return null;
@@ -37,7 +39,7 @@ export function AnnouncementBar({
         <button
           type="button"
           onClick={() => setDismissed(true)}
-          aria-label="Ẩn thông báo"
+          aria-label={locale === 'en' ? 'Dismiss announcement' : 'Ẩn thông báo'}
           className="inline-flex size-6 shrink-0 items-center justify-center rounded text-text-muted transition-colors hover:bg-elevated hover:text-foreground cursor-pointer"
         >
           <X className="size-3.5" aria-hidden="true" />

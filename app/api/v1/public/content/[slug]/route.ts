@@ -12,7 +12,7 @@ export async function GET(
 
   if (!slug || !/^[a-z0-9-]+$/i.test(slug)) {
     const mapped = toSafeErrorPayload(
-      new TmApiError('VALIDATION_ERROR', 'Đường dẫn nội dung không hợp lệ.', 400, requestId),
+      new TmApiError('VALIDATION_ERROR', 'Invalid content slug.', 400, requestId),
       requestId
     );
     return NextResponse.json(mapped.body, { status: mapped.status });
@@ -22,7 +22,7 @@ export async function GET(
     const result = await loadContentBySlug(slug);
     if (!result.data) {
       const mapped = toSafeErrorPayload(
-        new TmApiError('NOT_FOUND', 'Không tìm thấy nội dung.', 404, requestId),
+        new TmApiError('NOT_FOUND', 'Content not found.', 404, requestId),
         requestId
       );
       return NextResponse.json(mapped.body, { status: mapped.status });

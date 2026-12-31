@@ -41,13 +41,17 @@ export function EmptyState({
 }
 
 export function ErrorState({
-  title = 'Không thể tải dữ liệu lúc này',
-  description = 'Kết nối tới hệ thống dữ liệu TM-Admin tạm thời gián đoạn. Vui lòng thử lại sau ít phút.',
+  title = 'Unable to load data right now',
+  description = 'The connection to TM-Admin is temporarily interrupted. Please try again in a few minutes.',
+  retryLabel = 'Try again',
+  homeLabel = 'Back to home',
   onRetry,
   homeHref = '/',
 }: {
   title?: string;
   description?: string;
+  retryLabel?: string;
+  homeLabel?: string;
   onRetry?: () => void;
   homeHref?: string;
 }) {
@@ -67,11 +71,11 @@ export function ErrorState({
         {onRetry && (
           <Button variant="default" onClick={onRetry}>
             <RefreshCw className="size-4" aria-hidden="true" />
-            Thử lại
+            {retryLabel}
           </Button>
         )}
         <Button asChild variant="outline">
-          <Link href={homeHref}>Về trang chủ</Link>
+          <Link href={homeHref}>{homeLabel}</Link>
         </Button>
       </div>
     </div>

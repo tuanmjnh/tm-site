@@ -62,7 +62,7 @@ const SheetContent = React.forwardRef<
     >
       {children}
       <SheetPrimitive.Close
-        aria-label="Đóng bảng điều khiển"
+        aria-label="Close panel"
         className="absolute right-4 top-4 inline-flex size-9 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-subtle hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
       >
         <X className="size-4" />

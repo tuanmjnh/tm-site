@@ -13,7 +13,7 @@ export async function GET(
 
   if (!slug || !/^[a-z0-9-]+$/i.test(slug)) {
     const mapped = toSafeErrorPayload(
-      new TmApiError('VALIDATION_ERROR', 'Đường dẫn sản phẩm không hợp lệ.', 400, requestId),
+      new TmApiError('VALIDATION_ERROR', 'Invalid product slug.', 400, requestId),
       requestId
     );
     return NextResponse.json(mapped.body, { status: mapped.status });
@@ -23,7 +23,7 @@ export async function GET(
     const result = await loadProductBySlug(slug, locale);
     if (!result.data) {
       const mapped = toSafeErrorPayload(
-        new TmApiError('NOT_FOUND', 'Không tìm thấy sản phẩm.', 404, requestId),
+        new TmApiError('NOT_FOUND', 'Product not found.', 404, requestId),
         requestId
       );
       return NextResponse.json(mapped.body, { status: mapped.status });

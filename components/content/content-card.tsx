@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { ArrowUpRight } from 'lucide-react';
 import type { PublicContentSummaryDTO } from '@/lib/api/schemas';
 import { formatDate } from '@/lib/i18n/formatters';
+import { formatArticleCategoryLabel } from '@/lib/storefront/display-labels';
 import { ResponsiveImage } from '@/components/site/responsive-image';
 import {
   FormatIcon,
@@ -30,7 +31,7 @@ export function ContentCard({
         <span>{getFormatLabel(article.format, dict)}</span>
       </span>
       <span aria-hidden="true">·</span>
-      <span>{article.category}</span>
+      <span>{formatArticleCategoryLabel(article.category, locale)}</span>
       {article.author && (
         <>
           <span aria-hidden="true">·</span>

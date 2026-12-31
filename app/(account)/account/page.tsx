@@ -8,12 +8,17 @@ import { AccountDashboardClient } from '@/components/account/account-dashboard-c
 
 export const dynamic = 'force-dynamic';
 
-export const metadata: Metadata = {
-  title: 'Tài khoản — Customer Account',
-  description:
-    'Đăng nhập Google, quản lý địa chỉ giao hàng, đơn hàng và danh sách sản phẩm yêu thích tại TM-Site.',
-  robots: { index: false, follow: false },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = await getServerLocale();
+  const isEn = locale === 'en';
+  return {
+    title: isEn ? 'Customer Account' : 'Tài khoản khách hàng',
+    description: isEn
+      ? 'Sign in with Google to manage shipping addresses, order history, and saved products.'
+      : 'Đăng nhập Google, quản lý địa chỉ giao hàng, đơn hàng và danh sách sản phẩm yêu thích tại TM-Site.',
+    robots: { index: false, follow: false },
+  };
+}
 
 export default async function AccountPage() {
   const locale = await getServerLocale();

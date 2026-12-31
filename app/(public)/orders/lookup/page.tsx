@@ -8,12 +8,17 @@ import { OrderLookupClient } from '@/components/commerce/order-lookup-client';
 
 export const dynamic = 'force-dynamic';
 
-export const metadata: Metadata = {
-  title: 'Tra cứu đơn hàng — Guest Order Lookup',
-  description:
-    'Tra cứu trạng thái đơn hàng bằng mã đơn hàng và số điện thoại đặt hàng tại TM-Site.',
-  robots: { index: false, follow: false },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = await getServerLocale();
+  const isEn = locale === 'en';
+  return {
+    title: isEn ? 'Guest Order Lookup' : 'Tra cứu đơn hàng',
+    description: isEn
+      ? 'Check your order status using your order code and checkout phone number.'
+      : 'Tra cứu trạng thái đơn hàng bằng mã đơn hàng và số điện thoại đặt hàng tại TM-Site.',
+    robots: { index: false, follow: false },
+  };
+}
 
 export default async function OrderLookupPage({
   searchParams,

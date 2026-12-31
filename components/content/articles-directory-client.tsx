@@ -45,6 +45,7 @@ import {
   HighlightedText,
   useDebouncedValue,
 } from '@/components/search/search-autocomplete';
+import { formatArticleCategoryLabel } from '@/lib/storefront/display-labels';
 import { cn } from '@/lib/utils';
 
 export type ArticleSortOption = 'newest' | 'oldest' | 'title';
@@ -370,10 +371,15 @@ export function ArticlesDirectoryClient({
     () =>
       trimmedInput
         ? facets.categories
-            .filter((cat) => matchesVietnameseSearch(cat.name, trimmedInput))
+            .filter((cat) =>
+              matchesVietnameseSearch(
+                `${cat.name} ${formatArticleCategoryLabel(cat.name, locale)}`,
+                trimmedInput
+              )
+            )
             .slice(0, 3)
         : [],
-    [trimmedInput, facets.categories]
+    [trimmedInput, facets.categories, locale]
   );
 
   const matchedFormats = React.useMemo(
@@ -757,7 +763,7 @@ export function ArticlesDirectoryClient({
                                     aria-hidden="true"
                                   />
                                   <HighlightedText
-                                    text={cat.name}
+                                    text={formatArticleCategoryLabel(cat.name, locale)}
                                     query={trimmedInput}
                                     className="truncate font-medium"
                                   />
@@ -858,7 +864,7 @@ export function ArticlesDirectoryClient({
                                     />
                                   </p>
                                   <p className="truncate text-[11px] text-text-muted">
-                                    {article.category}
+                                    {formatArticleCategoryLabel(article.category, locale)}
                                     {article.readingTimeMinutes
                                       ? ` · ${article.readingTimeMinutes} ${dict.common.minuteRead}`
                                       : ''}
@@ -1141,7 +1147,7 @@ export function ArticlesDirectoryClient({
                                   )}
                                 >
                                   <span className="truncate max-w-[140px]">
-                                    {cat.name}
+                                    {formatArticleCategoryLabel(cat.name, locale)}
                                   </span>
                                   <span className="text-[11px] text-text-muted tm-tabular">
                                     {cat.count}
@@ -1305,7 +1311,7 @@ export function ArticlesDirectoryClient({
 
             {initialCategory !== 'all' && (
               <span className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-subtle/70 px-2.5 py-1 text-foreground">
-                <span>{initialCategory}</span>
+                <span>{formatArticleCategoryLabel(initialCategory, locale)}</span>
                 <button
                   type="button"
                   onClick={() => navigateWithParams({ category: 'all' })}

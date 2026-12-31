@@ -16,6 +16,7 @@ import {
 import { getServerEnv } from '@/lib/config/env';
 import { getServerLocale } from '@/lib/i18n/server-locale';
 import { buildPageMetadata } from '@/lib/seo/metadata';
+import { formatArticleCategoryLabel } from '@/lib/storefront/display-labels';
 import type { SearchQuickPageDTO } from '@/lib/api/schemas';
 import {
   loadBootstrap,
@@ -307,7 +308,11 @@ export default async function SearchPage({
                         aria-hidden="true"
                       />
                     )}
-                    <span>{topic.label}</span>
+                    <span>
+                      {topic.kind === 'format'
+                        ? topic.label
+                        : formatArticleCategoryLabel(topic.label, locale)}
+                    </span>
                     {topic.count > 0 && (
                       <span className="font-mono text-xs text-text-muted tm-tabular">
                         {topic.count}

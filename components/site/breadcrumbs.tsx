@@ -5,15 +5,17 @@ import { cn } from '@/lib/utils';
 export function Breadcrumbs({
   items,
   className,
+  ariaLabel = 'Breadcrumb',
 }: {
   items: BreadcrumbItemDTO[];
   className?: string;
+  ariaLabel?: string;
 }) {
   if (!items.length) return null;
 
   return (
     <nav
-      aria-label="Đường dẫn điều hướng"
+      aria-label={ariaLabel}
       className={cn('mb-6 flex flex-wrap items-center gap-2 text-xs text-text-muted', className)}
     >
       <ol className="flex flex-wrap items-center gap-2">

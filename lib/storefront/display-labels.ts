@@ -96,6 +96,15 @@ const ATTRIBUTE_KEY_LABELS: Record<string, LocalizedLabel> = {
   release_year: { vi: 'Năm ra mắt', en: 'Release year' },
   finish: { vi: 'Bề mặt hoàn thiện', en: 'Finish' },
   coating: { vi: 'Lớp phủ', en: 'Coating' },
+  màu_sắc: { vi: 'Màu sắc', en: 'Color' },
+  kích_cỡ: { vi: 'Kích cỡ', en: 'Size' },
+  kích_thước: { vi: 'Kích thước', en: 'Dimensions' },
+  chất_liệu: { vi: 'Chất liệu', en: 'Material' },
+  bảo_hành: { vi: 'Bảo hành', en: 'Warranty' },
+  xuất_xứ: { vi: 'Xuất xứ', en: 'Origin' },
+  thương_hiệu: { vi: 'Thương hiệu', en: 'Brand' },
+  trọng_lượng: { vi: 'Trọng lượng', en: 'Weight' },
+  switch_bàn_phím: { vi: 'Switch bàn phím', en: 'Keyboard Switch' },
 };
 
 const OPTION_VALUE_LABELS: Record<string, LocalizedLabel> = {
@@ -140,6 +149,14 @@ const OPTION_VALUE_LABELS: Record<string, LocalizedLabel> = {
   '3xl': { vi: '3XL', en: '3XL' },
   freesize: { vi: 'Freesize', en: 'One size' },
   'one-size': { vi: 'Freesize', en: 'One size' },
+  'nhôm-cnc': { vi: 'Nhôm CNC', en: 'CNC Aluminum' },
+  'gỗ-tự-nhiên': { vi: 'Gỗ tự nhiên', en: 'Solid Wood' },
+  'hữu-cơ': { vi: 'Hữu cơ', en: 'Organic' },
+  '6-tháng': { vi: '6 tháng', en: '6 months' },
+  '12-tháng': { vi: '12 tháng', en: '12 months' },
+  '12-tháng-(imei)': { vi: '12 tháng (IMEI)', en: '12 months (IMEI)' },
+  '24-tháng': { vi: '24 tháng', en: '24 months' },
+  '36-tháng': { vi: '36 tháng', en: '36 months' },
 };
 
 const PRODUCT_TAG_LABELS: Record<string, LocalizedLabel> = {
@@ -279,3 +296,91 @@ export function formatVariantAttributesInline(
     )
     .join(' · ');
 }
+
+export const DEFAULT_BRAND_TAGLINE_VI =
+  'Thiết bị kiến trúc & không gian làm việc tinh gọn';
+export const DEFAULT_BRAND_TAGLINE_EN =
+  'Architectural Hardware & Minimal Workspace Gear';
+export const DEFAULT_BRAND_DESCRIPTION_VI =
+  'Cửa hàng trực tuyến chính hãng đồng bộ dữ liệu danh mục và nội dung công khai từ TM-Admin.';
+export const DEFAULT_BRAND_DESCRIPTION_EN =
+  'Official online storefront synchronized with the TM-Admin public catalog and content.';
+
+const KNOWN_VI_DEFAULT_TAGLINES = new Set([
+  DEFAULT_BRAND_TAGLINE_VI,
+  'Thiết bị kiến trúc & không gian làm việc',
+  'Thiết bị kiến trúc tinh gọn cho không gian làm việc chính xác.',
+]);
+
+const KNOWN_VI_DEFAULT_DESCRIPTIONS = new Set([
+  DEFAULT_BRAND_DESCRIPTION_VI,
+  'Cửa hàng trực tuyến chính hãng đồng bộ dữ liệu công khai từ TM-Admin.',
+  'Cửa hàng trực tuyến chính hãng đồng bộ dữ liệu danh mục từ TM-Admin.',
+  'Cửa hàng trực tuyến chính hãng đồng bộ dữ liệu công khai TM-Admin.',
+  'Cửa hàng trực tuyến chiếu sáng kiến trúc, hệ bàn làm việc nhôm CNC, tiêu âm và phần cứng chính xác.',
+]);
+
+export function localizeBrandTagline(
+  tagline: string | undefined,
+  locale: DisplayLocale = 'vi'
+): string {
+  const clean = (tagline ?? '').trim();
+  if (!clean) {
+    return locale === 'en' ? DEFAULT_BRAND_TAGLINE_EN : DEFAULT_BRAND_TAGLINE_VI;
+  }
+  if (locale === 'en' && KNOWN_VI_DEFAULT_TAGLINES.has(clean)) {
+    return DEFAULT_BRAND_TAGLINE_EN;
+  }
+  return clean;
+}
+
+export function localizeBrandDescription(
+  description: string | undefined,
+  locale: DisplayLocale = 'vi'
+): string {
+  const clean = (description ?? '').trim();
+  if (!clean) {
+    return locale === 'en'
+      ? DEFAULT_BRAND_DESCRIPTION_EN
+      : DEFAULT_BRAND_DESCRIPTION_VI;
+  }
+  if (locale === 'en' && KNOWN_VI_DEFAULT_DESCRIPTIONS.has(clean)) {
+    return DEFAULT_BRAND_DESCRIPTION_EN;
+  }
+  return clean;
+}
+
+const ARTICLE_CATEGORY_LABELS: Record<string, LocalizedLabel> = {
+  'đánh giá sản phẩm': { vi: 'Đánh giá sản phẩm', en: 'Product Reviews' },
+  'đồ chơi công nghệ': { vi: 'Đồ chơi công nghệ', en: 'Tech Gadgets' },
+  'hướng dẫn': { vi: 'Hướng dẫn', en: 'Guides' },
+  'nghiên cứu điển hình': { vi: 'Nghiên cứu điển hình', en: 'Case Studies' },
+  'xu hướng ai': { vi: 'Xu hướng AI', en: 'AI Trends' },
+  'tin tức': { vi: 'Tin tức', en: 'News' },
+  'tin tức chung': { vi: 'Tin tức chung', en: 'General News' },
+  'cẩm nang': { vi: 'Cẩm nang', en: 'Guides' },
+  'kiến thức': { vi: 'Kiến thức', en: 'Insights' },
+  'sự kiện': { vi: 'Sự kiện', en: 'Events' },
+  'khuyến mãi': { vi: 'Khuyến mãi', en: 'Promotions' },
+  'thông báo': { vi: 'Thông báo', en: 'Announcements' },
+  'sản phẩm mới': { vi: 'Sản phẩm mới', en: 'New Releases' },
+  'chính sách': { vi: 'Chính sách', en: 'Policies' },
+  'bảo hành': { vi: 'Bảo hành', en: 'Warranty' },
+  'góc nhìn': { vi: 'Góc nhìn', en: 'Perspectives' },
+  'tư vấn': { vi: 'Tư vấn', en: 'Advisory' },
+  'tài liệu': { vi: 'Tài liệu', en: 'Resources' },
+};
+
+export function formatArticleCategoryLabel(
+  category: string | undefined,
+  locale: DisplayLocale = 'vi'
+): string {
+  const clean = (category ?? '').trim();
+  if (!clean) {
+    return locale === 'en' ? 'Journal' : 'Tin tức';
+  }
+  if (locale !== 'en') return clean;
+  const hit = ARTICLE_CATEGORY_LABELS[clean.toLowerCase()];
+  return hit ? hit.en : clean;
+}
+

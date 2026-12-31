@@ -10,17 +10,26 @@ import { useLocale } from '@/components/i18n/locale-provider';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
+function ModelViewerLoadingFallback() {
+  const { locale } = useLocale();
+  return (
+    <div className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-2 rounded-lg border border-border bg-[#f4f5f7] text-text-secondary">
+      <Loader2 className="size-5 animate-spin text-primary" aria-hidden="true" />
+      <span className="text-xs font-medium">
+        {locale === 'en'
+          ? 'Initializing 3D viewer...'
+          : 'Đang khởi tạo trình xem 3D...'}
+      </span>
+    </div>
+  );
+}
+
 const DynamicProductModelViewer = dynamic(
   () =>
     import('./product-model-viewer').then((mod) => mod.ProductModelViewer),
   {
     ssr: false,
-    loading: () => (
-      <div className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-2 rounded-lg border border-border bg-[#f4f5f7] text-text-secondary">
-        <Loader2 className="size-5 animate-spin text-primary" aria-hidden="true" />
-        <span className="text-xs font-medium">Đang khởi tạo trình xem 3D...</span>
-      </div>
-    ),
+    loading: () => <ModelViewerLoadingFallback />,
   }
 );
 

@@ -20,6 +20,7 @@ import type {
 } from '@/lib/api/schemas';
 import { splitHighlightSegments } from '@/lib/search/highlight';
 import { getSizedImageUrl } from '@/lib/media/image-sizing';
+import { formatArticleCategoryLabel } from '@/lib/storefront/display-labels';
 import { PriceDisplay } from '@/components/site/price-display';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -720,7 +721,7 @@ export function CatalogSearchAutocomplete({
                               <HighlightedText text={article.title} query={trimmed} />
                             </p>
                             <p className="truncate text-[11px] text-text-muted">
-                              {article.category}
+                              {formatArticleCategoryLabel(article.category, locale)}
                             </p>
                           </div>
                         </button>

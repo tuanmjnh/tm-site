@@ -82,7 +82,7 @@ export async function GET(request: NextRequest) {
         found: false,
         error: 'RATE_LIMITED',
         message:
-          'Bạn đã tra cứu quá nhiều lần trong thời gian ngắn. Vui lòng thử lại sau ít phút.',
+          'Too many order lookup attempts in a short period. Please try again in a few minutes.',
       },
       429
     );

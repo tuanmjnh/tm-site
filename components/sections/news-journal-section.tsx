@@ -6,6 +6,7 @@ import { ArrowRight, ArrowUpRight } from 'lucide-react';
 import type { PublicContentSummaryDTO } from '@/lib/api/schemas';
 import type { AppLocale } from '@/lib/i18n/dictionaries';
 import { formatDate } from '@/lib/i18n/formatters';
+import { formatArticleCategoryLabel } from '@/lib/storefront/display-labels';
 import { SectionContainer } from '@/components/site/site-container';
 import { SectionHeading } from '@/components/site/page-heading';
 import { ResponsiveImage } from '@/components/site/responsive-image';
@@ -132,7 +133,7 @@ export function NewsJournalSection({
                       : 'text-text-secondary hover:text-foreground'
                   )}
                 >
-                  {cat}
+                  {formatArticleCategoryLabel(cat, locale)}
                 </button>
               );
             })}
@@ -166,7 +167,7 @@ export function NewsJournalSection({
                   <span>{getFormatLabel(leadArticle.format, dict)}</span>
                 </span>
                 <span aria-hidden="true">·</span>
-                <span>{leadArticle.category}</span>
+                <span>{formatArticleCategoryLabel(leadArticle.category, locale)}</span>
                 {formatDate(leadArticle.publishedAt, locale) && (
                   <>
                     <span aria-hidden="true">·</span>
@@ -242,7 +243,7 @@ export function NewsJournalSection({
                   <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                     <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-text-muted">
                       <span className="font-medium text-primary">
-                        {article.category}
+                        {formatArticleCategoryLabel(article.category, locale)}
                       </span>
                       {published && (
                         <>

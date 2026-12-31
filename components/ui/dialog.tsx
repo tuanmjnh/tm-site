@@ -44,7 +44,7 @@ const DialogContent = React.forwardRef<
       {children}
       {!hideClose && (
         <DialogPrimitive.Close
-          aria-label="Đóng hộp thoại"
+          aria-label="Close dialog"
           className="absolute right-4 top-4 inline-flex size-8 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-subtle hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
         >
           <X className="size-4" />

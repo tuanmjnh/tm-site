@@ -17,6 +17,7 @@ import {
   getSizedImageUrl,
   type ImageSizePreset,
 } from '@/lib/media/image-sizing';
+import { useLocale } from '@/components/i18n/locale-provider';
 import { cn } from '@/lib/utils';
 
 const TONE_MAP = {
@@ -76,11 +77,12 @@ export function ResponsiveImage({
   className?: string;
   caption?: string;
 }) {
+  const { locale } = useLocale();
   const [failedSrc, setFailedSrc] = React.useState<string | null>(null);
   const presetConfig = IMAGE_SIZE_PRESETS[preset];
   const src = getSizedImageUrl(media?.url, preset);
   const hasError = Boolean(src && failedSrc === src);
-  const alt = media?.alt ?? 'Hình ảnh sản phẩm';
+  const alt = media?.alt ?? (locale === 'en' ? 'Product image' : 'Hình ảnh sản phẩm');
   const tone = TONE_MAP[media?.accentTone ?? 'slate'];
 
   return (

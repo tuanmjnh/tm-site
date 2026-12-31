@@ -19,6 +19,14 @@ import { getServerEnv } from '@/lib/config/env';
 import { getServerLocale } from '@/lib/i18n/server-locale';
 import { resolveAbsoluteMediaUrl } from '@/lib/seo/metadata';
 import { buildDynamicOgImageUrl } from '@/lib/seo/og-url';
+import {
+  DEFAULT_BRAND_DESCRIPTION_EN,
+  DEFAULT_BRAND_DESCRIPTION_VI,
+  DEFAULT_BRAND_TAGLINE_EN,
+  DEFAULT_BRAND_TAGLINE_VI,
+  localizeBrandDescription,
+  localizeBrandTagline,
+} from '@/lib/storefront/display-labels';
 import { loadBootstrap, loadNavigation } from '@/server/loaders/storefront';
 import type { PublicBootstrapDTO, PublicNavigationDTO } from '@/lib/api/schemas';
 
@@ -42,97 +50,122 @@ export function generateViewport(): Viewport {
   };
 }
 
-const FALLBACK_BOOTSTRAP: PublicBootstrapDTO = {
-  brand: {
-    name: 'TM-Site',
-    tagline: 'Thiết bị kiến trúc & không gian làm việc tinh gọn',
-    description:
-      'Cửa hàng trực tuyến chiếu sáng kiến trúc, hệ bàn làm việc nhôm CNC, tiêu âm và phần cứng chính xác.',
-    logoUrl: '/tenants/default/logo.svg',
-    ogImageUrl: '/tenants/default/pwa-512.png',
-  },
-  locale: 'vi',
-  supportedLocales: ['vi', 'en'],
-  currency: 'VND',
-  contact: {
-    email: 'hello@tm-site.example',
-    phone: '+84 28 3890 1200',
-    address: 'TP. Hồ Chí Minh, Việt Nam',
-    hours: 'Thứ 2 – Thứ 7 · 08:30 – 18:30',
-    locations: [],
-  },
-  features: {
-    accountEnabled: true,
-    commerceEnabled: true,
-    searchEnabled: true,
-  },
-};
+function getFallbackBootstrap(locale: 'vi' | 'en'): PublicBootstrapDTO {
+  const isEn = locale === 'en';
+  return {
+    brand: {
+      name: 'TM-Site',
+      tagline: isEn ? DEFAULT_BRAND_TAGLINE_EN : DEFAULT_BRAND_TAGLINE_VI,
+      description: isEn
+        ? DEFAULT_BRAND_DESCRIPTION_EN
+        : DEFAULT_BRAND_DESCRIPTION_VI,
+      logoUrl: '/tenants/default/logo.svg',
+      ogImageUrl: '/tenants/default/pwa-512.png',
+    },
+    locale,
+    supportedLocales: ['vi', 'en'],
+    currency: 'VND',
+    contact: {
+      email: 'hello@tm-site.example',
+      phone: '+84 28 3890 1200',
+      address: isEn
+        ? 'Ho Chi Minh City, Vietnam'
+        : 'TP. Hồ Chí Minh, Việt Nam',
+      hours: isEn
+        ? 'Mon – Sat · 08:30 – 18:30 (GMT+7)'
+        : 'Thứ 2 – Thứ 7 · 08:30 – 18:30',
+      locations: [],
+    },
+    features: {
+      accountEnabled: true,
+      commerceEnabled: true,
+      searchEnabled: true,
+    },
+  };
+}
 
-const FALLBACK_NAVIGATION: PublicNavigationDTO = {
-  primary: [
-    { label: 'Sản phẩm', href: '/products' },
-    { label: 'Bài viết', href: '/articles' },
-    { label: 'Giới thiệu', href: '/about' },
-    { label: 'Liên hệ', href: '/contact' },
-  ],
-  footerColumns: [
-    {
-      title: 'Khám phá',
-      links: [
-        { label: 'Trang chủ', href: '/' },
-        { label: 'Sản phẩm', href: '/products' },
-        { label: 'Bài viết', href: '/articles' },
-        { label: 'Giới thiệu', href: '/about' },
-      ],
-    },
-    {
-      title: 'Hỗ trợ & Mua sắm',
-      links: [
-        { label: 'Giỏ hàng', href: '/cart' },
-        { label: 'Tra cứu đơn hàng', href: '/orders/lookup' },
-        { label: 'Tài khoản', href: '/account' },
-        { label: 'Liên hệ', href: '/contact' },
-      ],
-    },
-    {
-      title: 'Chính sách & Thông tin',
-      links: [
-        { label: 'Giới thiệu', href: '/about' },
-        { label: 'Chính sách bảo hành', href: '/content/chinh-sach-bao-hanh' },
-        { label: 'Vận chuyển & Lắp đặt', href: '/content/chinh-sach-van-chuyen' },
-        { label: 'Câu hỏi thường gặp', href: '/content/cau-hoi-thuong-gap' },
-      ],
-    },
-  ],
-  legalLinks: [
-    { label: 'Chính sách bảo mật', href: '/privacy', linkType: 'internal' },
-    { label: 'Điều khoản sử dụng', href: '/terms', linkType: 'internal' },
-  ],
-  bottomQuick: [
-    { label: 'Trang chủ', href: '/' },
-    { label: 'Sản phẩm', href: '/products' },
-    { label: 'Quét QR', href: '/scan' },
-    { label: 'Tài khoản', href: '/account' },
-  ],
-};
+function getFallbackNavigation(locale: 'vi' | 'en'): PublicNavigationDTO {
+  const isEn = locale === 'en';
+  return {
+    primary: [
+      { label: isEn ? 'Products' : 'Sản phẩm', href: '/products' },
+      { label: isEn ? 'Articles' : 'Bài viết', href: '/articles' },
+      { label: isEn ? 'About' : 'Giới thiệu', href: '/about' },
+      { label: isEn ? 'Contact' : 'Liên hệ', href: '/contact' },
+    ],
+    footerColumns: [
+      {
+        title: isEn ? 'Explore' : 'Khám phá',
+        links: [
+          { label: isEn ? 'Home' : 'Trang chủ', href: '/' },
+          { label: isEn ? 'Products' : 'Sản phẩm', href: '/products' },
+          { label: isEn ? 'Articles' : 'Bài viết', href: '/articles' },
+          { label: isEn ? 'About' : 'Giới thiệu', href: '/about' },
+        ],
+      },
+      {
+        title: isEn ? 'Support & Shopping' : 'Hỗ trợ & Mua sắm',
+        links: [
+          { label: isEn ? 'Shopping Cart' : 'Giỏ hàng', href: '/cart' },
+          {
+            label: isEn ? 'Order Lookup' : 'Tra cứu đơn hàng',
+            href: '/orders/lookup',
+          },
+          { label: isEn ? 'Account' : 'Tài khoản', href: '/account' },
+          { label: isEn ? 'Contact' : 'Liên hệ', href: '/contact' },
+        ],
+      },
+      {
+        title: isEn ? 'Policies & Info' : 'Chính sách & Thông tin',
+        links: [
+          { label: isEn ? 'About Us' : 'Giới thiệu', href: '/about' },
+          {
+            label: isEn ? 'Warranty Policy' : 'Chính sách bảo hành',
+            href: '/content/chinh-sach-bao-hanh',
+          },
+          {
+            label: isEn ? 'Shipping & Installation' : 'Vận chuyển & Lắp đặt',
+            href: '/content/chinh-sach-van-chuyen',
+          },
+          {
+            label: isEn ? 'FAQ' : 'Câu hỏi thường gặp',
+            href: '/content/cau-hoi-thuong-gap',
+          },
+        ],
+      },
+    ],
+    legalLinks: [
+      {
+        label: isEn ? 'Privacy Policy' : 'Chính sách bảo mật',
+        href: '/privacy',
+        linkType: 'internal',
+      },
+      {
+        label: isEn ? 'Terms of Service' : 'Điều khoản sử dụng',
+        href: '/terms',
+        linkType: 'internal',
+      },
+    ],
+    bottomQuick: [
+      { label: isEn ? 'Home' : 'Trang chủ', href: '/' },
+      { label: isEn ? 'Products' : 'Sản phẩm', href: '/products' },
+      { label: isEn ? 'Scan QR' : 'Quét QR', href: '/scan' },
+      { label: isEn ? 'Account' : 'Tài khoản', href: '/account' },
+    ],
+  };
+}
 
 export async function generateMetadata(): Promise<Metadata> {
   const env = getServerEnv();
   const locale = await getServerLocale();
-  const isEn = locale === 'en';
   const tenantBranding = resolvePublicTenantBranding(env.tenantCode);
 
   let brandName = tenantBranding.brand.name || 'TM-Site';
-  let tagline =
-    tenantBranding.brand.tagline ||
-    (isEn
-      ? 'Architectural Lighting & Workspace Hardware'
-      : 'Thiết bị kiến trúc & không gian làm việc');
-  let description =
-    tenantBranding.brand.description ||
-    (isEn
-      ? 'Official online storefront synchronized with TM-Admin public catalog.'
-      : 'Cửa hàng trực tuyến chính hãng đồng bộ dữ liệu danh mục từ TM-Admin.');
+  let tagline = localizeBrandTagline(tenantBranding.brand.tagline, locale);
+  let description = localizeBrandDescription(
+    tenantBranding.brand.description,
+    locale
+  );
 
   let seoDefaultTitle: string | undefined;
   let seoDefaultDescription: string | undefined;
@@ -141,8 +174,12 @@ export async function generateMetadata(): Promise<Metadata> {
   try {
     const { data: bootstrap } = await loadBootstrap(locale);
     if (bootstrap.brand.name) brandName = bootstrap.brand.name;
-    if (bootstrap.brand.tagline) tagline = bootstrap.brand.tagline;
-    if (bootstrap.brand.description) description = bootstrap.brand.description;
+    if (bootstrap.brand.tagline) {
+      tagline = localizeBrandTagline(bootstrap.brand.tagline, locale);
+    }
+    if (bootstrap.brand.description) {
+      description = localizeBrandDescription(bootstrap.brand.description, locale);
+    }
     if (bootstrap.seo?.defaultTitle) seoDefaultTitle = bootstrap.seo.defaultTitle;
     if (bootstrap.seo?.defaultDescription) {
       seoDefaultDescription = bootstrap.seo.defaultDescription;
@@ -238,8 +275,8 @@ export default async function RootLayout({
   children: React.ReactNode;
 }) {
   const locale = await getServerLocale();
-  let bootstrap = FALLBACK_BOOTSTRAP;
-  let navigation = FALLBACK_NAVIGATION;
+  let bootstrap = getFallbackBootstrap(locale);
+  let navigation = getFallbackNavigation(locale);
 
   try {
     const [bootRes, navRes] = await Promise.all([

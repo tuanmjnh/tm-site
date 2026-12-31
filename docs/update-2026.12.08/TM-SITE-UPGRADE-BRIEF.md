@@ -1,82 +1,82 @@
 # TM-Site — Upgrade Brief: Independent MongoDB Storefront APIs & Full Storefront Completion
 
 **Repository:** <https://github.com/tuanmjnh/tm-site>  
-**Vai trò:** Storefront/public website độc lập, tối ưu dữ liệu, API và trải nghiệm dành riêng cho website.  
-**Mục tiêu:** Hoàn thiện TM-Site bằng cách tự kết nối MongoDB qua `@tuanmjnh/tm-mongo` + `mongoose`, tự xây models/repositories/services/API; sử dụng shared collection contracts và libraries từ `tm-platform` để tương thích dữ liệu với `tm-admin`.
+**Role:** Independent public storefront/website with storefront-optimized data, APIs, and UX.  
+**Goal:** Complete TM-Site by connecting directly to MongoDB via `@tuanmjnh/tm-mongo` + `mongoose`, owning its own models/repositories/services/APIs, and consuming shared collection contracts and libraries from `tm-platform` for data compatibility with `tm-admin`.
 
-## 1. Kiến trúc đã thống nhất
+## 1. Agreed architecture
 
-- `tm-site` và `tm-admin` là hai app độc lập, build/deploy/run riêng.
-- TM-Site được phép kết nối trực tiếp MongoDB dùng chung (ví dụ database `sen-tuan`) thông qua `@tuanmjnh/tm-mongo` và `mongoose`.
-- TM-Site không bắt buộc gọi HTTP API của Admin để đọc products, categories, menus, posts/pages hoặc site configuration.
-- TM-Site tự sở hữu BFF/API routes, repository, services, loaders, caching, filtering, aggregation và DTOs phù hợp với storefront.
-- `tm-platform` cung cấp canonical collection data contracts, types, validation, constants, pure domain helpers và Mongo connection helpers dùng chung.
-- TM-Site giữ Mongoose models và query logic riêng; không import runtime models hoặc Mongo connection singleton từ TM-Admin.
-- Admin vẫn là nơi quản trị chính các dữ liệu catalog/content/menu/config; Site được read trực tiếp theo ownership matrix. Quyền ghi nghiệp vụ của Site phải được định nghĩa rõ, không suy ra từ quyền đọc.
+- `tm-site` and `tm-admin` are two independent apps that build, deploy, and run separately.
+- TM-Site is authorized to connect directly to the shared MongoDB database (e.g. `sen-tuan`) via `@tuanmjnh/tm-mongo` and `mongoose`.
+- TM-Site does not have to call Admin HTTP APIs to read products, categories, menus, posts/pages, or site configuration.
+- TM-Site owns its own BFF/API routes, repositories, services, loaders, caching, filtering, aggregation, and storefront DTOs.
+- `tm-platform` provides canonical collection data contracts, types, validation, constants, pure domain helpers, and shared Mongo connection helpers.
+- TM-Site maintains its own Mongoose models and query logic; it must not import runtime models or the Mongo connection singleton from TM-Admin.
+- Admin remains the master owner of catalog/content/menu/config data; Site reads directly according to the ownership matrix. Site's business write permissions must be explicitly defined, never inferred from read access.
 
-**Điều này thay thế nhận định ở audit cũ rằng Site truy cập Mongo trực tiếp là sai kiến trúc.** Direct Mongo access là thiết kế mong muốn; cần nâng cấp implementation để an toàn, chính xác và đầy đủ.
+**This supersedes earlier audit notes claiming that direct Mongo access from Site was an architectural mistake.** Direct Mongo access is the intended design; the implementation must be upgraded to be safe, accurate, and complete.
 
-## 2. Baseline từ lần audit trước
+## 2. Baseline from the prior audit
 
-Snapshot đã audit:
+Audited snapshot:
 
 - Commit `8e08be0e719136970fef1e3146831857db10e78e`.
-- `server/db/mongo.ts` đã có Mongo connection path dùng `tm-mongo`/Mongoose.
-- `server/db/tm-admin-repository.ts` đã có raw collection projections.
-- `lib/config/env.ts` có modes `mongo`, `live`, `fixture`, `unconfigured` và auto mode selection cần kiểm tra lại.
-- `server/loaders/storefront.ts` có nhánh direct Mongo và nhánh live/API/fixture.
-- Site đã có BFF routes cho bootstrap, catalog, content, search, orders, revalidation, health…
-- `lib/api/adapters.ts` đã có navigation adapter; adapter đang làm phẳng item và làm mất children/metadata.
-- `MobileBottomNav` thực tế đã nhận `navigation.bottomQuick`; không được lặp lại việc coi tính năng này chưa được nối.
-- Cart provider còn một số coupon/shipping values hard-code; trong live path, checkout đã có nguy cơ trả synthetic order từ fixture thay vì tạo order thực.
-- Product/article/sitemap loaders có giới hạn chỉ xử lý 50 kết quả đầu ở một số path.
-- Auth/account UI chưa phải một session/auth implementation hoàn chỉnh.
-- Chưa có GitHub Actions workflow ở snapshot; package scripts chưa có typecheck/test; `next.config.ts` bỏ qua ESLint trong build.
+- `server/db/mongo.ts` already includes a Mongo connection path using `tm-mongo`/Mongoose.
+- `server/db/tm-admin-repository.ts` already defines raw collection projections.
+- `lib/config/env.ts` has modes `mongo`, `live`, `fixture`, and `unconfigured` with auto mode selection that needs verification.
+- `server/loaders/storefront.ts` has both a direct Mongo branch and a live/API/fixture branch.
+- Site already has BFF routes for bootstrap, catalog, content, search, orders, revalidation, health, etc.
+- `lib/api/adapters.ts` already has a navigation adapter, but it flattens items and drops children/metadata.
+- `MobileBottomNav` actually already consumes `navigation.bottomQuick`; do not repeat outdated claims that it is unwired.
+- Cart provider still had some hardcoded coupon/shipping values; in the live path, checkout risked returning a synthetic fixture order instead of creating a real order.
+- Product/article/sitemap loaders capped some paths at the first 50 results.
+- Auth/account UI was not yet a complete session/auth implementation.
+- No GitHub Actions workflow existed at baseline; package scripts lacked typecheck/test; `next.config.ts` ignored ESLint during build.
 
-Agent phải kiểm tra lại latest `main` trước khi sửa và đánh dấu từng item: `confirmed`, `fixed`, `drift`, `unknown`.
+Agents must re-check the latest `main` before editing and tag each item: `confirmed`, `fixed`, `drift`, or `unknown`.
 
-## 3. Đọc trước khi sửa
+## 3. Read before editing
 
 - `README.md`, `docs/**`, `docs/API_INTEGRATION.md`, `docs/BASELINE_AND_GAP_REPORT.md`.
-- `lib/config/env.ts` và server-only config.
-- `server/db/**`, `server/models/**` (nếu có), repositories và loaders.
+- `lib/config/env.ts` and server-only config.
+- `server/db/**`, `server/models/**` (if present), repositories, and loaders.
 - `server/loaders/storefront.ts`.
 - `lib/api/adapters.ts`, `lib/api/client.ts`.
-- `app/api/**` toàn bộ API handlers.
+- All API handlers under `app/api/**`.
 - `components/layout/**`, `components/commerce/**`, account/auth components.
-- `package.json`, `pnpm-lock.yaml`, `next.config.ts`, hosting configs và CI.
-- Shared contracts/versions trong `tm-platform` và collection definitions thật trong `tm-admin`.
+- `package.json`, `pnpm-lock.yaml`, `next.config.ts`, hosting configs, and CI.
+- Shared contracts/versions in `tm-platform` and actual collection definitions in `tm-admin`.
 
-Không đọc/in secret values. Chỉ báo tên biến môi trường và trạng thái configured/missing.
+Do not read or print secret values. Only report env variable names and configured/missing status.
 
-## 4. MongoDB connection và server boundaries
+## 4. MongoDB connection and server boundaries
 
 ### 4.1 Connection layer
 
-Chuẩn hóa `server/db/mongo.ts` theo API thật của `@tuanmjnh/tm-mongo`:
+Standardize `server/db/mongo.ts` against the real `@tuanmjnh/tm-mongo` API:
 
-- Chỉ chạy server-side; đặt boundary rõ bằng `server-only` hoặc convention phù hợp.
-- Một connection cache đúng cho process/serverless runtime, không mở connection cho mỗi request.
-- Hỗ trợ hot reload development mà không đăng ký connection/model lặp.
-- Có connect timeout, selection timeout, error path và logging không chứa credentials.
-- Database name phải rõ ràng theo env. Không âm thầm fallback sang database khác.
-- Production không được tự chuyển sang fixture hoặc `live` giả khi Mongo config lỗi.
-- Test có thể inject test connection/URI và đóng connection sau test suite.
+- Server-only; enforce the boundary clearly with `server-only` or the repository convention.
+- Proper connection caching per process/serverless runtime — do not open a new connection per request.
+- Support development hot reload without registering duplicate connections or models.
+- Configure connect timeout, selection timeout, clean error paths, and credential-free logging.
+- Database name must come explicitly from env. Do not silently fall back to another database.
+- Production must never automatically fall back to fixtures or fake `live` data when Mongo config fails.
+- Tests must be able to inject a test connection/URI and close it after the suite.
 
-### 4.2 Model layer riêng của Site
+### 4.2 Site-owned model layer
 
-- Site tự định nghĩa Mongoose schemas/models phù hợp với queries của storefront.
-- Model phải trỏ đúng collection name thực tế; tránh Mongoose tự pluralize sai.
-- Dùng shared persisted-data contracts từ `tm-platform` để kiểm chứng shape.
-- Không copy một bộ schema TypeScript độc lập không có parity tests.
-- Không import TM-Admin server model hoặc repository trực tiếp.
-- Read model/projection riêng của Site được phép, nhưng không thay đổi persisted schema/semantics ngầm.
+- Define Site's own Mongoose schemas/models tailored to storefront queries.
+- Point models explicitly at actual collection names; avoid wrong Mongoose auto-pluralization.
+- Validate shapes against shared persisted-data contracts from `tm-platform`.
+- Do not copy an independent TypeScript schema without parity tests.
+- Do not import TM-Admin server models or repositories directly.
+- Site-specific read models/projections are allowed, provided they do not silently alter persisted schemas/semantics.
 
-Nếu Site cần collection riêng (cache/search analytics/revalidation/session…), dùng namespace rõ ràng và ghi owner là Site; không tạo collection thay thế cho dữ liệu Admin khi chưa có quyết định.
+If Site requires its own collections (cache, search analytics, revalidation, sessions, etc.), namespace them clearly and document Site as the owner; never create shadow collections for Admin-owned data without an explicit decision.
 
 ## 5. Repository / service / API architecture
 
-Dùng các layers phù hợp cấu trúc hiện tại; không refactor toàn bộ chỉ để đổi tên folder.
+Follow layers that fit the current structure; do not refactor everything just to rename folders.
 
 ```text
 app/api/v1/...              # Request/response, validation, status codes
@@ -85,261 +85,261 @@ server/repositories/...     # Mongoose queries, projections, pagination
 server/models/...           # Local Mongoose models
 server/db/...               # Mongo connection and model registry
 lib/adapters/...            # DB/domain -> Site DTO mapping
-lib/validators/...          # Request validation (shared schema where appropriate)
+lib/validators/...          # Request validation (shared schemas where appropriate)
 ```
 
-Yêu cầu:
+Requirements:
 
-- API route không chứa truy vấn Mongo dài hoặc business logic phức tạp.
-- Không trả raw Mongoose document; luôn serialize qua DTO và lọc fields.
-- Validate query params/body bằng Zod/shared schemas phù hợp.
-- Có consistent error envelope/status codes, input limits, rate limit cho public write/search endpoints.
-- Query projections tối thiểu; chống NoSQL injection, regex abuse, unbounded limit và unsafe sort field.
-- Caching/revalidation theo domain; không cache private/customer-specific response ở shared CDN.
-- Log request correlation và lỗi có cấu trúc; không log PII không cần thiết.
+- API routes must not contain long Mongo queries or complex business logic.
+- Never return raw Mongoose documents; always serialize through DTOs and field allowlists.
+- Validate query params/bodies with Zod/shared schemas.
+- Provide consistent error envelopes/status codes, input limits, and rate limits for public write/search endpoints.
+- Use minimal projections; guard against NoSQL injection, regex abuse, unbounded limits, and unsafe sort fields.
+- Apply domain-based caching/revalidation; never cache private/customer-specific responses in shared CDNs.
+- Log structured request correlation and errors without logging unnecessary PII.
 
-## 6. Dùng shared contracts từ `tm-platform`
+## 6. Consuming shared contracts from `tm-platform`
 
-Khi `tm-platform` phát hành persisted data-contract package:
+Once `tm-platform` publishes the persisted data-contract package:
 
-- Cài đúng version đã release.
-- Dùng schemas/types/constants theo public exports.
-- Viết local Mongoose models nhưng thêm parity tests với shared contract.
-- Tách persisted Mongo document, domain model và Site response DTO.
-- Nếu cần storefront-specific projection, đặt trong Site adapter; không chỉnh shared contract để phục vụ riêng một UI.
-- Với field mới, báo cáo Admin/Platform và tuân thủ versioning/migration.
+- Install the exact released version.
+- Use schemas/types/constants from public exports.
+- Write local Mongoose models with parity tests against the shared contracts.
+- Keep persisted Mongo documents, domain models, and Site response DTOs separate.
+- Put storefront-specific projections in Site adapters; do not modify shared contracts for a single UI need.
+- Report new fields to Admin/Platform and follow versioning/migration rules.
 
-Giữ `@tuanmjnh/tm-admin-contracts` chỉ nếu Site còn dùng API HTTP contracts/client hoặc utilities hợp lệ. Không xóa dependency trước khi tìm hết imports/consumers.
+Keep `@tuanmjnh/tm-admin-contracts` only if Site still uses valid HTTP API contracts/clients or utilities. Do not remove the dependency before verifying zero remaining imports/consumers.
 
-## 7. Menu/navigation — yêu cầu ưu tiên P0
+## 7. Menu/navigation — P0 priority
 
-Site phải đọc menu collection trực tiếp từ Mongo theo shared contract và giữ đầy đủ cấu trúc.
+Site must read menu collections directly from Mongo per the shared contract and preserve full structure.
 
-### Nguồn dữ liệu
+### Data source
 
-- MenuGroup và MenuItem (tên collection/field phải xác minh từ Admin source thật).
-- Group positions/locations: header, footer, quick hoặc giá trị đã được xác nhận.
-- Parent-child theo parentId hoặc relation thực tế.
-- Localized label/href, linkType, active state, sortOrder, openInNewTab.
+- `MenuGroup` and `MenuItem` (verify exact collection/field names against real Admin source).
+- Group positions/locations: `header`, `footer`, `quick`, or other confirmed values.
+- Parent-child hierarchy via `parentId` or the actual relation field.
+- Localized label/href, `linkType`, active state, `sortOrder`, `openInNewTab`.
 
 ### Adapter/DTO
 
-Không được reduce mỗi node thành `{ label, href }` ở bước bootstrap. Site DTO cần bảo tồn ít nhất:
+Do not reduce every node to `{ label, href }` during bootstrap. The Site DTO must preserve at least:
 
 - `id`, `label`, `href`, `children`.
 - `sortOrder`, group/position context.
-- `linkType`, `openInNewTab`, active/visibility semantics cần cho rendering.
+- `linkType`, `openInNewTab`, active/visibility semantics required for rendering.
 - locale-resolved values.
 
-Không expose nội bộ Mongo fields không cần thiết.
+Do not expose unnecessary internal Mongo fields.
 
 ### UI behavior
 
-- Desktop header: hỗ trợ nested dropdown/mega-menu theo depth và cấu trúc menu đã cấu hình.
-- Mobile sheet/drawer: hỗ trợ nested navigation rõ ràng, back/expand/collapse và accessible keyboard/focus behavior.
-- Footer: render đúng group và children, không flatten làm mất nhóm.
-- Bottom nav: tiếp tục dùng `navigation.bottomQuick` đã được nối; không thay bằng cấu hình tĩnh. Có fallback rõ ràng khi thiếu hoặc không đủ quick links.
-- Empty/disabled group, inactive item, orphan parent, circular parent, external URL và locale fallback có behavior xác định.
-- Sanitize URL và chỉ cho phép protocol an toàn.
+- Desktop header: support nested dropdowns/mega-menus matching the configured depth and structure.
+- Mobile sheet/drawer: support clear nested navigation with back/expand/collapse and accessible keyboard/focus behavior.
+- Footer: render exact groups and children without flattening groups away.
+- Bottom nav: continue using the wired `navigation.bottomQuick`; do not replace with static config. Provide a clear fallback when quick links are missing or insufficient.
+- Deterministic handling for empty/disabled groups, inactive items, orphan parents, circular parents, external URLs, and locale fallbacks.
+- Sanitize URLs and allow only safe protocols.
 
-### Kiểm thử
+### Tests
 
 - Tree ordering.
 - Nested levels.
-- Active/inactive group và item.
+- Active/inactive groups and items.
 - Orphan/cycle handling.
 - Locale fallback.
 - URL sanitization.
 - Header/footer/quick position mapping.
-- Rendering desktop/mobile/bottom navigation.
+- Desktop/mobile/bottom navigation rendering.
 
-## 8. Storefront data loaders và catalog
+## 8. Storefront data loaders and catalog
 
-Không giới hạn toàn bộ storefront trong 50 records đầu tiên.
+Do not cap the storefront at the first 50 records.
 
 ### Product listing
 
-- Repository query hỗ trợ page/cursor, limit có cap, category, text search, availability, featured và sort keys đã được xác minh.
-- Count/facets chỉ chạy khi cần; tối ưu index theo query patterns.
-- Pagination phải nhất quán khi dữ liệu cập nhật.
-- Không lấy 50 products rồi filter/sort/paginate trong memory nếu collection lớn.
+- Repository queries must support page/cursor, bounded limit, category, text search, availability, featured flag, and verified sort keys.
+- Run counts/facets only when needed; tune indexes to actual query patterns.
+- Keep pagination consistent as data updates.
+- Do not fetch 50 products and filter/sort/paginate in memory on large collections.
 
 ### Product detail
 
-- Truy vấn trực tiếp theo slug/index và locale/status.
-- Không tải page đầu rồi tìm slug trong memory.
-- Có canonical/404 behavior, variants, images, category breadcrumbs và SEO mapping.
+- Query directly by slug/index, locale, and status.
+- Do not fetch page 1 and search for a slug in memory.
+- Provide canonical/404 handling, variants, images, category breadcrumbs, and SEO mapping.
 
 ### Categories/content
 
-- Phân trang server-side cho categories/posts/pages nếu số lượng có thể vượt giới hạn.
-- Publication/active/locale semantics trùng với Admin contracts.
-- Tránh query lấy toàn bộ content vào memory.
+- Server-side pagination for categories/posts/pages whenever counts may exceed limits.
+- Align publication/active/locale semantics with Admin contracts.
+- Avoid loading entire content collections into memory.
 
 ### Search
 
-- Có request schema, min/max query length, allowlisted filters/sorts, result limits và timeout.
-- Tránh dynamic regex không escape hoặc truy vấn dễ gây full collection scan.
-- Nếu dùng Mongo text/search indexes, document yêu cầu index và fallback behavior.
+- Validate request schema, min/max query length, allowlisted filters/sorts, result limits, and timeouts.
+- Avoid unescaped dynamic regexes or queries that easily trigger full collection scans.
+- Document required indexes and fallback behavior if using Mongo text/search indexes.
 
 ### Sitemap/SEO
 
-- Sitemap phải lấy đủ products/posts/pages/URLs, dùng pagination/cursor hoặc partition hợp lệ.
-- Không cắt cứng ở 50 entries.
-- Tuân thủ published/active/canonical/redirect rules.
-- Có sitemap index nếu vượt giới hạn phù hợp.
-- Cache/revalidate có version/tag phù hợp; không trả URL draft/private.
+- Fetch all products/posts/pages/URLs using pagination, cursors, or valid partitioning.
+- Never hard-cap at 50 entries.
+- Respect published/active/canonical/redirect rules.
+- Use a sitemap index if counts exceed single-sitemap limits.
+- Use versioned/tagged cache/revalidation; never expose draft or private URLs.
 
-## 9. Cart, checkout, order và inventory — critical
+## 9. Cart, checkout, orders, and inventory — critical
 
-Không được giữ synthetic success trong live/production path.
+Never keep synthetic success in live/production paths.
 
-### Hiện trạng cần kiểm tra
+### Current state to verify
 
-Audit trước phát hiện cart provider có localStorage state, hard-coded coupon/shipping values và `createPublicOrder()` có nhánh fixture có thể trả orderCode giả trong live mode. Xác minh lại trước khi sửa.
+The prior audit found localStorage cart state, hardcoded coupon/shipping values in the cart provider, and a fixture branch in `createPublicOrder()` that could return a fake `orderCode` in live mode. Re-verify before editing.
 
 ### Target behavior
 
-1. Cart local state chỉ là trải nghiệm client; server phải đọc lại product/variant, price, stock/availability và business rules hiện tại.
-2. Coupon, shipping fee, discount, tax (nếu có) phải lấy từ cấu hình/dữ liệu đã được quản trị; không tin giá trị client.
-3. Có endpoint preview/validate checkout để trả calculation từ server.
-4. Khi submit, server tính lại và ghi order vào collection dùng chung theo canonical contract.
-5. Site không tự ý đổi pricing/inventory master data; stock reservation/deduction phải dùng operation/atomic update/transaction phù hợp.
-6. Có idempotency key để double-click/retry không tạo duplicate orders.
-7. Có trạng thái pending/payment/confirmed/cancelled rõ ràng; không báo paid nếu payment gateway chưa xác nhận.
-8. Admin phải đọc/hiển thị order do Site tạo.
-9. Nếu transaction/atomic stock guarantee chưa đạt, giữ checkout production ở trạng thái disabled hoặc inquiry-only; tuyệt đối không trả success giả.
-10. Không lưu card data nhạy cảm; chỉ lưu payment reference/provider metadata cần thiết.
+1. Client cart state is UX only; the server must re-read current product/variant, price, stock/availability, and business rules.
+2. Coupons, shipping fees, discounts, and taxes (if applicable) must come from managed configuration/data — never trust client values.
+3. Provide a checkout preview/validation endpoint returning server-calculated totals.
+4. On submit, the server recalculates and persists the order to the shared collection following the canonical contract.
+5. Site must not arbitrarily mutate pricing/inventory master data; stock reservation/deduction must use appropriate atomic updates/transactions.
+6. Support an idempotency key so double-clicks/retries do not create duplicate orders.
+7. Maintain explicit pending/payment/confirmed/cancelled states; never mark an order paid without payment gateway confirmation.
+8. Admin must be able to read and display orders created by Site.
+9. If atomic stock/transaction guarantees are not yet met, keep production checkout disabled or inquiry-only — never return fake success.
+10. Never store sensitive card data; store only necessary payment references and provider metadata.
 
-Các API path cụ thể là đề xuất cho agent, không coi là API đã tồn tại. Agent phải chốt với Admin data contract trước khi implement. Có thể dùng naming convention hiện có.
+Specific API paths proposed here are suggestions for the agent, not pre-existing APIs. Align them with the Admin data contract before implementing, reusing existing naming conventions where appropriate.
 
-## 10. Authentication/account
+## 10. Authentication / account
 
-- Audit session implementation thật; không xem local state/toast/redirect stub là authentication hoàn chỉnh.
-- Không mở profile/order history APIs nếu chưa có trusted identity/session và ownership checks.
-- Không giả lập sign-in thành công.
-- Nếu OAuth/session chưa hoàn chỉnh, giữ UI gated với trạng thái rõ ràng; không để authReady mặc định tạo cảm giác user đã đăng nhập.
-- Không tự phát minh auth protocol riêng nếu chưa đối chiếu shared platform/auth decisions.
-- Session cookie phải HttpOnly, Secure ở production, SameSite phù hợp; server kiểm tra session trên mọi private request.
-- Account/order routes không được cho phép truy cập dữ liệu khách khác bằng cách đoán order id.
+- Audit the real session implementation; do not treat local state, toasts, or redirect stubs as complete auth.
+- Do not expose profile or order-history APIs without trusted identity/session verification and ownership checks.
+- Do not simulate successful sign-in.
+- If OAuth/session is incomplete, keep the UI clearly gated; never let a default `authReady` flag make users appear logged in.
+- Do not invent a custom auth protocol without checking shared platform/auth decisions.
+- Session cookies must be `HttpOnly`, `Secure` in production, and use appropriate `SameSite`; verify sessions server-side on every private request.
+- Account/order routes must not leak other customers' data via guessable order IDs.
 
 ## 11. Security / resilience / performance
 
-- MongoDB URI chỉ server-side.
-- Least-privilege DB user nếu hạ tầng hỗ trợ; phân biệt credentials dev/test/prod.
-- Không bật debug database logs ở production có thể lộ document data.
-- Rate limit public writes, search, contact and lookup endpoints.
-- Validate ObjectId/slug; không query tùy ý từ client-supplied object.
+- Server-only MongoDB URI.
+- Least-privilege DB users where supported; separate dev/test/prod credentials.
+- Disable verbose database debug logging in production to avoid leaking document data.
+- Rate-limit public writes, search, contact, and lookup endpoints.
+- Validate ObjectIds/slugs; never build raw queries from client-supplied objects.
 - Apply safe projections and output encoding.
-- Timeouts, bounded pagination, request cancellation where supported.
-- Graceful error states; database outage không fallback sang fixture ở production.
-- Cache public content có invalidation strategy; không cache personal data.
+- Enforce timeouts, bounded pagination, and request cancellation where supported.
+- Provide graceful error states; database outages must not fall back to fixtures in production.
+- Cache public content with clear invalidation; never cache personal data.
 
 ## 12. Quality gates / CI
 
-Tạo hoặc hoàn thiện GitHub Actions workflow vì snapshot chưa có CI workflow.
+Create or complete the GitHub Actions workflow since the baseline snapshot had none.
 
-Scripts tối thiểu:
+Minimum scripts:
 
 - `lint`
 - `typecheck`
 - `test` (unit + integration subset)
 - `build`
 
-Yêu cầu:
+Requirements:
 
-- Commit lockfile; dùng package manager version pin rõ ràng.
-- Không dùng `eslint.ignoreDuringBuilds: true` để che lint failures; nếu cần migration tạm thời phải tạo ticket và bật lint CI độc lập.
-- Kiểm tra dependency compatibility: snapshot có Next 15 và eslint-config-next 16; xác minh compatibility và đồng bộ major phù hợp, không tự nâng cấp toàn bộ stack không có test.
-- Tests repository với Mongo test DB/memory server phù hợp; contract tests; API tests; menu tests; checkout/idempotency tests.
-- Build/test phải chạy từ clean checkout.
-- Không dùng production MongoDB/credentials trong CI.
+- Commit the lockfile; pin the package manager version explicitly.
+- Do not use `eslint.ignoreDuringBuilds: true` to mask lint failures; if a temporary migration is needed, track it and enforce lint independently in CI.
+- Verify dependency compatibility: the snapshot had Next 15 and `eslint-config-next` 16 — verify and align major versions without blindly upgrading the entire stack without tests.
+- Include repository tests with a test Mongo DB / memory server, contract tests, API tests, menu tests, and checkout/idempotency tests.
+- Builds and tests must succeed from a clean checkout.
+- Never use production MongoDB or production credentials in CI.
 
-## 13. Docs cần cập nhật
+## 13. Docs to update
 
-Cập nhật docs theo code mới:
+Update documentation to match the new code:
 
-- `docs/ARCHITECTURE.md` hoặc file tương đương: direct Mongo, layer boundaries, independence.
+- `docs/ARCHITECTURE.md` or equivalent: direct Mongo, layer boundaries, independence.
 - `docs/DATA_ACCESS.md`: env vars, database/collection access, ownership, local models, shared contracts.
-- `docs/API_INTEGRATION.md`: chỉ rõ nguồn Mongo direct cho nội dung/catalog; API Admin chỉ là optional integration nếu còn dùng.
-- `docs/BASELINE_AND_GAP_REPORT.md`: xóa stale findings, đánh dấu fixed/remaining và commit SHA.
+- `docs/API_INTEGRATION.md`: clearly state direct Mongo as the source for content/catalog; Admin API is optional if still used.
+- `docs/BASELINE_AND_GAP_REPORT.md`: remove stale findings, mark fixed/remaining items, and update commit SHA.
 - `docs/CHECKOUT_FLOW.md`: server pricing, inventory, order persistence, idempotency, payment state.
-- `docs/LOCAL_DEVELOPMENT.md`: setup env mẫu không chứa secret, seed/fixtures, test commands.
+- `docs/LOCAL_DEVELOPMENT.md`: secret-free sample env setup, seeds/fixtures, test commands.
 
-Không ghi thông tin connection string thật vào tài liệu.
+Never include real connection strings in documentation.
 
-## 14. Phases triển khai
+## 14. Implementation phases
 
 ### Phase 0 — Audit & reconcile
 
-- Xác minh latest SHA và hiện trạng code.
-- Đối chiếu Admin collection models và Platform contracts.
-- Inventory các Mongo modes, API routes, loaders, fixtures, dependencies và stale docs.
-- Không sửa code trước khi xác định production path đang chọn datasource nào.
+- Confirm latest SHA and current code state.
+- Cross-check Admin collection models and Platform contracts.
+- Inventory Mongo modes, API routes, loaders, fixtures, dependencies, and stale docs.
+- Do not modify code before confirming which datasource production uses.
 
 ### Phase 1 — Stabilize direct Mongo foundation
 
-- Chuẩn hóa connection lifecycle, environment mode, model registry và server-only boundary.
-- Xác định production source duy nhất là Mongo direct; fixtures chỉ dành cho tests/dev explicit.
-- Gỡ fallback không an toàn; không xóa optional integration nếu có consumer khác.
+- Standardize connection lifecycle, env modes, model registry, and `server-only` boundaries.
+- Establish direct Mongo as the sole production source; keep fixtures strictly for explicit dev/test use.
+- Remove unsafe fallbacks without deleting optional integrations that still have consumers.
 
 ### Phase 2 — Build local model/repository layer
 
-- Models tối thiểu cho menu/config/catalog/content theo contracts đã xác minh.
-- Repository methods và indexes/query plans.
+- Minimal models for menu/config/catalog/content matching verified contracts.
+- Repository methods and indexes/query plans.
 - Shared contract parity tests.
 
 ### Phase 3 — Complete navigation and storefront loaders
 
-- Giữ menu tree/group metadata.
-- Header/footer/mobile/bottom nav render theo config Admin.
-- Hoàn thiện products/categories/content/search/detail/sitemap pagination.
+- Preserve menu tree/group metadata.
+- Render header/footer/mobile/bottom nav from Admin config.
+- Complete pagination for products/categories/content/search/detail/sitemap.
 
 ### Phase 4 — Commerce correctness
 
-- Chốt shared order/inventory contracts với Admin/Platform.
-- Preview, revalidation, idempotent create order và admin visibility.
-- Không bật live checkout trước integration tests.
+- Finalize shared order/inventory contracts with Admin/Platform.
+- Preview, revalidation, idempotent order creation, and Admin visibility.
+- Do not enable live checkout before integration tests pass.
 
 ### Phase 5 — Authentication and account
 
-- Chỉ triển khai sau khi session/identity contract đã rõ.
-- Private order/profile access có ownership enforcement.
+- Implement only after session/identity contracts are finalized.
+- Enforce ownership checks on private order/profile access.
 
 ### Phase 6 — Quality/CI/docs/release
 
-- Thêm CI, scripts, tests, dependency compatibility.
-- Chạy production build (không deploy), update docs và close stale issues.
+- Add CI, scripts, tests, and verify dependency compatibility.
+- Run a production build (without deploying), update docs, and close stale issues.
 
 ## 15. Acceptance criteria
 
-- [ ] TM-Site khởi động và vận hành độc lập, không cần TM-Admin API online.
-- [ ] Mongo connection độc lập, server-only, pooled/cached đúng runtime, không tạo connection theo từng request.
-- [ ] Site local Mongoose models tương thích `tm-platform` data contracts.
-- [ ] Không có import runtime model/repository từ `tm-admin`.
-- [ ] Production không fallback sang fixtures hoặc synthetic data.
-- [ ] Menu header/footer/quick đọc trực tiếp từ database, giữ nested children, group/order/active/location/link metadata.
-- [ ] Mobile bottom nav vẫn dùng `bottomQuick` từ menu Admin với fallback có kiểm soát.
-- [ ] Product detail query theo slug; listing/search/filter/sitemap không bị giới hạn ở 50 records đầu.
-- [ ] Cart total/coupon/shipping được server xác minh; client không thể tự quyết giá.
-- [ ] Checkout không trả synthetic success; order hợp lệ được lưu theo contract và nhìn thấy từ Admin.
-- [ ] Idempotency/concurrency/privacy tests pass; production checkout disabled nếu invariants chưa bảo đảm.
-- [ ] Auth/account không giả lập session; private data có authorization.
-- [ ] CI chạy lint/typecheck/test/build từ clean checkout.
-- [ ] Docs khớp implementation hiện tại.
+- [ ] TM-Site starts and operates independently without requiring the TM-Admin API to be online.
+- [ ] Mongo connection is independent, server-only, pooled/cached per runtime, and does not open per request.
+- [ ] Site local Mongoose models match `tm-platform` data contracts.
+- [ ] Zero runtime model/repository imports from `tm-admin`.
+- [ ] Production never falls back to fixtures or synthetic data.
+- [ ] Header/footer/quick menus read directly from DB, preserving nested children, group/order/active/location/link metadata.
+- [ ] Mobile bottom nav still consumes `bottomQuick` from Admin menus with controlled fallbacks.
+- [ ] Product detail queries by slug; listing/search/filter/sitemap are not capped at the first 50 records.
+- [ ] Cart totals/coupons/shipping are server-verified; clients cannot dictate prices.
+- [ ] Checkout never returns synthetic success; valid orders persist per contract and appear in Admin.
+- [ ] Idempotency/concurrency/privacy tests pass; production checkout stays disabled if invariants are unverified.
+- [ ] Auth/account never simulate sessions; private data enforces authorization.
+- [ ] CI runs lint/typecheck/test/build from a clean checkout.
+- [ ] Docs match the current implementation.
 
-## 16. Giới hạn quyền của agent
+## 16. Agent guardrails
 
-Không được tự ý:
+Do NOT unilaterally:
 
-- Xóa direct Mongo path — đây là kiến trúc mong muốn.
-- Thay collection names/fields hoặc chạy migration production.
-- Cấp quyền ghi rộng cho Site chỉ vì Site đã có Mongo URI.
-- Sửa giá/tồn kho master hoặc trạng thái order tùy ý từ client input.
-- Bật checkout production khi chưa có transaction/atomicity/idempotency và Admin integration tests.
-- Bỏ qua RBAC/auth hoặc public privacy safeguards.
-- Merge vào `main`, deploy hoặc thay đổi secrets nếu chưa được yêu cầu.
+- Delete the direct Mongo path — it is the intended architecture.
+- Rename collections/fields or run production migrations.
+- Grant broad write access to Site just because it holds a Mongo URI.
+- Mutate master pricing/inventory or arbitrary order statuses from client input.
+- Enable production checkout before transaction/atomicity/idempotency and Admin integration tests pass.
+- Bypass RBAC/auth or public privacy safeguards.
+- Merge to `main`, deploy, or rotate secrets without explicit approval.
 
-## 17. Báo cáo cuối cùng
+## 17. Final report
 
-Agent phải cung cấp commit SHA, datasource thực tế theo environment, connection lifecycle design, collection/model mapping, menu flow, loaders/query pagination, checkout status, auth status, CI/test commands và outputs, docs updated, risks và owner decisions còn thiếu.
+Agents must report the commit SHA, active datasources per environment, connection lifecycle design, collection/model mapping, menu flow, loader/query pagination, checkout status, auth status, CI/test commands and outputs, updated docs, residual risks, and remaining owner decisions.

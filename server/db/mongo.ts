@@ -67,7 +67,7 @@ export async function getSiteMongoDb(requestId = 'mongo'): Promise<SiteNativeDb>
   if (!env.mongo) {
     throw new TmApiError(
       'UNCONFIGURED',
-      'Kết nối cơ sở dữ liệu (MONGODB_URI) chưa được cấu hình.',
+      'Database connection (MONGODB_URI) is not configured.',
       503,
       requestId
     );
@@ -77,7 +77,7 @@ export async function getSiteMongoDb(requestId = 'mongo'): Promise<SiteNativeDb>
   if (!conn || conn.readyState !== 1 || !conn.db) {
     throw new TmApiError(
       'UPSTREAM_UNAVAILABLE',
-      'Không thể kết nối tới cơ sở dữ liệu MongoDB.',
+      'Unable to connect to the MongoDB database.',
       503,
       requestId
     );

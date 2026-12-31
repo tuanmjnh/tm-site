@@ -1,53 +1,53 @@
-# CHUẨN KỸ THUẬT TRIỂN KHAI: FIREBASE GOOGLE OAUTH & PWA ĐA NỀN TẢNG
+# TECHNICAL IMPLEMENTATION STANDARD: FIREBASE GOOGLE OAUTH & CROSS-PLATFORM PWA
 
-> **Chỉ thị bắt buộc dành cho AI Coding Assistant:** Tài liệu này là chuẩn kỹ thuật duy nhất (Single Source of Truth) cho dự án. **KHÔNG** hỏi lại người dùng về việc lựa chọn nhà cung cấp Auth. Hãy tự động kiểm tra mã nguồn hiện tại, lấy `projectId` từ cấu hình Firebase sẵn có và triển khai đầy đủ theo kiến trúc **Firebase Auth + Reverse Proxy `/__/auth/*`** kết hợp tối ưu PWA đa nền tảng dưới đây.
+> **Mandatory instruction for AI Coding Assistants:** This document is the Single Source of Truth for the project. Do **NOT** ask the user to pick an authentication provider. Inspect the existing codebase automatically, read `projectId` from the existing Firebase configuration, and implement the full **Firebase Auth + `/__/auth/*` Reverse Proxy** architecture together with the cross-platform PWA optimizations below.
 
 ---
 
-## PHẦN 1: CẤU HÌNH HTML META TAGS CHUẨN ĐA NỀN TẢNG
+## PART 1: CROSS-PLATFORM HTML META TAGS
 
-Chèn toàn bộ khối thẻ sau vào thẻ `<head>` của file HTML gốc (`index.html`, `app/layout.tsx`, hoặc `pages/_document.tsx`) để đảm bảo PWA hiển thị tràn viền, đúng icon và tương thích với tai thỏ/Dynamic Island trên iOS:
+Insert the full block below into the `<head>` of the root HTML entry point (`index.html`, `app/layout.tsx`, or `pages/_document.tsx`) so the PWA renders edge-to-edge with the right icons and iOS notch / Dynamic Island support:
 
 ```html
-<!-- 1. Viewport tối ưu cho PWA & Tai thỏ / Dynamic Island (iOS) -->
-<meta 
-  name="viewport" 
-  content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" 
+<!-- 1. Viewport optimized for PWA & iOS Notch / Dynamic Island -->
+<meta
+  name="viewport"
+  content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
 />
 
-<!-- 2. Liên kết Web App Manifest (Chuẩn Android, Desktop & iOS 16.4+) -->
+<!-- 2. Web App Manifest link (Android, Desktop & iOS 16.4+) -->
 <link rel="manifest" href="/manifest.json" />
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
 <meta name="theme-color" content="#0f172a" media="(prefers-color-scheme: dark)" />
 
-<!-- 3. Apple iOS / iPadOS PWA Meta Tags (Bắt buộc vì WebKit không đọc hết manifest.json) -->
+<!-- 3. Apple iOS / iPadOS PWA meta tags (required because WebKit does not read all manifest.json fields) -->
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-<meta name="apple-mobile-web-app-title" content="[TÊN_ỨNG_DỤNG]" />
+<meta name="apple-mobile-web-app-title" content="[APP_NAME]" />
 
-<!-- 4. Bộ Icon chuẩn cho iOS (Lưu ý: Dùng nền đặc, KHÔNG dùng nền trong suốt) -->
+<!-- 4. Standard iOS icon set (Note: use a solid background, NOT transparent) -->
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon-180x180.png" />
 <link rel="apple-touch-icon" sizes="152x152" href="/icons/apple-touch-icon-152x152.png" />
 <link rel="apple-touch-icon" sizes="167x167" href="/icons/apple-touch-icon-167x167.png" />
 <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon-180x180.png" />
 
-<!-- 5. Favicon chuẩn cho Desktop -->
+<!-- 5. Standard Desktop favicons -->
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png" />
 <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png" />
 ```
 
 ---
 
-## PHẦN 2: CẤU HÌNH `manifest.json` CHUẨN
+## PART 2: STANDARD `manifest.json` CONFIGURATION
 
-Tạo hoặc cập nhật file `public/manifest.json` với cấu trúc bắt buộc sau để khóa phạm vi ứng dụng (`scope: "/"`), ngăn chặn iOS mở văng liên kết OAuth ra trình duyệt Safari bên ngoài:
+Create or update `public/manifest.json` with the required structure below to lock the app scope (`scope: "/"`) and prevent iOS from kicking OAuth links out to external Safari:
 
 ```json
 {
-  "name": "[Tên Đầy Đủ Của Ứng Dụng]",
-  "short_name": "[Tên Ngắn]",
-  "description": "[Mô tả ngắn gọn về ứng dụng]",
+  "name": "[Full Application Name]",
+  "short_name": "[Short Name]",
+  "description": "[Brief application description]",
   "start_url": "/?source=pwa",
   "scope": "/",
   "display": "standalone",
@@ -77,15 +77,15 @@ Tạo hoặc cập nhật file `public/manifest.json` với cấu trúc bắt bu
 }
 ```
 
-### Quy tắc kiểm tra Icon cho AI:
-1. Nếu thư mục `public/icons/` chưa có đủ file ảnh, hãy tự động tạo các file placeholder SVG/PNG hợp lệ hoặc dùng script tạo icon có nền màu đặc để không bị lỗi 404.
-2. `apple-touch-icon-180x180.png`: Bắt buộc dùng nền màu đặc (Solid background), không dùng nền trong suốt.
+### Icon Checklist for AI:
+1. If `public/icons/` is missing any required files, generate valid SVG/PNG placeholders or run a script to create solid-background icons so there are no 404 errors.
+2. `apple-touch-icon-180x180.png`: Must use a solid background — do not use transparency.
 
 ---
 
-## PHẦN 3: CSS SAFE AREA & GIAO DIỆN NATIVE CHO PWA
+## PART 3: SAFE-AREA CSS & NATIVE PWA FEEL
 
-Bổ sung các quy tắc CSS sau vào file stylesheet toàn cục (`globals.css` / `index.css`) để nội dung không bị tai thỏ, Dynamic Island hoặc thanh vuốt Home che khuất:
+Add the following CSS rules to the global stylesheet (`globals.css` / `index.css`) so content is never obscured by the notch, Dynamic Island, or Home indicator bar:
 
 ```css
 :root {
@@ -95,18 +95,18 @@ Bổ sung các quy tắc CSS sau vào file stylesheet toàn cục (`globals.css`
   --sal: env(safe-area-inset-left, 0px);
 }
 
-/* Ngăn hiệu ứng kéo nảy trang (overscroll bounce) */
+/* Disable pull-to-bounce overscroll */
 html, body {
   overscroll-behavior-y: none;
   -webkit-tap-highlight-color: transparent;
 }
 
-/* Áp dụng cho Header cố định trên cùng */
+/* Apply to fixed top header */
 .pwa-header {
   padding-top: max(12px, env(safe-area-inset-top));
 }
 
-/* Áp dụng cho Bottom Navigation / Thanh điều hướng dưới cùng */
+/* Apply to bottom navigation bar */
 .pwa-bottom-nav {
   padding-bottom: max(12px, env(safe-area-inset-bottom));
 }
@@ -114,17 +114,17 @@ html, body {
 
 ---
 
-## PHẦN 4: KIẾN TRÚC FIREBASE GOOGLE AUTH VƯỢT CHẶN COOKIE IOS (ITP)
+## PART 4: FIREBASE GOOGLE AUTH ARCHITECTURE (BYPASSING IOS ITP COOKIE BLOCKING)
 
-### 1. Nguyên lý hoạt động
-* Trên **Desktop Browser**: Sử dụng `signInWithPopup` để trải nghiệm mượt mà, không tải lại trang.
-* Trên **iOS / iPadOS / Android / PWA Standalone**: Bắt buộc sử dụng `signInWithRedirect` + `getRedirectResult` (vì WebKit chặn `window.open` trong PWA và Google chặn `iframe`/`popover`).
-* **Xử lý lỗi ITP của Safari iOS 16.1+**: Safari chặn cookie bên thứ ba từ `<project-id>.firebaseapp.com`. Do đó, ứng dụng **BẮT BUỘC** phải thiết lập Reverse Proxy `/__/auth/*` trên hosting và trỏ `authDomain` của Firebase SDK về chính tên miền đang chạy ứng dụng (`window.location.host`).
+### 1. How It Works
+* On **Desktop Browsers**: Use `signInWithPopup` for a smooth experience without reloading the page.
+* On **iOS / iPadOS / Android / PWA Standalone**: Must use `signInWithRedirect` + `getRedirectResult` (because WebKit blocks `window.open` inside PWAs and Google blocks `iframe`/`popover` flows).
+* **Handling Safari iOS 16.1+ ITP**: Safari blocks third-party cookies from `<project-id>.firebaseapp.com`. Therefore, the app **MUST** configure a `/__/auth/*` reverse proxy on its hosting platform and point Firebase SDK's `authDomain` to the app's own domain (`window.location.host`).
 
-### 2. Bước 1: Tự động cấu hình Reverse Proxy (Tìm `projectId` trong code)
-AI hãy tự tìm giá trị `projectId` trong cấu hình Firebase hiện tại của dự án và tạo/cập nhật file cấu hình tương ứng với nền tảng hosting:
+### 2. Step 1: Configure Reverse Proxy (Read `projectId` from codebase)
+Locate `projectId` in the project's existing Firebase config and create/update the config file matching your hosting platform:
 
-* **Nếu deploy trên Vercel (`vercel.json`):**
+* **Vercel (`vercel.json`):**
   ```json
   {
     "rewrites": [
@@ -135,9 +135,9 @@ AI hãy tự tìm giá trị `projectId` trong cấu hình Firebase hiện tại
     ]
   }
   ```
-  *(Lưu ý: Nếu dự án dùng SPA như Vite/React Router có rule rewrite `"source": "/(.*)"` về `"/index.html"`, rule `/__/auth/:path*` **BẮT BUỘC phải đặt nằm phía trên** rule fallback của SPA).*
+  *(Note: If using a Vite/React Router SPA with a catch-all rewrite `"source": "/(.*)"` -> `"/index.html"`, the `/__/auth/:path*` rule **MUST be placed above** the SPA fallback rule.)*
 
-* **Nếu dùng Next.js (`next.config.js` hoặc `next.config.mjs`):**
+* **Next.js (`next.config.js` or `next.config.mjs`):**
   ```javascript
   async rewrites() {
     return [
@@ -149,8 +149,8 @@ AI hãy tự tìm giá trị `projectId` trong cấu hình Firebase hiện tại
   }
   ```
 
-### 3. Bước 2: Cấu hình `authDomain` động trong Firebase Init (`firebase.ts`)
-Thay vì fix cứng `authDomain: "[PROJECT_ID].firebaseapp.com"`, hãy cấu hình để tự động dùng tên miền hiện tại khi chạy trên trình duyệt (trừ `localhost` có thể giữ nguyên hoặc proxy):
+### 3. Step 2: Dynamic `authDomain` in Firebase Init (`firebase.ts`)
+Instead of hardcoding `authDomain: "[PROJECT_ID].firebaseapp.com"`, resolve it to the current host in the browser (keeping the configured default on `localhost` unless proxied):
 
 ```typescript
 import { initializeApp, getApps, getApp } from 'firebase/app';
@@ -158,8 +158,8 @@ import { getAuth } from 'firebase/auth';
 
 const defaultAuthDomain = import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN;
 
-// Trên môi trường production (Vercel/Custom Domain), trỏ authDomain về chính domain hiện tại
-// để tận dụng Reverse Proxy /__/auth/* và vượt qua cơ chế chặn cookie của iOS Safari
+// In production (Vercel/Custom Domain), point authDomain to the current domain
+// so requests go through the /__/auth/* reverse proxy and bypass iOS Safari ITP cookie blocking.
 const resolvedAuthDomain =
   typeof window !== 'undefined' && window.location.hostname !== 'localhost'
     ? window.location.host
@@ -178,7 +178,7 @@ const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
 export const auth = getAuth(app);
 ```
 
-### 4. Bước 3: Hàm nhận diện thiết bị chuẩn (`utils/platform.ts`)
+### 4. Step 3: Platform Detection Utility (`utils/platform.ts`)
 
 ```typescript
 export interface PlatformInfo {
@@ -201,8 +201,8 @@ export function getPlatformInfo(): PlatformInfo {
   }
 
   const ua = window.navigator.userAgent || '';
-  
-  // Nhận diện iOS (bao gồm cả iPadOS 13+ giả lập MacIntel)
+
+  // Detect iOS (including iPadOS 13+ reporting MacIntel)
   const isIOS =
     /iPad|iPhone|iPod/.test(ua) ||
     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -210,13 +210,13 @@ export function getPlatformInfo(): PlatformInfo {
   const isAndroid = /Android/i.test(ua);
   const isMobile = isIOS || isAndroid || /Mobi|Android/i.test(ua);
 
-  // Nhận diện ứng dụng đang chạy ở chế độ cài đặt ngoài màn hình chính (PWA)
+  // Detect whether the app is running as an installed Home Screen PWA
   const isStandalone =
     window.matchMedia('(display-mode: standalone)').matches ||
     (window.navigator as any).standalone === true ||
     document.referrer.includes('android-app://');
 
-  // Bắt buộc dùng Redirect nếu là iOS, đang chạy trong PWA, hoặc thiết bị di động
+  // Always use Redirect on iOS, standalone PWA, or mobile devices
   const shouldUseRedirectAuth = isIOS || isStandalone || isMobile;
 
   return {
@@ -229,26 +229,26 @@ export function getPlatformInfo(): PlatformInfo {
 }
 ```
 
-### 5. Bước 4: Service xử lý Đăng nhập & Hứng kết quả Redirect (`services/auth.ts`)
+### 5. Step 4: Sign-In & Redirect Result Service (`services/auth.ts`)
 
 ```typescript
-import { 
-  GoogleAuthProvider, 
-  signInWithPopup, 
-  signInWithRedirect, 
+import {
+  GoogleAuthProvider,
+  signInWithPopup,
+  signInWithRedirect,
   getRedirectResult,
-  User
+  User,
 } from 'firebase/auth';
-import { auth } from '../firebase'; // Điều chỉnh đường dẫn phù hợp với dự án
+import { auth } from '../firebase'; // Adjust path to match the project structure
 import { getPlatformInfo } from '../utils/platform';
 
 const provider = new GoogleAuthProvider();
 provider.setCustomParameters({ prompt: 'select_account' });
 
 /**
- * Kích hoạt đăng nhập Google:
- * - Tự động dùng Redirect trên iOS, Mobile và PWA Standalone.
- * - Tự động dùng Popup trên Desktop Browser.
+ * Trigger Google Sign-In:
+ * - Automatically uses Redirect on iOS, Mobile, and Standalone PWA.
+ * - Automatically uses Popup on Desktop Browsers.
  */
 export async function loginWithGoogle(): Promise<User | null> {
   const { shouldUseRedirectAuth } = getPlatformInfo();
@@ -264,8 +264,8 @@ export async function loginWithGoogle(): Promise<User | null> {
 }
 
 /**
- * BẮT BUỘC gọi hàm này 1 lần duy nhất khi App khởi chạy (trong useEffect của App/RootLayout)
- * để nhận thông tin User sau khi Google Redirect quay trở lại ứng dụng.
+ * MUST be called once when the app mounts (in App/RootLayout useEffect)
+ * to retrieve the User after Google Redirect returns to the app.
  */
 export async function handleGoogleRedirectResult(): Promise<User | null> {
   try {
@@ -274,7 +274,7 @@ export async function handleGoogleRedirectResult(): Promise<User | null> {
     return result?.user || null;
   } catch (error) {
     sessionStorage.removeItem('google_auth_redirecting');
-    console.error('[Firebase Auth] Lỗi khi xử lý Google Redirect:', error);
+    console.error('[Firebase Auth] Error handling Google Redirect result:', error);
     throw error;
   }
 }
@@ -287,21 +287,21 @@ export function isRedirectingAuth(): boolean {
 
 ---
 
-## PHẦN 5: SERVICE WORKER & GỢI Ý CÀI ĐẶT PWA THÔNG MINH
+## PART 5: SERVICE WORKER & SMART PWA INSTALL PROMPT
 
-### 1. Quy tắc Service Worker (`sw.js`)
-* **TUYỆT ĐỐI KHÔNG** cache các đường dẫn `/__/auth/*` hoặc `accounts.google.com`. Luôn để các request này đi thẳng qua mạng (`NetworkOnly`) để tránh lỗi sai trạng thái phiên OAuth.
+### 1. Service Worker Rule (`sw.js`)
+* **NEVER** cache `/__/auth/*` or `accounts.google.com`. Always pass these requests straight to the network (`NetworkOnly`) to avoid stale or broken OAuth session state.
 
-### 2. UI Gợi ý cài đặt PWA theo hệ điều hành
-* **Android / Desktop:** Lắng nghe sự kiện `beforeinstallprompt` để hiển thị nút **"Cài đặt ứng dụng"**.
-* **iOS (Safari / Chrome iOS):** Khi `isIOS === true && isStandalone === false`, hiển thị hướng dẫn 2 bước:
-  1. Nhấn biểu tượng **Chia sẻ (Share)** trên thanh công cụ trình duyệt.
-  2. Chọn **Thêm vào Màn hình chính (Add to Home Screen)**.
+### 2. OS-Aware PWA Install UI
+* **Android / Desktop:** Listen for `beforeinstallprompt` and display an **"Install App"** button.
+* **iOS (Safari / Chrome on iOS):** When `isIOS === true && isStandalone === false`, show a 2-step guide:
+  1. Tap the **Share** icon in the browser toolbar.
+  2. Choose **Add to Home Screen**.
 
 ---
 
-## PHẦN 6: HƯỚNG DẪN BƯỚC CUỐI CHO NGƯỜI DÙNG (SAU KHI AI CODE XONG)
+## PART 6: FINAL USER CHECKLIST (AFTER IMPLEMENTATION)
 
-Sau khi AI hoàn tất việc cập nhật mã nguồn, AI cần nhắc người dùng thực hiện 2 thao tác cấu hình trên bảng điều khiển để kích hoạt:
-1. **Trên Firebase Console:** Vào **Authentication -> Settings -> Authorized domains** -> Nhấn **Add domain** và thêm tên miền Vercel của ứng dụng (ví dụ: `ten-app.vercel.app`).
-2. **Trên Google Cloud Console (của project Firebase đó):** Vào **APIs & Services -> Credentials -> OAuth 2.0 Client IDs (Web client)** -> Thêm `https://ten-app.vercel.app/__/auth/handler` vào mục **Authorized redirect URIs**.
+Once code changes are complete, remind the user to perform two console configuration steps to activate OAuth:
+1. **Firebase Console:** Go to **Authentication -> Settings -> Authorized domains** -> Click **Add domain** and add the deployed app domain (e.g., `your-app.vercel.app`).
+2. **Google Cloud Console (same Firebase project):** Go to **APIs & Services -> Credentials -> OAuth 2.0 Client IDs (Web client)** -> Add `https://your-app.vercel.app/__/auth/handler` under **Authorized redirect URIs**.

@@ -48,6 +48,7 @@ import {
 import { useLocale } from '@/components/i18n/locale-provider';
 import { ShareMenu } from '@/components/site/share-menu';
 import { formatDate } from '@/lib/i18n/formatters';
+import { formatArticleCategoryLabel } from '@/lib/storefront/display-labels';
 import { cn } from '@/lib/utils';
 
 function getPageTemplateLabel(
@@ -652,7 +653,7 @@ export function MultiFormatArticleView({
               <span>{formatLabel}</span>
             </span>
             <span aria-hidden="true">·</span>
-            <span>{article.category}</span>
+            <span>{formatArticleCategoryLabel(article.category, locale)}</span>
             {published && (
               <>
                 <span aria-hidden="true">·</span>

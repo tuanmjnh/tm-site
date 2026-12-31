@@ -11,21 +11,29 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 
-const THEME_OPTIONS = [
-  { value: 'light', label: 'Sáng', icon: Sun },
-  { value: 'dark', label: 'Tối', icon: Moon },
-  { value: 'system', label: 'Theo hệ thống', icon: Monitor },
-] as const;
+import { useLocale } from '@/components/i18n/locale-provider';
 
 const emptySubscribe = () => () => {};
 
 export function ThemeToggle() {
+  const { locale } = useLocale();
+  const isEn = locale === 'en';
   const { theme, resolvedTheme, setTheme } = useTheme();
   const mounted = React.useSyncExternalStore(
     emptySubscribe,
     () => true,
     () => false
   );
+
+  const themeOptions = [
+    { value: 'light', label: isEn ? 'Light' : 'Sáng', icon: Sun },
+    { value: 'dark', label: isEn ? 'Dark' : 'Tối', icon: Moon },
+    {
+      value: 'system',
+      label: isEn ? 'System' : 'Theo hệ thống',
+      icon: Monitor,
+    },
+  ] as const;
 
   const ActiveIcon = !mounted
     ? Sun
@@ -39,14 +47,18 @@ export function ThemeToggle() {
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label="Chuyển đổi giao diện Sáng / Tối / Hệ thống"
+          aria-label={
+            isEn
+              ? 'Switch theme Light / Dark / System'
+              : 'Chuyển đổi giao diện Sáng / Tối / Hệ thống'
+          }
           className="text-text-secondary hover:text-foreground"
         >
           <ActiveIcon className="size-4" aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-44">
-        {THEME_OPTIONS.map((option) => {
+        {themeOptions.map((option) => {
           const Icon = option.icon;
           const isSelected = mounted && theme === option.value;
           return (

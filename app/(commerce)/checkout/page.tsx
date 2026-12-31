@@ -8,11 +8,17 @@ import { CheckoutPageClient } from '@/components/commerce/checkout-page-client';
 
 export const dynamic = 'force-dynamic';
 
-export const metadata: Metadata = {
-  title: 'Thanh toán — Checkout',
-  description: 'Hoàn tất đơn hàng với giao hàng tiêu chuẩn và thanh toán an toàn tại TM-Site.',
-  robots: { index: false, follow: false },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = await getServerLocale();
+  const isEn = locale === 'en';
+  return {
+    title: isEn ? 'Checkout' : 'Thanh toán',
+    description: isEn
+      ? 'Complete your order with standard delivery and secure checkout.'
+      : 'Hoàn tất đơn hàng với giao hàng tiêu chuẩn và thanh toán an toàn tại TM-Site.',
+    robots: { index: false, follow: false },
+  };
+}
 
 export default async function CheckoutPage() {
   const locale = await getServerLocale();

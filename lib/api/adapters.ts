@@ -31,6 +31,10 @@ import type {
 } from './schemas.ts';
 import { buildExternalGoogleMapsUrl } from '../maps/validate-embed-url.ts';
 import { mergeDetailGalleryUrls } from '../media/extract-media.ts';
+import {
+  localizeBrandDescription,
+  localizeBrandTagline,
+} from '../storefront/display-labels.ts';
 
 function inferPlaceholderMeta(
   categorySlugOrName: string
@@ -180,19 +184,16 @@ export function adaptBootstrapResponse(
     'TM-Site';
 
   const legalName = raw.company?.companyName || brandName;
-  const tagline =
-    branding?.brand.tagline ||
-    raw.company?.about?.slice(0, 120) ||
-    (isEn
-      ? 'Architectural lighting & workspace hardware'
-      : 'Thiết bị kiến trúc & không gian làm việc');
+  const localeKey = isEn ? 'en' : 'vi';
+  const tagline = localizeBrandTagline(
+    branding?.brand.tagline || raw.company?.about?.slice(0, 120),
+    localeKey
+  );
 
-  const description =
-    branding?.brand.description ||
-    raw.company?.about ||
-    (isEn
-      ? 'Official online storefront synchronized with TM-Admin.'
-      : 'Cửa hàng trực tuyến chính hãng đồng bộ dữ liệu công khai TM-Admin.');
+  const description = localizeBrandDescription(
+    branding?.brand.description || raw.company?.about,
+    localeKey
+  );
 
   const rawLogo =
     branding?.assets.logo ||

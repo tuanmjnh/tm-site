@@ -66,7 +66,7 @@ export async function POST(request: NextRequest) {
       {
         ok: false,
         error: 'INVALID_ORIGIN',
-        message: 'Nguồn gửi yêu cầu không hợp lệ.',
+        message: 'Invalid request origin.',
       },
       403
     );
@@ -84,7 +84,7 @@ export async function POST(request: NextRequest) {
         ok: false,
         error: 'RATE_LIMITED',
         message:
-          'Bạn đã tạo quá nhiều đơn hàng trong thời gian ngắn. Vui lòng thử lại sau vài phút.',
+          'Too many order attempts in a short period. Please try again in a few minutes.',
       },
       429
     );

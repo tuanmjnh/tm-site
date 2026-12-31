@@ -1,54 +1,54 @@
 # TM-Site
 
-**TM-Site** là ứng dụng storefront thương mại điện tử, tạp chí đa định dạng và BFF (Backend-for-Frontend) xây dựng trên **Next.js 15 App Router**, kết nối dữ liệu thực từ hệ thống **TM-Admin** thông qua **MongoDB (`@tuanmjnh/tm-mongo`)** hoặc **TM-Admin Public API v1 (`@tuanmjnh/tm-admin-contracts`)**.
+**TM-Site** is an e-commerce storefront, multi-format editorial journal, and Backend-for-Frontend (BFF) application built on **Next.js 15 App Router**, connected to real **TM-Admin** data via **MongoDB (`@tuanmjnh/tm-mongo`)** or the **TM-Admin Public API v1 (`@tuanmjnh/tm-admin-contracts`)**.
 
 ---
 
-## Tính năng chính
+## Key Features
 
-- **Kết nối dữ liệu thật từ TM-Admin (3 chế độ tự động):**
-  - `mongo`: Kết nối trực tiếp tới MongoDB của TM-Admin bằng **`@tuanmjnh/tm-mongo`** + `mongoose` (connection pooling fail-fast, tự động lọc bỏ trường nhạy cảm và chuẩn hóa đầu ra qua Zod v4 contracts).
-  - `live`: Kết nối qua HTTP tới TM-Admin Public API v1 bằng `@tuanmjnh/tm-admin-contracts/public/v1`.
-  - `fixture`: Dữ liệu mẫu chuẩn hợp đồng dành cho phát triển nội bộ khi chưa cấu hình `MONGODB_URI` hoặc `TM_ADMIN_API_URL`.
-- **Thương mại điện tử đầy đủ:** Danh mục sản phẩm, bộ lọc đa chiều, chi tiết biến thể SKU, giỏ hàng slide-over & trang giỏ hàng, thanh toán, và **tra cứu đơn hàng không cần đăng nhập** (`/orders/lookup`).
-- **Tạp chí / Bài viết đa định dạng:** Hỗ trợ đủ 7 định dạng chuẩn TM-Admin (`standard`, `gallery`, `video`, `audio`, `dynamic`/`guide`, `quote`, `link`).
-- **Tìm kiếm toàn cục & Quét mã QR:** Tìm kiếm tức thì (hỗ trợ tiếng Việt không dấu từ `@tuanmjnh/tm-core`) và quét QR sản phẩm bằng camera hoặc ảnh tải lên (`/scan`).
-- **Đa ngôn ngữ (i18n VI / EN) & Tùy biến giao diện:** Chuyển đổi ngôn ngữ Việt/Anh đồng bộ SSR/Client, bảng slide-over tùy biến bảng màu, độ bo góc, mật độ giao diện và chế độ Sáng/Tối.
-- **Tối ưu SEO, Ảnh & PWA:** Metadata động, OpenGraph, `sitemap.xml`, `robots.txt`, tối ưu ảnh AVIF/WebP với `next/image`, Web App Manifest (`app/manifest.ts`) và Service Worker (`public/sw.js`) hỗ trợ cài đặt PWA & duyệt ngoại tuyến an toàn.
-- **Tối ưu đa thiết bị & Chuyển động mượt mà:** Responsive tối ưu song song cho Mobile (kèm thanh điều hướng nhanh đáy màn hình đồng bộ từ menu `quick` của TM-Admin), Tablet và Desktop cùng hệ thống animation từ `motion/react`.
+- **Real TM-Admin Data Integration (3 automatic modes):**
+  - `mongo`: Connects directly to TM-Admin's MongoDB using **`@tuanmjnh/tm-mongo`** + `mongoose` (fail-fast connection pooling, automatic stripping of sensitive fields, and Zod v4 contract normalization).
+  - `live`: Connects over HTTP to the TM-Admin Public API v1 via `@tuanmjnh/tm-admin-contracts/public/v1`.
+  - `fixture`: Contract-compliant sample data for local development when `MONGODB_URI` or `TM_ADMIN_API_URL` is not configured.
+- **Full E-Commerce Storefront:** Product catalog, faceted filtering, SKU variant details, slide-over cart drawer and dedicated cart page, checkout flow, and **guest order lookup** (`/orders/lookup`).
+- **Multi-Format Journal / Articles:** Supports all 7 TM-Admin formats (`standard`, `gallery`, `video`, `audio`, `dynamic`/`guide`, `quote`, `link`).
+- **Universal Search & QR Code Scanner:** Instant search (with Vietnamese accent-insensitive matching from `@tuanmjnh/tm-core`) and product QR scanning via camera or uploaded image (`/scan`).
+- **Bilingual i18n (VI / EN) & Appearance Customizer:** SSR/Client synchronized Vietnamese and English locales, plus a slide-over panel to customize color palettes, corner radius, UI density, and Light/Dark themes.
+- **SEO, Media Optimization & PWA:** Dynamic metadata, OpenGraph, `sitemap.xml`, `robots.txt`, AVIF/WebP image optimization with `next/image`, Web App Manifest (`app/manifest.ts`), and a Service Worker (`public/sw.js`) for installable PWA support and safe offline browsing.
+- **Multi-Device Responsive & Smooth Motion:** Tuned simultaneously for Mobile (with bottom quick navigation synced from TM-Admin's `quick` menu), Tablet, and Desktop, powered by `motion/react` animations.
 
 ---
 
-## Kiến trúc công nghệ & Shared Packages
+## Tech Stack & Shared Packages
 
-| Thành phần | Công nghệ / Gói sử dụng |
+| Component | Technology / Package |
 |---|---|
 | Framework | Next.js 15 (App Router), React 19, TypeScript |
 | Styling & Motion | Tailwind CSS v4, Radix UI, `lucide-react`, `motion/react` |
 | Shared Platform Packages | `@tuanmjnh/tm-mongo@0.1.1`, `@tuanmjnh/tm-admin-contracts@0.2.0`, `@tuanmjnh/tm-core@0.6.0` |
-| Database Driver | `mongoose` (được inject vào `createMongoConnectionManager` của `@tuanmjnh/tm-mongo`) |
+| Database Driver | `mongoose` (injected into `@tuanmjnh/tm-mongo`'s `createMongoConnectionManager`) |
 | Validation & Sanitization | `zod` v4, `assertNoPrivatePublicFields`, `sanitizePublicHref`, `redactSecrets` |
 | QR Code | `qrcode`, `jsqr` |
 
 ---
 
-## Cấu hình biến môi trường (`.env.local`)
+## Environment Configuration (`.env.local`)
 
-Sao chép `.env.example` thành `.env.local` và điền thông tin kết nối thật của hệ thống TM-Admin (toàn bộ biến nhạy cảm **chỉ chạy trên server**, tuyệt đối không thêm tiền tố `NEXT_PUBLIC_`):
+Copy `.env.example` to `.env.local` and fill in your real TM-Admin connection settings (all sensitive variables are **server-only** — never prefix them with `NEXT_PUBLIC_`):
 
 ```bash
 cp .env.example .env.local
 ```
 
-### 1. Kết nối trực tiếp MongoDB của TM-Admin (`@tuanmjnh/tm-mongo`) — Khuyên dùng
+### 1. Direct TM-Admin MongoDB Connection (`@tuanmjnh/tm-mongo`) — Recommended
 
 ```env
 APP_URL="http://localhost:3000"
 
-# Để trống để tự động ưu tiên mongo -> live -> fixture, hoặc đặt rõ "mongo"
+# Leave empty to auto-resolve mongo -> live -> fixture, or set "mongo" explicitly
 TM_SITE_DATA_SOURCE="mongo"
 
-# Chuỗi kết nối MongoDB của hệ thống TM-Admin (Server-only)
+# TM-Admin MongoDB connection string (Server-only)
 MONGODB_URI="mongodb+srv://<user>:<password>@<cluster>.mongodb.net/tm-admin?retryWrites=true&w=majority"
 MONGODB_DB_NAME="tm-admin"
 MONGODB_AUTH_SOURCE="admin"
@@ -56,12 +56,12 @@ MONGODB_MAX_POOL_SIZE="3"
 MONGODB_SERVER_SELECTION_TIMEOUT_MS="5000"
 TM_ADMIN_TENANT_CODE="tm-site"
 
-# Danh sách domain ảnh công khai của TM-Admin (phân tách bằng dấu phẩy)
+# Comma-separated allowlist of public TM-Admin image hostnames
 TM_ADMIN_MEDIA_HOSTS=""
 TM_SITE_DEFAULT_LOCALE="vi"
 ```
 
-### 2. Hoặc kết nối qua TM-Admin Public API v1 (HTTP)
+### 2. Or Connect via TM-Admin Public API v1 (HTTP)
 
 ```env
 TM_SITE_DATA_SOURCE="live"
@@ -70,80 +70,86 @@ TM_ADMIN_API_TOKEN=""
 TM_ADMIN_REVALIDATE_SECRET=""
 ```
 
-### 3. Kiểm tra trạng thái kết nối
+### 3. Verify Connection Status
 
-Sau khi khởi động server, mở endpoint kiểm tra sức khỏe hệ thống:
+After starting the server, open the health check endpoint:
 
 ```text
 GET /api/v1/health
 ```
 
-Phản hồi sẽ trả về `dataSourceMode` hiện tại (`"mongo"`, `"live"`, hoặc `"fixture"`) cùng trạng thái ping cơ sở dữ liệu (không bao giờ lộ chuỗi kết nối hay mật khẩu).
+The response reports the active `dataSourceMode` (`"mongo"`, `"live"`, or `"fixture"`) and the database ping status (never exposing connection strings or credentials).
 
 ---
 
-## Bảo mật dữ liệu công khai (MongoDB -> Storefront)
+## Public Data Security (MongoDB -> Storefront)
 
-Khi chạy ở chế độ `mongo`:
+When running in `mongo` mode:
 
-1. Mọi mã kết nối DB (`server/db/mongo.ts`, `server/db/tm-admin-repository.ts`) đều được bảo vệ bởi `import 'server-only'`.
-2. Mọi truy vấn chỉ đọc bản ghi đã xuất bản/đang hoạt động và áp dụng projection loại bỏ trường nội bộ (`costPrice`, `lastImportPrice`, `passwordHash`, `refreshTokens`, `internalNotes`, `apiKey`, `secretKey`, ...).
-3. Toàn bộ dữ liệu trả về đều đi qua `parsePublicContract` và `assertNoPrivatePublicFields` của `@tuanmjnh/tm-admin-contracts/public/v1`.
-4. Tra cứu đơn hàng (`/api/v1/public/orders/lookup`) yêu cầu khớp đồng thời **mã đơn hàng + số điện thoại đặt hàng** và luôn trả header `Cache-Control: no-store`.
+1. All database access modules (`server/db/mongo.ts`, `server/db/tm-admin-repository.ts`) are protected by `import 'server-only'`.
+2. Every query reads only published/active records and applies projections that strip internal fields (`costPrice`, `lastImportPrice`, `passwordHash`, `refreshTokens`, `internalNotes`, `apiKey`, `secretKey`, etc.).
+3. All returned payloads pass through `parsePublicContract` and `assertNoPrivatePublicFields` from `@tuanmjnh/tm-admin-contracts/public/v1`.
+4. Guest order lookup (`/api/v1/public/orders/lookup`) requires matching both **order code + customer phone number** and always returns `Cache-Control: no-store`.
 
 ---
 
-## Lệnh phát triển & Kiểm thử
+## Development & Test Commands
+
+This repository uses **`pnpm-lock.yaml`** as its single committed lockfile (see [`AGENTS.md`](./AGENTS.md)).
 
 ```bash
-# Cài đặt phụ thuộc
-npm install
+# Install dependencies (use --frozen-lockfile in CI)
+pnpm install
 
-# Chạy môi trường phát triển (cổng 3000)
-npm run dev
+# Start development server (port 3000)
+pnpm run dev
 
-# Kiểm tra lint
-npm run lint
+# Run linter
+pnpm run lint
 
-# Build production
-npm run build
+# Run typecheck and tests
+pnpm run typecheck
+pnpm test
 
-# Chạy bản production
-npm run start
+# Build for production
+pnpm run build
+
+# Start production server
+pnpm run start
 ```
 
 ---
 
-## Cấu trúc thư mục chính
+## Directory Structure
 
 ```text
 app/
-├── (public)/          # Trang chủ, sản phẩm, danh mục, bài viết, giới thiệu, liên hệ, QR, tra cứu đơn
-├── (commerce)/        # Giỏ hàng & Thanh toán
-├── (account)/         # Trang tài khoản khách hàng
-├── api/v1/            # Health check, tìm kiếm toàn cục, liên hệ, tra cứu đơn hàng, revalidation
-├── layout.tsx         # Root layout, metadata SEO & providers
+├── (public)/          # Home, products, categories, articles, about, contact, QR scanner, order lookup
+├── (commerce)/        # Cart & Checkout
+├── (account)/         # Customer account page
+├── api/v1/            # Health check, universal search, contact, order lookup, revalidation
+├── layout.tsx         # Root layout, SEO metadata & providers
 └── manifest.ts        # PWA Web App Manifest
 components/            # UI components (layout, products, commerce, content, qr, pwa, site, motion)
 lib/
-├── api/               # Adapters, client HTTP, DTO schemas, contract fixtures
+├── api/               # Adapters, HTTP client, DTO schemas, contract fixtures
 ├── config/            # Server env parser & data source mode resolver
-└── i18n/              # Từ điển VI / EN & server locale helper
+└── i18n/              # VI / EN dictionaries & server locale helper
 server/
 ├── db/
-│   ├── mongo.ts                # Connection pool qua @tuanmjnh/tm-mongo + mongoose
-│   └── tm-admin-repository.ts  # Truy vấn & ánh xạ collection TM-Admin -> public/v1 contracts
+│   ├── mongo.ts                # Connection pool via @tuanmjnh/tm-mongo + mongoose
+│   └── tm-admin-repository.ts  # TM-Admin collection queries & public/v1 contract mapping
 └── loaders/
     └── storefront.ts           # Unified data loaders (mongo / live / fixture)
-docs/                  # Tài liệu kiến trúc, tích hợp API, xác thực Google & QA
+docs/                  # Architecture, API integration, Google auth & QA documentation
 ```
 
 ---
 
-## Tài liệu liên quan
+## Related Documentation
 
-- [`docs/TM-SITE-BUILD-SPEC.md`](./docs/TM-SITE-BUILD-SPEC.md) — Đặc tả kiến trúc tổng thể TM-Site
-- [`docs/API_INTEGRATION.md`](./docs/API_INTEGRATION.md) — Tích hợp hợp đồng công khai với TM-Admin
-- [`docs/SHARED_PACKAGES_GUIDE.md`](./docs/SHARED_PACKAGES_GUIDE.md) — Hướng dẫn sử dụng hệ gói `@tuanmjnh/*`
-- [`docs/GOOGLE_AUTH_AND_ADMIN_GOVERNANCE.md`](./docs/GOOGLE_AUTH_AND_ADMIN_GOVERNANCE.md) — Luồng xác thực Google & quản trị tài khoản khách hàng
-- [`docs/STOREFRONT_FEATURES_AND_QA.md`](./docs/STOREFRONT_FEATURES_AND_QA.md) — Danh mục kiểm thử tính năng Storefront & Responsive
+- [`docs/TM-SITE-BUILD-SPEC.md`](./docs/TM-SITE-BUILD-SPEC.md) — Overall TM-Site architecture specification
+- [`docs/API_INTEGRATION.md`](./docs/API_INTEGRATION.md) — Public contract integration with TM-Admin
+- [`docs/SHARED_PACKAGES_GUIDE.md`](./docs/SHARED_PACKAGES_GUIDE.md) — Guide to the `@tuanmjnh/*` shared packages
+- [`docs/GOOGLE_AUTH_AND_ADMIN_GOVERNANCE.md`](./docs/GOOGLE_AUTH_AND_ADMIN_GOVERNANCE.md) — Google authentication & customer account governance
+- [`docs/STOREFRONT_FEATURES_AND_QA.md`](./docs/STOREFRONT_FEATURES_AND_QA.md) — Storefront feature checklist & responsive QA matrix
